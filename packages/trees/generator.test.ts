@@ -3,7 +3,7 @@
 // away without changing the ones that stay.
 import { expect, test } from 'bun:test';
 import { presetLods, presetParams, species } from './species';
-import { DEFAULT_PARAMS, generateTree, triangles, type TreeMesh } from './generator';
+import { buildSkeleton, DEFAULT_PARAMS, generateTree, triangles, type TreeMesh, type TreeParams } from './generator';
 
 const materials = species('pine').materials;
 const full = presetParams('pine', 'full');
@@ -182,6 +182,26 @@ test('the park broadleaf keeps its budgets, flares at its foot and trims its car
         trimmed.add(sprite);
     }
     expect(trimmed.size).toBe(sp.materials.sprites.length);
+});
+
+test('the park broadleaf hangs its leaves out on small twigs, not straight on the thicker wood', () => {
+    const sp = species('park-broadleaf'), params = presetParams('park-broadleaf', 'park');
+    // the share of leaf cards whose stem lies within 5 cm of wood thicker than leafTwigFromM
+    const onWood = (P: TreeParams): number => {
+        const sk = buildSkeleton(P, sp.materials.sprites, 1), thick = P.grown.leafTwigFromM;
+        const segs: [number[], number[]][] = [];
+        for (const b of [sk.trunk, ...sk.limbs, ...sk.sides, ...sk.twigs]) for (let i = 1; i < b.pts.length; i++)
+            if (b.radii[i - 1]! > thick && b.radii[i]! > thick) segs.push([b.pts[i - 1]!, b.pts[i]!]);
+        const dist = (p: number[], [a, b]: [number[], number[]]): number => {
+            const ab = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!], ap = [p[0]! - a[0]!, p[1]! - a[1]!, p[2]! - a[2]!];
+            const t = Math.max(0, Math.min(1, (ab[0]! * ap[0]! + ab[1]! * ap[1]! + ab[2]! * ap[2]!) / (ab[0]! ** 2 + ab[1]! ** 2 + ab[2]! ** 2 || 1)));
+            return Math.hypot(ap[0]! - t * ab[0]!, ap[1]! - t * ab[1]!, ap[2]! - t * ab[2]!);
+        };
+        return sk.cards.filter(c => segs.some(s => dist(c.p, s) < 0.05)).length / sk.cards.length;
+    };
+    const without = onWood({ ...params, grown: { ...params.grown, leafTwigM: 0 } });
+    expect(without).toBeGreaterThan(0.1);
+    expect(onWood(params)).toBeLessThan(without / 3);
 });
 
 test('wind data: the stem is still, leaves flutter from their stem out, and carry their branch\'s sway', () => {

@@ -206,6 +206,11 @@ export interface TreeParams {
         /** How far a card may follow a twig that bows down instead of rising off it (0 = never down: needles;
          *  1 = a leaf spray hangs with its falling twig). */
         nod: number;
+        /** Grown shoots: degrees a side spray stands off its shoot (0 = 38-62, close along it), and how much it then
+         *  hangs (0 = not; 1 = as much down as out). Wide and hanging, the sprays stand out from the twig
+         *  instead of lying round it like a sleeve. */
+        sprayDeg: number;
+        sprayDrop: number;
     };
     /** A crown grown towards a cloud of points in its envelope (space colonisation), from the guided boughs out: the
      *  wood forks again and again, thinner each time, and every branch bows under the weight it carries. 0 attractors
@@ -239,6 +244,10 @@ export interface TreeParams {
         twigRadiusM: number;
         /** Leaves sit along shoots thinner than this, besides the tips. */
         leafRadiusM: number;
+        /** A leaf spray on wood thicker than leafTwigFromM (radius) hangs out on its own small twig this long (a third
+         *  either way), as leaves do: on thin twigs out from the branch, not straight on it. 0 = cards sit on the wood. */
+        leafTwigM: number;
+        leafTwigFromM: number;
         /** Tips lit as one rounded cluster of leaves: lit on top, shaded underneath. */
         clusterTips: number;
         /** Above 0, the points gather in this many balls of clumpM radius: the leaves grow in clusters with air
@@ -262,9 +271,9 @@ export const DEFAULT_PARAMS: TreeParams = {
         lengthMin: 0.25, lengthMax: 0.8, upDown: 0.6, crooked: 0.4, droop: 0,
     },
     twigs: { perM: 3.3, angleMinDeg: 25, angleMaxDeg: 80, lengthMinM: 0.35, lengthMaxM: 1.1 },
-    needles: { limbTip: 6, sideTip: 5, twigTip: 4, twigMid: 2, sizeM: 1.1, upward: 0.5, scatter: 0.8, shrinkTop: 0, outward: 0, ball: 0, ballHeight: 0.85, ballBumps: 0, shell: 0, shingle: 0, lobe: 0, alongPerM: 0, hangTaper: 0, hangReach: 0, hangDrop: 1, innerShade: 0, cup: 0, spread: 0, nod: 0 },
+    needles: { limbTip: 6, sideTip: 5, twigTip: 4, twigMid: 2, sizeM: 1.1, upward: 0.5, scatter: 0.8, shrinkTop: 0, outward: 0, ball: 0, ballHeight: 0.85, ballBumps: 0, shell: 0, shingle: 0, lobe: 0, alongPerM: 0, hangTaper: 0, hangReach: 0, hangDrop: 1, innerShade: 0, cup: 0, spread: 0, nod: 0, sprayDeg: 0, sprayDrop: 0 },
     grown: { attractors: 0, base: 0.22, middle: 0.6, hollow: 0.4, reachM: 1.8, killM: 0.5, stepM: 0.22, up: 0.25, crooked: 0.1, budM: 0.9, tipRadiusM: 0.005, pipe: 2.3, taperPerM: 0.006, sag: 0.15,
-        sideRadiusM: 0.035, twigRadiusM: 0.011, leafRadiusM: 0.012, clusterTips: 10, clumps: 0, clumpM: 1 },
+        sideRadiusM: 0.035, twigRadiusM: 0.011, leafRadiusM: 0.012, leafTwigM: 0, leafTwigFromM: 0.0075, clusterTips: 10, clumps: 0, clumpM: 1 },
 };
 
 /** A preset (any part of TreeParams) laid over `base` (the generator's defaults, or a species' own). */
@@ -367,11 +376,11 @@ export class TreeRng {
 
 /** v0: how far along the bark the branch's foot already is (its parent's length to the fork), so the bark's
  *  pattern runs on from the parent into the branch instead of starting afresh at the fork. */
-interface Branch { pts: V3[]; radii: number[]; len: number; sway?: number[]; phase?: number; v0?: number;
+export interface Branch { pts: V3[]; radii: number[]; len: number; sway?: number[]; phase?: number; v0?: number;
     /** Welded to the stem: its foot's radius over the stem's there (its bark then wraps near the stem's density). */
     stemFoot?: number }
-interface Card { p: V3; a: V3; w: V3; len: number; sprite: number; keep: number; bend: number; sway: number; phase: number; out?: V3; reach?: number; shade?: number; drop?: number; round?: V3 }
-interface Skeleton { trunk: Branch; limbs: Branch[]; sides: Branch[]; twigs: Branch[]; stubs: Branch[]; cards: Card[]; centre: V3; stemHeight: number; crownR: number;
+export interface Card { p: V3; a: V3; w: V3; len: number; sprite: number; keep: number; bend: number; sway: number; phase: number; out?: V3; reach?: number; shade?: number; drop?: number; round?: V3 }
+export interface Skeleton { trunk: Branch; limbs: Branch[]; sides: Branch[]; twigs: Branch[]; stubs: Branch[]; cards: Card[]; centre: V3; stemHeight: number; crownR: number;
     /** The root flare's ridges: azimuth (in the trunk tube's own frame) and strength. */
     ridges: { az: number; k: number }[] }
 
@@ -549,7 +558,7 @@ function guidedCrown(P: TreeParams, rng: TreeRng, trunk: Branch, limbs: Branch[]
     }
 }
 
-interface GrownLeaf { p: V3; d: V3; tip: boolean; sway: number; phase: number; round: V3 }
+interface GrownLeaf { p: V3; d: V3; r: number; tip: boolean; sway: number; phase: number; round: V3 }
 
 /** A crown grown by space colonisation from the guided boughs (`limbs`, all of them guides) towards points spread
  *  through an egg-shaped envelope: each shoot steps towards the points nearest to it until none is left, so the wood
@@ -730,12 +739,13 @@ function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Bran
             for (const c of centres) { const d = length(sub(c, bent[i]!)); if (d < best) { best = d; round = c; } }
             round = sub(round, [0, 0, G.clumpM * 0.3]);
         }
-        out.leaves.push({ p: bent[i]!, d: sub(bent[i]!, bent[parent[i]!]!), tip, sway: sway[i]!, phase: phase[i]!, round });
+        out.leaves.push({ p: bent[i]!, d: sub(bent[i]!, bent[parent[i]!]!), r: r[i]!, tip, sway: sway[i]!, phase: phase[i]!, round });
     }
     return out;
 }
 
-function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skeleton {
+/** The tree before it is meshed: its wood and leaf cards (exported for tests of where things grow). */
+export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skeleton {
     const rng = new TreeRng(seed);
     const H = P.heightM, R = P.trunkRadiusM, scale = H / 16;
     const segM = Math.max(0.4 * scale, 0.12);   // a branch's segment length; a bush does not get a tree's count of them
@@ -856,9 +866,10 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
             if (alongShoot) {
                 // Lateral sprays open to either side of the shoot. Its terminal spray
                 // continues along the twig. The pitch changes with the actual wood.
-                const axis = unit(d);
+                const axis = unit(d), sd = P.needles.sprayDeg;
                 a = c === count - 1 ? unit(add(axis, mul(a, 0.35))) :
-                    fork(r, axis, r.uniform(38, 62), (c % 2) * Math.PI + r.uniform(-0.65, 0.65), 1);
+                    fork(r, axis, sd > 0 ? r.uniform(sd - 12, sd + 12) : r.uniform(38, 62), (c % 2) * Math.PI + r.uniform(-0.65, 0.65), 1);
+                if (P.needles.sprayDrop > 0 && c !== count - 1) a = unit(add(a, mul(UP, -P.needles.sprayDrop * r.uniform(0.6, 1.4))));
             }
             const turn = unit(r.normal3());
             let across = unit(cross(a, turn));
@@ -988,7 +999,17 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
         const r = new TreeRng(rng.seed());
         for (const t of g.leaves) {
             swayHere = t.sway; phaseHere = t.phase; roundHere = t.round;
+            const first = cards.length;
             clump(r, t.p, t.d, t.tip ? P.needles.twigTip : P.needles.twigMid, fullSize * (t.tip ? 1 : 0.86), true);
+            if (P.grown.leafTwigM > 0 && t.r > P.grown.leafTwigFromM) {
+                // each spray out on its own twig, bowing a little under it; the card starts where the twig ends
+                for (let k = first; k < cards.length; k++) {
+                    const c = cards[k]!, l = P.grown.leafTwigM * scale * (0.67 + 0.66 * hash01(k + 0.17));
+                    const end = add(c.p, mul(c.a, l)), mid = add(add(c.p, mul(c.a, 0.5 * l)), [0, 0, -0.08 * l]);
+                    twigs.push({ pts: [c.p, mid, end], radii: [0.003, 0.0025, 0.0018], len: l, sway: [c.sway, c.sway, c.sway], phase: c.phase });
+                    c.p = end;
+                }
+            }
         }
         roundHere = null;
     } else if (P.boughGuides.length) {
