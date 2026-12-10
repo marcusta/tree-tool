@@ -614,7 +614,7 @@
         "stemPath": [[0,0,0],[0.004,-0.003,0.5],[-0.006,0.004,1]], "guideWanderM": 0.12, "boughWeld": 3,
         "sides": {"startAt":0.2,"spacingMinM":0.4,"spacingMaxM":0.9,"perNode":[1,1,2],"angleMinDeg":30,"angleMaxDeg":70,"lengthMin":0.25,"lengthMax":0.42,"upDown":0.7,"crooked":0.35,"droop":0.04},
         "twigs": {"perM":5.5,"angleMinDeg":25,"angleMaxDeg":80,"lengthMinM":0.4,"lengthMaxM":1.1},
-        "needles": {"limbTip":1,"sideTip":2,"twigTip":4,"twigMid":3,"sizeM":0.39,"upward":0.2,"scatter":0.8,"innerShade":0,"cup":0.12,"alongPerM":0,"spread":0.35,"nod":0.8},
+        "needles": {"limbTip":1,"sideTip":2,"twigTip":4,"twigMid":4,"sizeM":0.39,"upward":0.2,"scatter":0.8,"innerShade":0,"cup":0.12,"alongPerM":0,"spread":0.35,"nod":0.8},
         "boughGuides": [
           {"parent":-1,"at":0.77,"radius":0.8,"foliageFrom":0.5,"colliderTo":0.35,"points":[[0.05,0.02,0.379],[0.14,0.07,0.479],[0.24,0.11,0.599],[0.31,0.13,0.729]]},
           {"parent":-1,"at":0.92,"radius":0.78,"foliageFrom":0.5,"colliderTo":0.35,"points":[[-0.05,0.04,0.379],[-0.13,0.11,0.479],[-0.21,0.18,0.599],[-0.26,0.24,0.719]]},
