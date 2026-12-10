@@ -139,6 +139,10 @@ export interface TreeFbxInput {
     build: TreeBuild;
     materials: { bark: string; leaves: string };
     channels: (lod: TreeMesh, k: number) => ShaderChannels;
+    /** Meshes besides the LODs, named as given (e.g. <id>_Shadow); their channels come with them. */
+    extra?: { name: string; mesh: TreeMesh; channels: ShaderChannels }[];
+    /** The stem samples as empty nodes (GolfMapStem_<i> / GolfMapFork_<i>, for colliders); default true. */
+    stems?: boolean;
 }
 
 /** Generator space (z up) -> FBX Y up, as Blender's export with the space transform baked. */
@@ -224,7 +228,7 @@ export function treeFbx(input: TreeFbxInput): Uint8Array {
     const bark = uid(), leaves = uid();
     objects.push(material(bark, input.materials.bark), material(leaves, input.materials.leaves));
     let nulls = 0;
-    build.stem.forEach((s, i) => {
+    if (input.stems !== false) build.stem.forEach((s, i) => {
         const name = `${s.startsFork ? 'GolfMapFork' : 'GolfMapStem'}_${i}`;
         const attr = uid(), m = uid();
         nulls++;
@@ -238,7 +242,12 @@ export function treeFbx(input: TreeFbxInput): Uint8Array {
         objects.push(geometry(g, name, lod, input.channels(lod, k)), model(m, name, 'Mesh'));
         links.push([m, 0], [g, m], [bark, m], [leaves, m]);
     });
-    const meshes = build.lods.length;
+    for (const e of input.extra ?? []) {
+        const g = uid(), m = uid();
+        objects.push(geometry(g, e.name, e.mesh, e.channels), model(m, e.name, 'Mesh'));
+        links.push([m, 0], [g, m], [bark, m], [leaves, m]);
+    }
+    const meshes = build.lods.length + (input.extra?.length ?? 0);
     const counted = (type: string, count: number) => node('ObjectType', [S(type)], [node('Count', [I(count)])]);
     return encodeFbx([
         node('FBXHeaderExtension', [], [

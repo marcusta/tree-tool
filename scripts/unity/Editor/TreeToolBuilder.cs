@@ -1,0 +1,283 @@
+// Tree Tool for Unity 6 HDRP: turns a tree-tool export (Assets/TreeTool/Trees/<name>/<name>.tree.json beside its
+// .fbx) into a tree you can place. Tools > Tree Tool > Build trees, for every tree in the project:
+//  - packs the mask maps from textures/source~ (leaves: AO, smoothness, translucency; bark: AO, smoothness, height);
+//  - sets the texture imports (the leaf atlas keeps its alpha coverage in every mip level, so the crown does not thin
+//    out with distance) and the model import (no materials, normals as written, Mikk tangents);
+//  - makes <name>_Bark and <name>_Leaves (Tree Tool shader graphs; plain HDRP Lit, so nothing to register in a
+//    volume: HDRP's leaf transmission blew out to cream against the sun and needed a profile in every scene's list);
+//  - saves <name>.prefab: an LOD group (cross-fade) over LOD0..n with no shadows of their own, and <name>_Shadow, a
+//    sparse crown drawn into the shadow maps only, the same at every distance.
+// Tools > Tree Tool > Place trees in view / Remove placed trees: a look at them in the scene.
+// Tools > Tree Tool > Export package writes TreeToolExports/TreeTool.unitypackage (without the build files).
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Rendering.HighDefinition;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
+
+namespace TreeTool.EditorTools
+{
+    [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; }
+    [Serializable] class BarkFiles { public string albedo, normal, rough, ao, height; }
+    [Serializable] class TreeConfig
+    {
+        public string name, fbx;
+        public float heightM, trunkRadiusM;
+        public float[] lodEndM;
+        public LeafFiles leaves;
+        public BarkFiles bark;
+    }
+
+    public static class TreeToolBuilder
+    {
+        const string Root = "Assets/TreeTool";
+        const float FovDeg = 60f;
+
+        static IEnumerable<string> Configs() =>
+            AssetDatabase.FindAssets("t:TextAsset", new[] { Root }).Select(AssetDatabase.GUIDToAssetPath).Where(p => p.EndsWith(".tree.json"));
+
+        [MenuItem("Tools/Tree Tool/Build trees")]
+        public static void BuildAll()
+        {
+            var built = new List<string>();
+            foreach (var config in Configs()) built.Add(Build(config));
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[TreeTool] built {built.Count}: {string.Join(", ", built)}");
+        }
+
+        [MenuItem("Tools/Tree Tool/Export package")]
+        public static void ExportPackage()
+        {
+            var assets = AssetDatabase.FindAssets("", new[] { Root }).Select(AssetDatabase.GUIDToAssetPath)
+                .Where(p => !AssetDatabase.IsValidFolder(p) && !p.EndsWith(".tree.json")).Distinct().ToArray();
+            Directory.CreateDirectory("TreeToolExports");
+            var file = Path.GetFullPath("TreeToolExports/TreeTool.unitypackage");
+            AssetDatabase.ExportPackage(assets, file, ExportPackageOptions.Default);
+            Debug.Log($"[TreeTool] exported {assets.Length} assets to {file}");
+        }
+
+        const string PreviewName = "TreeTool preview";
+
+        /// <summary>Every built tree on the ground at the Scene view's pivot, side by side (undoable; nothing saved).</summary>
+        [MenuItem("Tools/Tree Tool/Place trees in view")]
+        public static void PlaceInView()
+        {
+            var view = SceneView.lastActiveSceneView;
+            if (view == null) { Debug.LogWarning("[TreeTool] no Scene view"); return; }
+            var prefabs = AssetDatabase.FindAssets("t:Prefab", new[] { Root + "/Trees" }).Select(AssetDatabase.GUIDToAssetPath).ToArray();
+            var right = view.camera.transform.right;
+            right.y = 0f;
+            right = right.sqrMagnitude > 0f ? right.normalized : Vector3.right;
+            var placed = new List<GameObject>();
+            for (var i = 0; i < prefabs.Length; i++)
+            {
+                var at = view.pivot + right * (i - (prefabs.Length - 1) * 0.5f) * 16f;
+                if (Physics.Raycast(at + Vector3.up * 1000f, Vector3.down, out var hit, 3000f)) at = hit.point;
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(prefabs[i]));
+                go.name = $"{PreviewName} {go.name}";
+                go.transform.position = at;
+                Undo.RegisterCreatedObjectUndo(go, "Place Tree Tool trees");
+                placed.Add(go);
+            }
+            Selection.objects = placed.ToArray();
+            Debug.Log($"[TreeTool] placed {placed.Count}: {string.Join(", ", placed.Select(g => $"{g.name} at {g.transform.position}"))}");
+        }
+
+        [MenuItem("Tools/Tree Tool/Remove placed trees")]
+        public static void RemovePlaced()
+        {
+            var gone = 0;
+            foreach (var go in UnityEngine.Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (go != null && go.transform.parent == null && go.name.StartsWith(PreviewName)) { Undo.DestroyObjectImmediate(go); gone++; }
+            Debug.Log($"[TreeTool] removed {gone}");
+        }
+
+        static string Build(string configPath)
+        {
+            var dir = Path.GetDirectoryName(configPath).Replace('\\', '/');
+            var cfg = JsonUtility.FromJson<TreeConfig>(File.ReadAllText(configPath));
+            string At(string rel) => string.IsNullOrEmpty(rel) ? null : dir + "/" + rel;
+
+            // textures
+            Texture(At(cfg.leaves.albedo), srgb: true, normal: false, clamp: true, coverage: true);
+            Texture(At(cfg.leaves.normal), srgb: false, normal: true, clamp: true, coverage: false);
+            Texture(At(cfg.bark.albedo), srgb: true, normal: false, clamp: false, coverage: false);
+            Texture(At(cfg.bark.normal), srgb: false, normal: true, clamp: false, coverage: false);
+            var leafMask = PackMask($"{dir}/textures/{cfg.name}_leaves_mask.png", At(cfg.leaves.ao), At(cfg.leaves.rough), At(cfg.leaves.trans), 0f, clamp: true);
+            var barkMask = PackMask($"{dir}/textures/{cfg.name}_bark_mask.png", At(cfg.bark.ao), At(cfg.bark.rough), At(cfg.bark.height), 0.5f, clamp: false);
+
+            // materials
+            var leaves = Material($"{dir}/{cfg.name}_Leaves.mat", $"{Root}/Shaders/TreeToolLeaves.shadergraph");
+            leaves.SetTexture("_BaseColorMap", Load<Texture2D>(At(cfg.leaves.albedo)));
+            leaves.SetTexture("_NormalMap", Load<Texture2D>(At(cfg.leaves.normal)));
+            leaves.SetTexture("_MaskMap", leafMask);
+            leaves.SetFloat("_TreeHeight", cfg.heightM);
+            var bark = Material($"{dir}/{cfg.name}_Bark.mat", $"{Root}/Shaders/TreeToolBark.shadergraph");
+            bark.SetTexture("_BaseColorMap", Load<Texture2D>(At(cfg.bark.albedo)));
+            bark.SetTexture("_NormalMap", Load<Texture2D>(At(cfg.bark.normal)));
+            bark.SetTexture("_MaskMap", barkMask);
+            bark.SetFloat("_TreeHeight", cfg.heightM);
+            if (string.IsNullOrEmpty(cfg.bark.height)) bark.SetFloat("_Parallax", 0f);
+            foreach (var m in new[] { leaves, bark })
+            {
+                m.enableInstancing = true;
+                HDShaderUtils.ResetMaterialKeywords(m);
+                EditorUtility.SetDirty(m);
+            }
+
+            // model and prefab
+            var fbx = At(cfg.fbx);
+            var mi = (ModelImporter)AssetImporter.GetAtPath(fbx);
+            mi.materialImportMode = ModelImporterMaterialImportMode.None;
+            mi.importCameras = false;
+            mi.importLights = false;
+            mi.importAnimation = false;
+            mi.animationType = ModelImporterAnimationType.None;
+            mi.importBlendShapes = false;
+            mi.importNormals = ModelImporterNormals.Import;
+            mi.importTangents = ModelImporterTangents.CalculateMikk;
+            mi.useFileScale = true;
+            mi.globalScale = 1f;
+            mi.isReadable = false;
+            mi.meshCompression = ModelImporterMeshCompression.Off;
+            mi.generateSecondaryUV = false;
+            mi.addCollider = false;
+            mi.SaveAndReimport();
+            // the imports above can reload the new materials: the prefab takes them as they are on disk now
+            AssetDatabase.SaveAssets();
+            var mats = new[] { Load<Material>(AssetDatabase.GetAssetPath(bark)), Load<Material>(AssetDatabase.GetAssetPath(leaves)) };
+            var prefabPath = $"{dir}/{cfg.name}.prefab";
+            SavePrefab(cfg, AssetDatabase.LoadAssetAtPath<GameObject>(fbx), mats, prefabPath);
+            return prefabPath;
+        }
+
+        static void SavePrefab(TreeConfig cfg, GameObject model, Material[] materials, string path)
+        {
+            var scene = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(model, scene);
+                PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                go.name = cfg.name;
+                var levels = cfg.lodEndM.Select(_ => new List<Renderer>()).ToArray();
+                foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    r.sharedMaterials = materials;
+                    var n = r.gameObject.name;
+                    if (n.EndsWith("_Shadow"))
+                    {
+                        r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+                        r.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
+                        continue;
+                    }
+                    var k = int.Parse(n.Substring(n.LastIndexOf("_LOD", StringComparison.Ordinal) + 4));
+                    r.shadowCastingMode = ShadowCastingMode.Off;
+                    // moving leaves write their own motion vectors near the camera (TAA, motion blur)
+                    r.motionVectorGenerationMode = k <= 1 ? MotionVectorGenerationMode.Object : MotionVectorGenerationMode.Camera;
+                    if (k < levels.Length) levels[k].Add(r);
+                }
+                var group = go.GetComponent<LODGroup>() ?? go.AddComponent<LODGroup>();
+                group.RecalculateBounds();
+                var tan = Mathf.Tan(FovDeg * 0.5f * Mathf.Deg2Rad);
+                group.SetLODs(levels.Select((rs, i) => new LOD(Mathf.Clamp(group.size / (2f * cfg.lodEndM[i] * tan), 0.001f, 0.99f), rs.ToArray())
+                    { fadeTransitionWidth = 0.2f }).ToArray());
+                group.fadeMode = LODFadeMode.CrossFade;
+                group.animateCrossFading = true;
+                var trunk = go.AddComponent<CapsuleCollider>();
+                trunk.radius = cfg.trunkRadiusM;
+                trunk.height = Mathf.Max(cfg.heightM * 0.3f, trunk.radius * 2f);
+                trunk.center = new Vector3(0f, trunk.height * 0.5f, 0f);
+                PrefabUtility.SaveAsPrefabAsset(go, path);
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+
+        // ---- textures ----
+
+        static T Load<T>(string path) where T : UnityEngine.Object => path == null ? null : AssetDatabase.LoadAssetAtPath<T>(path);
+
+        static void Texture(string path, bool srgb, bool normal, bool clamp, bool coverage)
+        {
+            if (path == null) return;
+            var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (ti == null) throw new Exception($"[TreeTool] no texture at {path}");
+            ti.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            ti.sRGBTexture = srgb;
+            ti.wrapMode = clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+            ti.mipmapEnabled = true;
+            ti.anisoLevel = clamp ? 4 : 8;
+            ti.alphaSource = coverage ? TextureImporterAlphaSource.FromInput : TextureImporterAlphaSource.None;
+            ti.alphaIsTransparency = coverage;
+            ti.mipMapsPreserveCoverage = coverage;
+            ti.alphaTestReferenceValue = 0.4f;
+            ti.maxTextureSize = 2048;
+            ti.textureCompression = TextureImporterCompression.CompressedHQ;
+            ti.SaveAndReimport();
+        }
+
+        /// <summary>R = ao (white when none), G = 1 - roughness, B = the third map (bDefault when none), A = 1.</summary>
+        static Texture2D PackMask(string outPath, string aoPath, string roughPath, string bPath, float bDefault, bool clamp)
+        {
+            var rough = Read(roughPath) ?? throw new Exception($"[TreeTool] no roughness map {roughPath}");
+            int w = rough.width, h = rough.height;
+            var g = rough.GetPixels32();
+            var r = Pixels(Read(aoPath), w, h);
+            var b = Pixels(Read(bPath), w, h);
+            var px = new Color32[w * h];
+            var bByte = (byte)Mathf.RoundToInt(bDefault * 255f);
+            for (var i = 0; i < px.Length; i++)
+                px[i] = new Color32(r != null ? r[i].r : (byte)255, (byte)(255 - g[i].r), b != null ? b[i].r : bByte, 255);
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false, true);
+            tex.SetPixels32(px);
+            File.WriteAllBytes(outPath, tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(outPath, ImportAssetOptions.ForceUpdate);
+            Texture(outPath, srgb: false, normal: false, clamp: clamp, coverage: false);
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(outPath);
+        }
+
+        /// <summary>A picture from disk (source~ is not an asset), its bytes as they are.</summary>
+        static Texture2D Read(string path)
+        {
+            if (path == null || !File.Exists(path)) return null;
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+            t.LoadImage(File.ReadAllBytes(path), false);
+            return t;
+        }
+
+        static Color32[] Pixels(Texture2D t, int w, int h)
+        {
+            if (t == null) return null;
+            if (t.width == w && t.height == h) return t.GetPixels32();
+            var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            Graphics.Blit(t, rt);
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var o = new Texture2D(w, h, TextureFormat.RGBA32, false, true);
+            o.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(rt);
+            return o.GetPixels32();
+        }
+
+        // ---- materials ----
+
+        static Material Material(string path, string shaderPath)
+        {
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(shaderPath) ?? throw new Exception($"[TreeTool] no shader {shaderPath}");
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(shader);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            else if (m.shader != shader) m.shader = shader;
+            return m;
+        }
+    }
+}

@@ -13,6 +13,7 @@
         "test": "bun test packages",
         "typecheck": "tsc --noEmit -p . && cd packages/trees && bun run build",
         "package": "bun scripts/package.ts",
+        "engine": "bun scripts/engine.ts",
         "build:package": "cd packages/trees && bun run build"
     },
     "devDependencies": {

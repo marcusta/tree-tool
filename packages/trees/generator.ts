@@ -11,6 +11,12 @@
 //          and limbs take their top; a tiling bark (materials.barkTileM) tiles on stem and limbs alike;
 //          leaves: the card's rectangle in the atlas
 //   uv3    bark detail tiling (the bark shader's third uv set)
+//   shade  per vertex, for a shader of one's own: how much light reaches it inside the crown (1 at the crown's surface
+//          and on the stem below it, down to ~0.45 deep inside and underneath), from the envelope of all the cards
+//   wind   per vertex, for a wind shader of one's own (Godot's, Unity 6's): flutter (0 at a card's stem -> 1 at its
+//          far end, 0 on bark), sway (0 on the stem and the main boughs -> 1 at the outermost twig tips; a card takes
+//          its branch's value where it sits, so it moves with the wood), phase (0..1, one per main bough, a little
+//          apart on each branch of it: a bough's leaves move together)
 // Two sub-meshes in this order: bark, leaves.
 
 export type V3 = [number, number, number];
@@ -31,6 +37,9 @@ export interface TreeSprite {
     /** The card's width as a part of the picture's own (0.6 = leaves drawn narrower: a broad-leaved shoot as a
      *  narrow-leaved one). */
     width?: number;
+    /** Where the picture's alpha lies across the rectangle: u0, u1 in the atlas for equal bands from v0 to v1. A
+     *  card's outer vertices follow it, so a fan of leaves gets a narrow card at its stem (less overdraw). */
+    profile?: [number, number][];
 }
 
 export interface TreeMaterials {
@@ -63,6 +72,10 @@ export interface TreeParams {
     /** The part of the height where the stem ends. 1 = a stem right through the crown (pine, spruce); about a half =
      *  the stem gives way to its limbs (oak, most broadleaves). */
     stemEndsAt: number;
+    /** Root flare: the stem's foot widens into `count` buttress ridges that run into the ground. amount = how much
+     *  wider the foot is (1 = twice the radius, ridges on top), heightM = how far up it fades (e-folding), sinkM = how
+     *  far the stem goes on below the ground. amount 0 = a round foot, as before. */
+    flare: { count: number; amount: number; heightM: number; sinkM: number };
     /** A spreading crown forks above the clear stem into a few curved boughs. */
     crownForm: 'tiered' | 'spreading';
     /** Inclination of a spreading crown's living shoots towards the leaning side. */
@@ -73,6 +86,11 @@ export interface TreeParams {
     stemPath: V3[];
     /** Small bends between the traced branch landmarks, in metres. */
     guideWanderM: number;
+    /** Above 0, a guided bough grows out of its parent instead of being stuck into it: it leaves along the
+     *  parent's own direction at nearly the parent's girth, then bends out to its first point and thins to its own
+     *  girth over this many of the parent's radii. The fork reads as one piece of wood, like a real crotch, without
+     *  a cut line where two tubes meet. 0 = straight out at the bough's own girth. */
+    boughWeld: number;
     /** A measured or sketched crown. Each path starts on the trunk (-1) or an earlier bough. */
     boughGuides: {
         parent: number; at: number; radius: number; foliageFrom: number;
@@ -179,12 +197,62 @@ export interface TreeParams {
          *  with `outward` the shoots leave away from the crown's middle). */
         hangDrop: number;
         innerShade: number;
+        /** How much a card's sides curl up across it (a part of its length; 0 = flat across). */
+        cup: number;
+        /** Metres a clump's cards stray from its point (a normal spread, this twice its deviation): above 0 a broadleaf
+         *  crown is an even, see-through spray of leaves instead of balls of cards with holes between them.
+         *  On grown shoots the spread is measured along a growth step, up to its full length. */
+        spread: number;
+        /** How far a card may follow a twig that bows down instead of rising off it (0 = never down: needles;
+         *  1 = a leaf spray hangs with its falling twig). */
+        nod: number;
+    };
+    /** A crown grown towards a cloud of points in its envelope (space colonisation), from the guided boughs out: the
+     *  wood forks again and again, thinner each time, and every branch bows under the weight it carries. 0 attractors
+     *  = off. */
+    grown: {
+        attractors: number;
+        /** The envelope: its foot and its widest point as parts of the height (top = the tree's height, width = the
+         *  crown radius), and the inner part of it, as a part of the way out, that grows little (a hollow crown). */
+        base: number;
+        middle: number;
+        hollow: number;
+        /** How far a point draws the nearest shoot, how near a shoot takes it away, and a shoot's step, in metres. */
+        reachM: number;
+        killM: number;
+        stepM: number;
+        /** How much a shoot turns up towards the light as it grows, and how much it wavers off its way. */
+        up: number;
+        crooked: number;
+        /** Metres between the buds a guide sprouts from. */
+        budM: number;
+        /** A tip's radius, and the pipe exponent that thickens the wood towards the boughs (2 = area kept). */
+        tipRadiusM: number;
+        pipe: number;
+        /** Girth a shoot gains per metre of wood beyond it, whatever it carries (a long lone shoot is not a tip). */
+        taperPerM: number;
+        /** How much a branch bows under its load: the moment over the fourth power of its girth (thin shoots carrying
+         *  leaves fall, thick wood barely moves). */
+        sag: number;
+        /** Wood thicker than sideRadiusM is a limb; thinner than twigRadiusM a twig (a LOD drops twigs first). */
+        sideRadiusM: number;
+        twigRadiusM: number;
+        /** Leaves sit along shoots thinner than this, besides the tips. */
+        leafRadiusM: number;
+        /** Tips lit as one rounded cluster of leaves: lit on top, shaded underneath. */
+        clusterTips: number;
+        /** Above 0, the points gather in this many balls of clumpM radius: the leaves grow in clusters with air
+         *  between them, each lit round its own middle, the outer ones standing out of the envelope. 0 = points evenly
+         *  through the envelope. */
+        clumps: number;
+        clumpM: number;
     };
 }
 
 export const DEFAULT_PARAMS: TreeParams = {
     heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stubs: 2, stemEndsAt: 1,
-    crownForm: 'tiered', crownSlopeDeg: 0, barkTopV: 1, stemPath: [], guideWanderM: 0, boughGuides: [],
+    flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0 },
+    crownForm: 'tiered', crownSlopeDeg: 0, barkTopV: 1, stemPath: [], guideWanderM: 0, boughWeld: 0, boughGuides: [],
     limbs: {
         perNode: [1, 1, 1, 2], spacingBottomM: 1.45, spacingTopM: 0.75, spacingJitter: 0.35, topAt: 0.87,
         elevBottomDeg: 14, elevTopDeg: 50, elevJitterDeg: 7, sagBottom: 0.5, sagTop: 0.12, upturnBottom: 0.9, upturnTop: 0.4, crooked: 0.3, topLength: 0.28, taper: 2.5, minLengthM: 2.2, windBias: 0,
@@ -194,7 +262,9 @@ export const DEFAULT_PARAMS: TreeParams = {
         lengthMin: 0.25, lengthMax: 0.8, upDown: 0.6, crooked: 0.4, droop: 0,
     },
     twigs: { perM: 3.3, angleMinDeg: 25, angleMaxDeg: 80, lengthMinM: 0.35, lengthMaxM: 1.1 },
-    needles: { limbTip: 6, sideTip: 5, twigTip: 4, twigMid: 2, sizeM: 1.1, upward: 0.5, scatter: 0.8, shrinkTop: 0, outward: 0, ball: 0, ballHeight: 0.85, ballBumps: 0, shell: 0, shingle: 0, lobe: 0, alongPerM: 0, hangTaper: 0, hangReach: 0, hangDrop: 1, innerShade: 0 },
+    needles: { limbTip: 6, sideTip: 5, twigTip: 4, twigMid: 2, sizeM: 1.1, upward: 0.5, scatter: 0.8, shrinkTop: 0, outward: 0, ball: 0, ballHeight: 0.85, ballBumps: 0, shell: 0, shingle: 0, lobe: 0, alongPerM: 0, hangTaper: 0, hangReach: 0, hangDrop: 1, innerShade: 0, cup: 0, spread: 0, nod: 0 },
+    grown: { attractors: 0, base: 0.22, middle: 0.6, hollow: 0.4, reachM: 1.8, killM: 0.5, stepM: 0.22, up: 0.25, crooked: 0.1, budM: 0.9, tipRadiusM: 0.005, pipe: 2.3, taperPerM: 0.006, sag: 0.15,
+        sideRadiusM: 0.035, twigRadiusM: 0.011, leafRadiusM: 0.012, clusterTips: 10, clumps: 0, clumpM: 1 },
 };
 
 /** A preset (any part of TreeParams) laid over `base` (the generator's defaults, or a species' own). */
@@ -217,8 +287,13 @@ export interface TreeLodSpec {
     /** Share of the needle cards kept, and how much the kept ones grow to fill in. */
     cards: number; cardScale: number;
     cardRows: number;
+    /** Columns of a card's grid (1 when unset); with a sprite's profile the outer columns follow its leaves. */
+    cardCols?: number;
     /** Every n-th point of a branch's centre line is kept. */
     segStep: number;
+    /** Points put into each kept span of a limb's centre line along a smooth curve (0 when
+     *  unset): a bend seen up close is then round, not a corner between straight pieces. */
+    smooth?: number;
     /** Side branches shorter than this are not drawn (their needles stay). */
     sideMinM: number;
 }
@@ -236,6 +311,10 @@ export interface TreeMesh {
     uv: number[];
     uv3: number[];
     alpha: number[];
+    /** flutter, sway, phase per vertex (see the head of this file). */
+    wind: number[];
+    /** Light reaching each vertex inside the crown, 0..1 (see the head of this file). */
+    shade?: number[];
     /** Triangle indices per sub-mesh. Bark faces point outwards; leaves are drawn two-sided. */
     bark: number[];
     leaves: number[];
@@ -286,9 +365,29 @@ export class TreeRng {
 
 // ---- skeleton ------------------------------------------------------------------------------------
 
-interface Branch { pts: V3[]; radii: number[]; len: number }
-interface Card { p: V3; a: V3; w: V3; len: number; sprite: number; keep: number; bend: number; out?: V3; reach?: number; shade?: number; drop?: number; round?: V3 }
-interface Skeleton { trunk: Branch; limbs: Branch[]; sides: Branch[]; twigs: Branch[]; stubs: Branch[]; cards: Card[]; centre: V3; stemHeight: number; crownR: number }
+/** v0: how far along the bark the branch's foot already is (its parent's length to the fork), so the bark's
+ *  pattern runs on from the parent into the branch instead of starting afresh at the fork. */
+interface Branch { pts: V3[]; radii: number[]; len: number; sway?: number[]; phase?: number; v0?: number;
+    /** Welded to the stem: its foot's radius over the stem's there (its bark then wraps near the stem's density). */
+    stemFoot?: number }
+interface Card { p: V3; a: V3; w: V3; len: number; sprite: number; keep: number; bend: number; sway: number; phase: number; out?: V3; reach?: number; shade?: number; drop?: number; round?: V3 }
+interface Skeleton { trunk: Branch; limbs: Branch[]; sides: Branch[]; twigs: Branch[]; stubs: Branch[]; cards: Card[]; centre: V3; stemHeight: number; crownR: number;
+    /** The root flare's ridges: azimuth (in the trunk tube's own frame) and strength. */
+    ridges: { az: number; k: number }[] }
+
+/** A branch's sway at a fractional point index. */
+function swayAt(b: Branch, u: number): number {
+    if (!b.sway) return 0;
+    const i = Math.max(0, Math.min(Math.floor(u), b.sway.length - 2));
+    return mix(b.sway[i]!, b.sway[i + 1] ?? b.sway[i]!, Math.max(0, Math.min(1, u - i)));
+}
+const wrap01 = (x: number): number => x - Math.floor(x);
+/** 0..1 from a counter, without drawing from a tree's random stream (wind data must not move any branch). */
+const hash01 = (a: number): number => wrap01(Math.sin(a * 12.9898 + 78.233) * 43758.5453);
+/** A branch's phase: near its parent's, a little apart. */
+const phaseNear = (parent: number, key: number): number => wrap01(parent + (hash01(key) - 0.5) * 0.1);
+/** Sway along a new branch: from its parent's value where it leaves, rising by `gain` to its tip. */
+const swayAlong = (n: number, from: number, gain: number): number[] => Array.from({ length: n }, (_, i) => from + gain * i / Math.max(1, n - 1));
 
 /** A branch's centre line: sags under its own weight mid-way, turns up towards the tip, and only its thin outer part is crooked. */
 function grow(rng: TreeRng, origin: V3, d0: V3, len: number, n: number, sag: number, upturn: number, crooked: number): V3[] {
@@ -340,7 +439,7 @@ function spreadingCrown(P: TreeParams, rng: TreeRng, wind: number, trunkAt: (z: 
             radii.push(mix(r0, r1, t));
             if (i) len += length(sub(pts[i]!, pts[i - 1]!));
         }
-        const branch = { pts, radii, len };
+        const branch: Branch = { pts, radii, len, sway: swayAlong(pts.length, 0, 0.3), phase: hash01(limbs.length + 0.5) };
         limbs.push(branch);
         return branch;
     };
@@ -387,15 +486,24 @@ function guidedCrown(P: TreeParams, rng: TreeRng, trunk: Branch, limbs: Branch[]
         const parent = guide.parent === -1 ? trunk : limbs[guide.parent]!;
         const u = guide.at * (parent.pts.length - 1), i = Math.min(Math.floor(u), parent.pts.length - 2);
         const origin = mix3(parent.pts[i]!, parent.pts[i + 1]!, u - i);
-        const radius = guide.radius * mix(parent.radii[i]!, parent.radii[i + 1]!, u - i);
+        const parentR = mix(parent.radii[i]!, parent.radii[i + 1]!, u - i), radius = guide.radius * parentR;
+        const parentTan = unit(sub(parent.pts[i + 1]!, parent.pts[i]!));
+        let v0 = parent.v0 ?? 0;
+        for (let j = 0; j < i; j++) v0 += length(sub(parent.pts[j + 1]!, parent.pts[j]!));
+        v0 += (u - i) * length(sub(parent.pts[i + 1]!, parent.pts[i]!));
         const knots = [origin, ...guide.points.map(([x, y, z]): V3 => [x * P.crownRadiusM, y * P.crownRadiusM, z * P.heightM])];
         const pts = [origin], distance = [0];
         let len = 0;
         for (let k = 1; k < knots.length; k++) {
             const a = knots[k - 1]!, b = knots[k]!;
-            // One-sided tangents at the ends, centred tangents at the interior knots.
-            const da = k === 1 ? sub(b, a) : mul(sub(b, knots[k - 2]!), 0.5);
-            const db = k === knots.length - 1 ? sub(b, a) : mul(sub(knots[k + 1]!, a), 0.5);
+            // One-sided tangents at the ends; at the interior knots the centred tangent scaled by the chord lengths
+            // (a short span next to a long one no longer overshoots into an elbow). A bough welded to the stem leaves
+            // along it and bends out; one off a bough leaves in its own direction (hugging the parent first reads as a
+            // kink where it turns away).
+            const ab = length(sub(b, a));
+            const da = k === 1 ? (P.boughWeld > 0 && guide.parent === -1 ? mul(unit(add(mul(parentTan, 1.2), unit(sub(b, a)))), ab) : sub(b, a))
+                : mul(sub(b, knots[k - 2]!), ab / (length(sub(a, knots[k - 2]!)) + ab));
+            const db = k === knots.length - 1 ? sub(b, a) : mul(sub(knots[k + 1]!, a), ab / (ab + length(sub(knots[k + 1]!, b))));
             const span = sub(b, a), count = Math.max(2, Math.ceil(length(span) / (0.022 * P.heightM)));
             const side = unit(cross(span, UP));
             const phase = 1.7 * k + 2.4 * limbs.length;
@@ -411,9 +519,21 @@ function guidedCrown(P: TreeParams, rng: TreeRng, trunk: Branch, limbs: Branch[]
             }
         }
         const radii = distance.map(d => mix(0.007 * P.heightM / 16, radius, Math.pow(1 - d / len, 0.75)));
-        const branch = { pts, radii, len };
-        limbs.push(branch);
+        if (P.boughWeld > 0) {
+            // at the fork just inside the parent's girth, its own girth a few parent radii out; a leader off the stem's
+            // top starts just outside it, so the stem's end ring stays inside the wood
+            const foot = (guide.parent === -1 && guide.at >= 0.98 ? 1.03 : 0.92) * parentR, reach = P.boughWeld * parentR;
+            distance.forEach((d, j) => { if (foot > radii[j]!) radii[j] = mix(radii[j]!, foot, Math.exp(-((d / reach) ** 2))); });
+        }
         const r = new TreeRng(rng.seed());
+        // Main boughs off the stem stay still; each bough off a bough sways a little more than its parent.
+        const main = guide.parent === -1;
+        const branch: Branch = {
+            pts, radii, len, v0, stemFoot: main && P.boughWeld > 0 ? radii[0]! / parentR : undefined,
+            sway: swayAlong(pts.length, main ? 0 : swayAt(parent, u), main ? 0 : 0.3),
+            phase: main ? hash01(limbs.length + 0.5) : phaseNear(parent.phase ?? 0, limbs.length + 0.25),
+        };
+        limbs.push(branch);
         if (!guide.bare) {
             dress(r, branch, guide.foliageFrom);
         } else {
@@ -422,10 +542,197 @@ function guidedCrown(P: TreeParams, rng: TreeRng, trunk: Branch, limbs: Branch[]
                 const twigLength = len * r.uniform(0.12, 0.31);
                 const twig = grow(r, pts[i]!, dir, twigLength, 4, 0.65, 0.12, 1.3);
                 const radius = Math.min(radii[i]! * 0.45, twigLength * 0.024);
-                bareTwigs.push({ pts: twig, radii: twig.map((_, j) => mix(radius, 0.002, j / 4)), len: twigLength });
+                bareTwigs.push({ pts: twig, radii: twig.map((_, j) => mix(radius, 0.002, j / 4)), len: twigLength,
+                    sway: swayAlong(twig.length, branch.sway![i]!, 0.35), phase: branch.phase });
             }
         }
     }
+}
+
+interface GrownLeaf { p: V3; d: V3; tip: boolean; sway: number; phase: number; round: V3 }
+
+/** A crown grown by space colonisation from the guided boughs (`limbs`, all of them guides) towards points spread
+ *  through an egg-shaped envelope: each shoot steps towards the points nearest to it until none is left, so the wood
+ *  forks again and again where the points part ways. The pipe model gives the girth (thin at the tips, the girth of
+ *  all its shoots where they join); then every branch bows under the weight of what it carries, so the thin shoots
+ *  with leaves fall at the crown's edge while the thick wood still rises. */
+function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Branch[]; sides: Branch[]; twigs: Branch[]; leaves: GrownLeaf[] } {
+    const G = P.grown, H = P.heightM, R = P.crownRadiusM;
+    const zb = G.base * H, zm = G.middle * H;
+    const l1 = rng.uniform(0, 2 * Math.PI), l2 = rng.uniform(0, 2 * Math.PI);
+    const depth = (p: V3): number => {   // 0 at the middle, 1 on the surface (a little lobed round)
+        const az = Math.atan2(p[1], p[0]);
+        const rr = R * (1 + 0.1 * Math.sin(3 * az + l1) + 0.06 * Math.sin(5 * az + l2));
+        const v = p[2] < zm ? (p[2] - zm) / (zm - zb) : (p[2] - zm) / (H - zm);
+        return Math.hypot(Math.hypot(p[0], p[1]) / rr, v);
+    };
+    // the points: through the envelope, few in its hollow middle; with clumps, gathered into balls of leaves with
+    // air between them (a crown of clusters lit on top and shaded underneath, not an even spray)
+    const centres: V3[] = [];
+    for (let tries = 0; centres.length < G.clumps && tries < G.clumps * 200; tries++) {
+        const p: V3 = [rng.uniform(-1.1, 1.1) * R, rng.uniform(-1.1, 1.1) * R, rng.uniform(zb, H)];
+        const k = depth(p);
+        if (k < G.hollow + 0.15 || k > 1) continue;
+        if (centres.some(c => length(sub(c, p)) < G.clumpM * 1.1)) continue;
+        centres.push(p);
+    }
+    const att: V3[] = [];
+    for (let tries = 0; att.length < G.attractors && tries < G.attractors * 40; tries++) {
+        let p: V3 = [rng.uniform(-1.2, 1.2) * R, rng.uniform(-1.2, 1.2) * R, rng.uniform(zb, H)];
+        if (centres.length) {
+            const c = centres[Math.floor(rng.next() * centres.length)]!;
+            p = add(c, rng.normal3(G.clumpM * 0.5));
+            if (depth(p) > 1.15 || p[2] > H) continue;   // a clump may stand out of the envelope: a lumpy outline
+            // Lower sprays belong at the ends of the spreading boughs. Lift the shaded
+            // inner skirt towards the upper crown, leaving a view of the lower forks.
+            const inner = Math.max(0, 1 - Math.hypot(p[0], p[1]) / (R * 0.88));
+            p[2] += Math.max(0, zm - p[2]) * inner * inner;
+            att.push(p);
+            continue;
+        }
+        const k = depth(p);
+        if (k > 1) continue;
+        const t = Math.max(0, Math.min(1, (k - G.hollow) / 0.3));
+        if (rng.next() < 0.08 + 0.92 * t * t * (3 - 2 * t)) att.push(p);
+    }
+    // nodes: the guides' points (fixed), then the shoots
+    const pos: V3[] = [], parent: number[] = [], fixedR: number[] = [], fixedSway: number[] = [], fixedPhase: number[] = [];
+    const bud: boolean[] = [];   // a guide sprouts at buds a metre or so apart, and along its last metre
+    limbs.forEach(b => {
+        let since = Infinity, along = 0;
+        b.pts.forEach((p, i) => {
+            if (i) along += length(sub(p, b.pts[i - 1]!));
+            const isBud = i > 0 && (along - since >= G.budM || b.len - along < G.budM);
+            if (isBud || since === Infinity) since = i ? along : -Infinity;
+            pos.push(p); parent.push(-1); fixedR.push(b.radii[i]!); fixedSway.push(b.sway?.[i] ?? 0); fixedPhase.push(b.phase ?? 0);
+            bud.push(isBud);
+        });
+    });
+    const fixedCount = pos.length;
+    const cell = G.reachM, key = (p: V3): string => `${Math.floor(p[0] / cell)},${Math.floor(p[1] / cell)},${Math.floor(p[2] / cell)}`;
+    const grid = new Map<string, number[]>();
+    att.forEach((p, a) => { const k = key(p); (grid.get(k) ?? grid.set(k, []).get(k)!).push(a); });
+    const alive = att.map(() => true), near = att.map(() => -1), nearD = att.map(() => Infinity);
+    const offer = (n: number): void => {   // a new node: the points round it may now have it nearest
+        const p = pos[n]!, cx = Math.floor(p[0] / cell), cy = Math.floor(p[1] / cell), cz = Math.floor(p[2] / cell);
+        for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (let z = cz - 1; z <= cz + 1; z++) {
+            for (const a of grid.get(`${x},${y},${z}`) ?? []) {
+                if (!alive[a]) continue;
+                const d = length(sub(att[a]!, p));
+                if (d < nearD[a]!) { nearD[a] = d; near[a] = n; }
+            }
+        }
+    };
+    for (let n = 0; n < fixedCount; n++) offer(n);
+    for (let iter = 0; iter < 400; iter++) {
+        const pull = new Map<number, { v: V3; n: number }>();
+        att.forEach((p, a) => {
+            if (!alive[a]) return;
+            if (near[a]! < fixedCount && !bud[near[a]!]) return;   // waits for a shoot
+            if (nearD[a]! <= G.killM) { alive[a] = false; return; }
+            if (nearD[a]! > G.reachM) return;
+            const n = near[a]!, e = pull.get(n) ?? { v: [0, 0, 0] as V3, n: 0 };
+            e.v = add(e.v, unit(sub(p, pos[n]!))); e.n++;
+            pull.set(n, e);
+        });
+        let grew = 0;
+        for (const [n, e] of pull) {
+            if (length(e.v) < 0.15 * e.n) continue;   // pulled both ways at once: it would only step to and fro
+            // a shoot keeps some of its own way: it bends towards the points, it does not turn on the spot
+            const own = parent[n]! >= 0 ? unit(sub(pos[n]!, pos[parent[n]!]!)) : [0, 0, 0] as V3;
+            const dir = unit(add(add(add(unit(e.v), mul(own, 0.7)), mul(UP, G.up)), rng.normal3(G.crooked)));
+            pos.push(add(pos[n]!, mul(dir, G.stepM))); parent.push(n);
+            offer(pos.length - 1); grew++;
+        }
+        if (!grew) break;
+    }
+    const N = pos.length, kids: number[][] = pos.map(() => []);
+    for (let i = fixedCount; i < N; i++) kids[parent[i]!]!.push(i);
+    // girth (pipe model) and load, from the tips in
+    const r = new Array<number>(N).fill(0), tips = new Array<number>(N).fill(0), W = new Array<number>(N).fill(0);
+    const S: V3[] = pos.map(() => [0, 0, 0]);
+    const rPow = new Array<number>(N).fill(0), beyond = new Array<number>(N).fill(0);
+    for (let i = N - 1; i >= fixedCount; i--) {
+        if (!kids[i]!.length) { tips[i] = 1; rPow[i] = G.tipRadiusM ** G.pipe; }
+        r[i] = Math.max(G.tipRadiusM + G.taperPerM * beyond[i]!, rPow[i]! ** (1 / G.pipe));
+        const w = (kids[i]!.length ? 0 : 1) + 400 * r[i]! * r[i]! * G.stepM;
+        W[i] = W[i]! + w; S[i] = add(S[i]!, mul(pos[i]!, w));
+        const q = parent[i]!;
+        if (q >= fixedCount) beyond[q] = Math.max(beyond[q]!, beyond[i]! + G.stepM);
+        if (q >= fixedCount) { rPow[q] = rPow[q]! + rPow[i]!; tips[q] = tips[q]! + tips[i]!; W[q] = W[q]! + W[i]!; S[q] = add(S[q]!, S[i]!); }
+    }
+    for (let i = fixedCount; i < N; i++) {   // a shoot is never thicker than what it leaves, nor than its parent
+        const q = parent[i]!;
+        r[i] = Math.min(r[i]!, q < fixedCount ? 0.7 * fixedR[q]! : r[q]!);
+    }
+    // bow under the load: each joint turns down by the moment it bears over its stiffness, and so do all beyond it
+    const bent = pos.map(p => [...p] as V3), turn = new Array<number>(N).fill(0);
+    for (let i = fixedCount; i < N; i++) {
+        const q = parent[i]!, base = pos[q]!;
+        const arm = sub(mul(S[i]!, 1 / W[i]!), base), moment = W[i]! * Math.hypot(arm[0], arm[1]);
+        turn[i] = (q < fixedCount ? 0 : turn[q]!) + Math.min(0.3, G.sag * moment * (0.01 / r[i]!) ** 4 * G.stepM);
+        const d = sub(pos[i]!, base), h = Math.hypot(d[0], d[1]);
+        const az = h > 1e-4 ? Math.atan2(d[1], d[0]) : Math.atan2(arm[1], arm[0]);
+        const pitch = Math.atan2(d[2], h), down = pitch - turn[i]!;
+        const to = down < -1.25 ? Math.min(pitch, -1.25) : down, l = length(d);
+        bent[i] = add(bent[q]!, [Math.cos(to) * Math.cos(az) * l, Math.cos(to) * Math.sin(az) * l, Math.sin(to) * l]);
+    }
+    // each shoot's way on: through its heaviest child; then smoothing along those ways (no corner where a shoot turned)
+    const main = new Array<number>(N).fill(-1);
+    for (let i = fixedCount; i < N; i++) if (kids[i]!.length) main[i] = kids[i]!.reduce((a, b) => (tips[b]! > tips[a]! ? b : a));
+    for (let pass = 0; pass < 5; pass++) {
+        const prev = bent.map(p => [...p] as V3);
+        for (let i = fixedCount; i < N; i++) {
+            if (main[i]! < 0 || parent[i]! < fixedCount) continue;
+            bent[i] = add(mul(prev[i]!, 0.5), mul(add(prev[parent[i]!]!, prev[main[i]!]!), 0.25));
+        }
+    }
+    // the tips' middle of each cluster of leaves, after bowing
+    const tipSum: V3[] = pos.map(() => [0, 0, 0]);
+    for (let i = N - 1; i >= fixedCount; i--) {
+        if (!kids[i]!.length) tipSum[i] = bent[i]!;
+        const q = parent[i]!;
+        if (q >= fixedCount) tipSum[q] = add(tipSum[q]!, tipSum[i]!);
+    }
+    // wind: the guides' own sway where a shoot leaves, rising to 1 on the thinnest wood
+    const sway = new Array<number>(N).fill(0), phase = new Array<number>(N).fill(0), root = new Array<number>(N).fill(0);
+    for (let i = 0; i < fixedCount; i++) { sway[i] = fixedSway[i]!; phase[i] = fixedPhase[i]!; }
+    for (let i = fixedCount; i < N; i++) {
+        const q = parent[i]!;
+        root[i] = q < fixedCount ? sway[q]! : root[q]!;
+        const thin = 1 - Math.max(0, Math.min(1, (r[i]! - G.tipRadiusM) / (0.08 - G.tipRadiusM)));
+        sway[i] = Math.max(q < fixedCount ? sway[q]! : sway[q]!, root[i]! + (1 - root[i]!) * thin ** 1.5);
+    }
+    const out = { limbs: [] as Branch[], sides: [] as Branch[], twigs: [] as Branch[], leaves: [] as GrownLeaf[] };
+    let chains = 0;
+    for (let c = fixedCount; c < N; c++) {
+        const q = parent[c]!;
+        if (q >= fixedCount && main[q] === c) continue;   // not the start of a branch
+        const ph = q < fixedCount ? hash01(chains + 0.5) : phaseNear(phase[q]!, chains + 0.3);
+        chains++;
+        const ids = [c];
+        for (let i = c; main[i]! >= 0; i = main[i]!) ids.push(main[i]!);
+        ids.forEach(i => { phase[i] = ph; });
+        const pts = [bent[q]!, ...ids.map(i => bent[i]!)];
+        let len = 0;
+        for (let k = 1; k < pts.length; k++) len += length(sub(pts[k]!, pts[k - 1]!));
+        const branch: Branch = { pts, radii: [r[c]!, ...ids.map(i => r[i]!)], len, sway: [sway[q]!, ...ids.map(i => sway[i]!)], phase: ph };
+        (r[c]! >= G.sideRadiusM ? out.limbs : r[c]! >= G.twigRadiusM ? out.sides : out.twigs).push(branch);
+    }
+    for (let i = fixedCount; i < N; i++) {
+        const tip = !kids[i]!.length;
+        if (!tip && r[i]! > G.leafRadiusM) continue;
+        let j = i;
+        while (parent[j]! >= fixedCount && tips[j]! < G.clusterTips) j = parent[j]!;
+        let round = mul(tipSum[j]!, 1 / tips[j]!);
+        if (centres.length) {   // lit round the middle of the clump it hangs in (where the bowed shoot put it)
+            let best = Infinity;
+            for (const c of centres) { const d = length(sub(c, bent[i]!)); if (d < best) { best = d; round = c; } }
+            round = sub(round, [0, 0, G.clumpM * 0.3]);
+        }
+        out.leaves.push({ p: bent[i]!, d: sub(bent[i]!, bent[parent[i]!]!), tip, sway: sway[i]!, phase: phase[i]!, round });
+    }
+    return out;
 }
 
 function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skeleton {
@@ -453,12 +760,23 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
             z,
         ];
     };
-    const trunkR = (z: number): number => Math.max(R * (1 - 0.78 * Math.pow(z / H, 1.15)) + R * 0.45 * Math.exp(-z / 0.35), 0.03);
+    const trunkR = (z0: number): number => { const z = Math.max(z0, 0); return Math.max(R * (1 - 0.78 * Math.pow(z / H, 1.15)) + R * 0.45 * Math.exp(-z / 0.35), 0.03); };
     const stemH = H * P.stemEndsAt;
-    const nt = Math.floor(stemH / (P.stemPath.length ? 0.28 : 0.7)) + 1;
-    const zs = Array.from({ length: nt + 1 }, (_, i) => stemH * i / nt);
-    const trunk: Branch = { pts: zs.map(trunkPos), radii: zs.map(trunkR), len: stemH };
+    let nt = Math.floor(stemH / (P.stemPath.length ? 0.28 : 0.7)) + 1;
+    let zs = Array.from({ length: nt + 1 }, (_, i) => stemH * i / nt);
+    if (P.flare.amount > 0) {
+        // rings close together where the foot widens, and a ring below the ground for the roots to go into
+        const fh = P.flare.heightM, step = zs[1]!;
+        const low = [0, 0.12, 0.3, 0.55, 0.9, 1.4, 2.1].map(k => k * fh).filter(z => z < step * 0.9);
+        zs = [...(P.flare.sinkM > 0 ? [-P.flare.sinkM] : []), ...low, ...zs.filter(z => z >= step * 0.9)];
+        nt = zs.length - 1;
+    }
+    const trunk: Branch = { pts: zs.map(z => trunkPos(Math.max(z, 0)).map((x, k) => k === 2 ? z : x) as V3), radii: zs.map(trunkR), len: stemH + Math.max(0, -zs[0]!), sway: zs.map(() => 0), phase: 0 };
     trunk.radii[nt] = P.crownForm === 'spreading' || P.boughGuides.length ? trunkR(stemH) * 0.9 : 0.03;
+    const ridgeRng = new TreeRng((seed ^ 0x2545f491) >>> 0);
+    const ridges = Array.from({ length: P.flare.count }, (_, i) => ({
+        az: (i + ridgeRng.uniform(-0.3, 0.3)) * 2 * Math.PI / Math.max(1, P.flare.count), k: ridgeRng.uniform(0.55, 1),
+    }));
 
     const cb = P.crownBase * H, top = Math.min(P.limbs.topAt, P.stemEndsAt) * H;
     const centre = trunkPos(mix(cb, H, 0.5));
@@ -479,7 +797,9 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
         return { c: mul([rr * Math.cos(az), rr * Math.sin(az), z] as V3, d), r: bossRng.uniform(0.28, 0.5) };
     });
     let lobeCentre: V3 | null = null;
+    let swayHere = 0, phaseHere = 0;   // the wood a clump sits on: its cards move with it
     let bossAt: V3 | null = null;   // the middle of the small ball the last clump sits on: its cards are lit round it
+    let roundHere: V3 | null = null;   // the middle of the cluster of leaves the next clump belongs to
     const intoBall = (q0: V3): V3 => {
         let q = q0;
         if (lobeCentre && P.needles.lobe > 0) {
@@ -506,18 +826,40 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
         }
         return k <= 1 ? q : add(ballCentre, mul(o, 1 / k));
     };
-    const clump = (r: TreeRng, at0: V3, d: V3, count: number, size: number): void => {
+    const clump = (r: TreeRng, at0: V3, d: V3, count: number, size: number, alongShoot = false): void => {
         let at = at0;
         if (P.needles.ball > 0 && P.needles.shell > 0) {
             const rh = P.crownRadiusM * P.needles.ball, rv = rh * P.needles.ballHeight, o = sub(at, ballCentre);
             const k = Math.sqrt((o[0] * o[0] + o[1] * o[1]) / (rh * rh) + o[2] * o[2] / (rv * rv));
             if (k < P.needles.shell && k > 0.05) at = add(ballCentre, mul(o, (P.needles.shell + (1.3 - P.needles.shell) * r.next()) / k));
         }
-        const p = intoBall(at);
+        const p0 = intoBall(at);
         for (let c = 0; c < count; c++) {
-            let a = unit(add(add(mul(unit(d), 0.45), mul(UP, P.needles.upward)), mul(unit(r.normal3()), P.needles.scatter)));
+            let p = p0;
+            if (alongShoot) {
+                // d is the actual internode, ending at p0. Give each spray a separate
+                // attachment along its wood and leave the last one at the bud.
+                const t = c === count - 1 ? 0 : (c + 0.3 + 0.4 * r.next()) / count;
+                const span = Math.min(1, P.needles.spread * scale / P.grown.stepM);
+                p = sub(p0, mul(d, t * span));
+            } else if (P.needles.spread > 0) {
+                // stray any way but little outwards: a leaf out beyond the crown's edge hangs in the air
+                let off = r.normal3(P.needles.spread * 0.5 * scale);
+                const out = unit(sub(p0, centre)), k = dot(off, out);
+                if (k > 0) off = sub(off, mul(out, 0.7 * k));
+                p = add(p0, off);
+            }
+            const nod = P.needles.nod;
+            let a = unit(add(add(mul(unit(d), 0.45 + 1.2 * nod), mul(UP, P.needles.upward * (1 - 0.7 * nod))), mul(unit(r.normal3()), P.needles.scatter)));
             if (P.needles.outward > 0) a = unit(add(a, mul(unit(sub(p, centre)), P.needles.outward)));
-            if (a[2] < -0.15) a = unit([a[0], a[1], a[2] * -0.3]);   // needles do not hang
+            if (a[2] < -0.15 - 0.8 * nod) a = unit([a[0], a[1], a[2] * -0.3]);   // needles do not hang
+            if (alongShoot) {
+                // Lateral sprays open to either side of the shoot. Its terminal spray
+                // continues along the twig. The pitch changes with the actual wood.
+                const axis = unit(d);
+                a = c === count - 1 ? unit(add(axis, mul(a, 0.35))) :
+                    fork(r, axis, r.uniform(38, 62), (c % 2) * Math.PI + r.uniform(-0.65, 0.65), 1);
+            }
             const turn = unit(r.normal3());
             let across = unit(cross(a, turn));
             if (P.needles.ball > 0 && P.needles.shingle > 0) {
@@ -530,7 +872,7 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
                 across = add(cross(a, out), mul(turn, 0.25));
                 across = unit(sub(across, mul(a, dot(across, a))));
             }
-            const card: Card = { p, a, w: across, len: size * r.uniform(0.85, 1.2) * scale, sprite: pickSprite(r), keep: r.next(), bend: r.uniform(0.08, 0.22) };
+            const card: Card = { p, a, w: across, len: size * r.uniform(0.85, 1.2) * scale, sprite: pickSprite(r), keep: r.next(), bend: r.uniform(0.08, 0.22), sway: swayHere, phase: phaseHere };
             if (sprites[card.sprite]!.hang) {
                 // the picture's up = straight up but for a little of the branch's own way and of the clump's spread
                 const flat = unit([d[0] + turn[0] * P.needles.scatter, d[1] + turn[1] * P.needles.scatter, 0.001]);
@@ -554,11 +896,12 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
                 }
             }
             if (P.needles.innerShade > 0) card.shade = P.needles.innerShade;
-            if (bossAt) card.round = bossAt;
+            const round = bossAt ?? roundHere;
+            if (round) card.round = round;
             cards.push(card);
         }
     };
-    const strandsAlong = (r: TreeRng, pts: V3[], from: number, size: number): void => {
+    const strandsAlong = (r: TreeRng, pts: V3[], from: number, size: number, sway?: number[]): void => {
         if (P.needles.alongPerM <= 0) return;
         const m = pts.length - 1;
         let len = 0;
@@ -566,6 +909,7 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
         const count = Math.round(len * (1 - from) * P.needles.alongPerM * r.uniform(0.6, 1.3));
         for (let q = 0; q < count; q++) {
             const u = r.uniform(from, 0.98) * m, i = Math.min(Math.floor(u), m - 1);
+            if (sway) swayHere = mix(sway[i]!, sway[i + 1]!, u - i);
             clump(r, mix3(pts[i]!, pts[i + 1]!, u - i), sub(pts[i + 1]!, pts[i]!), 1, size * r.uniform(0.6, 1.1));
         }
     };
@@ -585,8 +929,13 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
     };
     const dress = (r: TreeRng, branch: Branch, from = P.sides.startAt): void => {
         const { pts, len: L } = branch, n = pts.length - 1, size = sizeOn(L);
+        branch.sway ??= swayAlong(pts.length, 0, 0.3);
+        branch.phase ??= hash01(limbs.length + 0.75);
+        const bSway = branch.sway, bPhase = branch.phase;
         lobeCentre = pts[Math.round(n * 0.8)]!;
-        strandsAlong(r, pts, 0.45, size);
+        phaseHere = bPhase;
+        strandsAlong(r, pts, 0.45, size, bSway);
+        swayHere = bSway[n]!;
         clump(r, pts[n]!, sub(pts[n]!, pts[n - 1]!), P.needles.limbTip, size * 1.27);
 
         // Side branches leave at nodes, irregularly spaced: one to three from the same point, each at its own
@@ -603,8 +952,12 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
                 const sn = Math.max(3, Math.floor(sl / segM));
                 const spts = fanShoot(grow(r, p, sd, sl, sn, r.uniform(0, 0.3) + 0.5 * P.sides.droop, r.uniform(0.25, 0.8) - 2.2 * P.sides.droop, P.sides.crooked));
                 const sr = 0.012 + 0.014 * sl;
-                sides.push({ pts: spts, radii: spts.map((_, k) => sr * Math.pow(1 - k / sn, 0.8) + 0.008), len: sl });
-                strandsAlong(r, spts, 0.25, size);
+                const sSway = swayAlong(spts.length, swayAt(branch, s * n), 0.35);
+                const sPhase = phaseNear(bPhase, sides.length + 0.1);
+                sides.push({ pts: spts, radii: spts.map((_, k) => sr * Math.pow(1 - k / sn, 0.8) + 0.008), len: sl, sway: sSway, phase: sPhase });
+                phaseHere = sPhase;
+                strandsAlong(r, spts, 0.25, size, sSway);
+                swayHere = sSway[sn]!;
                 clump(r, spts[sn]!, sub(spts[sn]!, spts[sn - 1]!), P.needles.sideTip, size * 1.14);
                 // Twigs: anywhere along the outer two thirds, any way round; some branches carry few.
                 const most = Math.max(2, Math.floor(sl * P.twigs.perM / scale));
@@ -616,15 +969,29 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
                     const tl = r.uniform(P.twigs.lengthMinM, P.twigs.lengthMaxM) * scale;
                     const td = fork(r, unit(sub(spts[k + 1]!, spts[k]!)), r.uniform(P.twigs.angleMinDeg, P.twigs.angleMaxDeg), r.uniform(0, 2 * Math.PI), 1);
                     const tpts = fanShoot(grow(r, tp, td, tl, 2, 0, r.uniform(0.2, 0.8), 0.4));
-                    twigs.push({ pts: tpts, radii: [0.014, 0.01, 0.006], len: tl });
+                    const tSway = swayAlong(3, mix(sSway[k]!, sSway[k + 1]!, u - k), 0.25);
+                    twigs.push({ pts: tpts, radii: [0.014, 0.01, 0.006], len: tl, sway: tSway, phase: sPhase });
+                    swayHere = tSway[2]!;
                     clump(r, tpts[2]!, sub(tpts[2]!, tpts[1]!), P.needles.twigTip, size);
+                    swayHere = tSway[1]!;
                     clump(r, tpts[1]!, sub(tpts[2]!, tpts[1]!), P.needles.twigMid, size * 0.86);
                 }
             }
         }
     };
 
-    if (P.boughGuides.length) {
+    if (P.grown.attractors > 0) {
+        // the guides are the big wood only; the crown grows from them
+        guidedCrown(P, rng, trunk, limbs, sides, () => {});
+        const g = grownCrown(P, new TreeRng(rng.seed()), limbs);
+        limbs.push(...g.limbs); sides.push(...g.sides); twigs.push(...g.twigs);
+        const r = new TreeRng(rng.seed());
+        for (const t of g.leaves) {
+            swayHere = t.sway; phaseHere = t.phase; roundHere = t.round;
+            clump(r, t.p, t.d, t.tip ? P.needles.twigTip : P.needles.twigMid, fullSize * (t.tip ? 1 : 0.86), true);
+        }
+        roundHere = null;
+    } else if (P.boughGuides.length) {
         guidedCrown(P, rng, trunk, limbs, sides, dress);
     } else if (P.crownForm === 'spreading') {
         spreadingCrown(P, rng, leanAz, trunkPos, trunkR, limbs, dress);
@@ -654,12 +1021,13 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
                 const r0 = Math.min(0.03 + 0.027 * L, trunkR(node.z) * 0.62);
                 // thicker where it leaves the stem (a collar)
                 const radii = pts.map((_, i) => r0 * Math.pow(1 - i / n, 0.8) * (1 + 0.45 * Math.exp(-(i / n) * L / 0.25)) + 0.012);
-                const branch = { pts, radii, len: L };
+                const branch: Branch = { pts, radii, len: L, sway: swayAlong(pts.length, 0, 0.3), phase: hash01(limbs.length + 0.5) };
                 limbs.push(branch);
                 dress(r, branch);
             }
         });
         lobeCentre = null;
+        swayHere = 0.3;
         clump(rng, trunk.pts[nt]!, UP, 7, sizeOn(0) * 1.27);
     }
 
@@ -669,24 +1037,57 @@ function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skel
         const pts = grow(rng, trunkPos(z), [Math.cos(az), Math.sin(az), rng.uniform(-0.1, 0.4)], L, 3, 0.2, 0, 0.2);
         stubs.push({ pts, radii: [0.035, 0.028, 0.02, 0.012], len: L });
     }
-    return { trunk, limbs, sides, twigs, stubs, cards, centre, stemHeight: stemH, crownR: P.crownRadiusM };
+    // sway: 1 at the outermost tips, whatever the depth of the tree's branching
+    let most = 0;
+    for (const b of [...limbs, ...sides, ...twigs]) for (const x of b.sway ?? []) most = Math.max(most, x);
+    for (const c of cards) most = Math.max(most, c.sway);
+    if (most > 0) {
+        for (const b of [...limbs, ...sides, ...twigs]) if (b.sway) b.sway = b.sway.map(x => x / most);
+        for (const c of cards) c.sway /= most;
+    }
+    return { trunk, limbs, sides, twigs, stubs, cards, centre, stemHeight: stemH, crownR: P.crownRadiusM, ridges };
 }
 
 // ---- meshes ----------------------------------------------------------------------------------------
 
 class MeshBuilder {
-    readonly mesh: TreeMesh = { positions: [], normals: [], uv: [], uv3: [], alpha: [], bark: [], leaves: [] };
+    readonly mesh: TreeMesh = { positions: [], normals: [], uv: [], uv3: [], alpha: [], wind: [], bark: [], leaves: [] };
     private count = 0;
-    vert(p: V3, n: V3, u: number, v: number, alpha: number, u3 = 0, v3 = 0): number {
+    vert(p: V3, n: V3, u: number, v: number, alpha: number, u3 = 0, v3 = 0, wind: V3 = [0, 0, 0]): number {
         const m = this.mesh;
         m.positions.push(p[0], p[1], p[2]); m.normals.push(n[0], n[1], n[2]); m.uv.push(u, v); m.uv3.push(u3, v3); m.alpha.push(alpha);
+        m.wind.push(wind[0], wind[1], wind[2]);
         return this.count++;
     }
     quad(a: number, b: number, c: number, d: number, into: number[]): void { into.push(a, b, c, a, c, d); }
 }
 
 /** A tube along pts; uvAt(pointIndex, lengthSoFar, partRound) gives its uv. detailM = how wide the bark detail tiles. */
-function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uvAt: (i: number, l: number, k: number) => [number, number], detailM: number, levelFoot = false): void {
+/** A centre line with `extra` points in each span on a Catmull-Rom curve through it (centripetal: no loops or
+ *  overshoot where a short span meets a long one); radii and sway in between are linear. */
+function smoothLine(pts: V3[], radii: number[], sway: number[], extra: number): { pts: V3[]; radii: number[]; sway: number[] } {
+    if (extra <= 0 || pts.length < 3) return { pts, radii, sway };
+    const out: V3[] = [], r: number[] = [], w: number[] = [], n = pts.length;
+    for (let i = 0; i < n - 1; i++) {
+        const p0 = pts[Math.max(i - 1, 0)]!, p1 = pts[i]!, p2 = pts[i + 1]!, p3 = pts[Math.min(i + 2, n - 1)]!;
+        const k = (a: V3, b: V3): number => Math.max(Math.sqrt(length(sub(b, a))), 1e-4);
+        const t1 = i === 0 ? k(p1, p2) : k(p0, p1), t2 = t1 + k(p1, p2), t3 = t2 + (i + 2 > n - 1 ? k(p1, p2) : k(p2, p3));
+        const q0 = i === 0 ? sub(mul(p1, 2), p2) : p0, q3 = i + 2 > n - 1 ? sub(mul(p2, 2), p1) : p3;
+        out.push(p1); r.push(radii[i]!); w.push(sway[i]!);
+        for (let j = 1; j <= extra; j++) {
+            const f = j / (extra + 1), t = t1 + (t2 - t1) * f;
+            const lerp = (a: V3, b: V3, ta: number, tb: number): V3 => add(mul(a, (tb - t) / (tb - ta)), mul(b, (t - ta) / (tb - ta)));
+            const a1 = lerp(q0, p1, 0, t1), a2 = lerp(p1, p2, t1, t2), a3 = lerp(p2, q3, t2, t3);
+            out.push(lerp(lerp(a1, a2, 0, t2), lerp(a2, a3, t1, t3), t1, t2));
+            r.push(mix(radii[i]!, radii[i + 1]!, f)); w.push(mix(sway[i]!, sway[i + 1]!, f));
+        }
+    }
+    out.push(pts[n - 1]!); r.push(radii[n - 1]!); w.push(sway[n - 1]!);
+    return { pts: out, radii: r, sway: w };
+}
+
+function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uvAt: (i: number, l: number, k: number) => [number, number], detailM: number, levelFoot = false,
+    windAt: (i: number) => V3 = () => [0, 0, 0], shapeAt?: (i: number, ang: number) => number): void {
     const n = pts.length;
     const tang = pts.map((_, i) => unit(sub(pts[Math.min(i + 1, n - 1)]!, pts[Math.max(i - 1, 0)]!)));
     let nrm = unit(cross(tang[0]!, Math.abs(tang[0]![0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
@@ -705,32 +1106,94 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
             let out = add(mul(nrm, Math.cos(ang)), mul(bi, Math.sin(ang)));
             if (levelFoot && i === 0) out = unit([out[0], out[1], 0]);
             const [u, v] = uvAt(i, len, k / sideCount);
-            ring.push(mb.vert(add(pts[i]!, mul(out, radii[i]!)), out, u, v, 0, wraps * k / sideCount, len / (12 * detailM)));
+            const rr = radii[i]! * (shapeAt ? shapeAt(i, ang) : 1);
+            ring.push(mb.vert(add(pts[i]!, mul(out, rr)), out, u, v, 0, wraps * k / sideCount, len / (12 * detailM), windAt(i)));
         }
         rings.push(ring);
     }
     for (let i = 0; i < n - 1; i++)
         for (let k = 0; k < sideCount; k++) mb.quad(rings[i]![k]!, rings[i]![k + 1]!, rings[i + 1]![k + 1]!, rings[i + 1]![k]!, mb.mesh.bark);
+    if (shapeAt) {
+        // the shaped rings' normals from the surface itself: a buttress ridge is lit on its flanks
+        const m = mb.mesh;
+        const P = (j: number): V3 => [m.positions[3 * j]!, m.positions[3 * j + 1]!, m.positions[3 * j + 2]!];
+        for (let i = 0; i < n; i++) for (let k = 0; k <= sideCount; k++) {
+            const kk = k === sideCount ? 0 : k;
+            const prev = rings[i]![(kk + sideCount - 1) % sideCount]!, next = rings[i]![(kk + 1) % sideCount]!;
+            const down = rings[Math.max(0, i - 1)]![kk]!, up = rings[Math.min(n - 1, i + 1)]![kk]!;
+            let nn = unit(cross(sub(P(next), P(prev)), sub(P(up), P(down))));
+            const self = rings[i]![k]!, here = P(self), axis = pts[i]!;
+            if (dot(nn, sub(here, axis)) < 0) nn = mul(nn, -1);
+            m.normals[3 * self] = nn[0]; m.normals[3 * self + 1] = nn[1]; m.normals[3 * self + 2] = nn[2];
+        }
+    }
 }
 
-function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, barkTopV: number, levelFoot: boolean): TreeMesh {
+const lineCache = new WeakMap<TreeSprite, Map<number, [number, number][]>>();
+/** The u range of each row of a card's vertices (rows + 1 of them, base first). Without a profile: the whole rectangle.
+ *  With one: each row starts at the leaves' own width there, then rows move out until the straight edges between
+ *  them cover every band of leaves, so the card is as narrow as it can be and cuts no leaf. */
+function cardLines(sp: TreeSprite, rows: number): [number, number][] {
+    const [u0, , u1] = sp.rect, prof = sp.profile;
+    if (!prof?.length) return Array.from({ length: rows + 1 }, () => [u0, u1] as [number, number]);
+    let byRows = lineCache.get(sp);
+    if (!byRows) lineCache.set(sp, byRows = new Map());
+    const known = byRows.get(rows);
+    if (known) return known;
+    const P = prof.length;
+    const lines = Array.from({ length: rows + 1 }, (_, r) => [...prof[Math.min(P - 1, Math.floor(r / rows * P))]!] as [number, number]);
+    for (let pass = 0; pass < 6; pass++) {
+        for (let r = 0; r < rows; r++) {
+            for (let i = 0; i < P; i++) {
+                for (const g of [i / P, (i + 1) / P]) {
+                    const t = (g - r / rows) * rows;
+                    if (t < -1e-9 || t > 1 + 1e-9) continue;
+                    const lo = mix(lines[r]![0], lines[r + 1]![0], t), hi = mix(lines[r]![1], lines[r + 1]![1], t);
+                    const [pa, pb] = prof[i]!;
+                    if (pa < lo) { lines[r]![0] -= lo - pa; lines[r + 1]![0] -= lo - pa; }
+                    if (pb > hi) { lines[r]![1] += pb - hi; lines[r + 1]![1] += pb - hi; }
+                }
+            }
+        }
+    }
+    const out = lines.map(([a, b]) => [Math.max(u0, a), Math.min(u1, b)] as [number, number]);
+    byRows.set(rows, out);
+    return out;
+}
+
+function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, barkTopV: number, levelFoot: boolean, flare: TreeParams['flare'], cup: number): TreeMesh {
     const sprites = materials.sprites, tile = materials.barkTileM;
     const mb = new MeshBuilder();
     if (materials.cti) mb.mesh.cardPivots = [];
     const tr = sk.trunk;
     const wrapsOf = (radius: number): number => Math.max(1, Math.round(2 * Math.PI * radius / (tile ?? 1)));
-    const stemWraps = wrapsOf(tr.radii[0]!);
-    tube(mb, tr.pts, tr.radii, lod.trunk, tile ? (_i, l, k) => [k * stemWraps, l / tile] : (i, _l, k) => [k * 2, barkTopV * tr.pts[i]![2] / sk.stemHeight], tile ?? 1, levelFoot);
-    const groups: [Branch[], number, boolean][] = [[sk.limbs, lod.limb, false], [sk.stubs, lod.limb, false], [sk.sides, lod.side, true], [sk.twigs, lod.twig, false]];
-    for (const [group, sideCount, isSide] of groups) {
+    // With boughs welded to it, the stem's bark is wrapped by its girth above the foot's swell, as the boughs' is:
+    // by the foot it would come out denser than theirs, a ring where they meet.
+    const stemWraps = wrapsOf(tr.radii[sk.limbs.some(b => b.stemFoot) ? Math.floor((tr.radii.length - 1) / 6) : 0]!);
+    const F = flare;
+    const flareShape = F.amount > 0 ? (i: number, ang: number): number => {
+        const z = Math.max(0, tr.pts[i]![2]), fade = Math.exp(-z / F.heightM);
+        let ridge = 0;
+        for (const rg of sk.ridges) ridge = Math.max(ridge, rg.k * Math.pow(Math.max(0, Math.cos(ang - rg.az)), 6));
+        return 1 + F.amount * fade * (0.3 + ridge) + 0.25 * F.amount * Math.exp(-z / (2.5 * F.heightM)) * ridge;
+    } : undefined;
+    tube(mb, tr.pts, tr.radii, lod.trunk, tile ? (_i, l, k) => [k * stemWraps, l / tile] : (i, _l, k) => [k * 2, barkTopV * tr.pts[i]![2] / sk.stemHeight], tile ?? 1, levelFoot,
+        () => [0, 0, 0], flareShape);
+    // only the limbs are rounded between their points: on thin wood a bend shows little and costs as much
+    const groups: [Branch[], number, boolean, number][] = [[sk.limbs, lod.limb, false, lod.smooth ?? 0], [sk.stubs, lod.limb, false, 0], [sk.sides, lod.side, true, 0], [sk.twigs, lod.twig, false, 0]];
+    for (const [group, sideCount, isSide, smooth] of groups) {
         if (sideCount === 0) continue;
         for (const b of group) {
             if (isSide && b.len < lod.sideMinM) continue;
             const idx: number[] = [];
             for (let i = 0; i < b.pts.length; i += lod.segStep) idx.push(i);
             if (idx[idx.length - 1] !== b.pts.length - 1) idx.push(b.pts.length - 1);
-            const wraps = wrapsOf(b.radii[0]!);
-            tube(mb, idx.map((i) => b.pts[i]!), idx.map((i) => b.radii[i]!), sideCount, tile ? (_i, l, k) => [k * wraps, l / tile] : (_i, l, k) => [k, barkTopV * Math.min(0.8 + l * 0.02, 0.97)], tile ?? 0.5);
+            const line = smoothLine(idx.map(i => b.pts[i]!), idx.map(i => b.radii[i]!), idx.map(i => b.sway?.[i] ?? 0), smooth);
+            // past a welded foot's swell; a bough off the stem at least near the stem's density where they meet
+            const own = wrapsOf(b.radii[Math.floor((b.radii.length - 1) / 6)]!), v0 = b.v0 ?? 0;
+            const wraps = b.stemFoot ? Math.max(own, Math.min(2, stemWraps)) : own;
+            tube(mb, line.pts, line.radii, sideCount, tile ? (_i, l, k) => [k * wraps, (v0 + l) / tile] : (_i, l, k) => [k, barkTopV * Math.min(0.8 + l * 0.02, 0.97)], tile ?? 0.5,
+                false, (j) => [0, line.sway[j]!, b.phase ?? 0]);
         }
     }
     for (const c of sk.cards) {
@@ -742,10 +1205,16 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         let n = unit(cross(c.w, c.a));
         if (n[2] < 0) n = mul(n, -1);
         const grid: number[][] = [];
-        for (let r = 0; r <= lod.cardRows; r++) {
-            const v = mix(v0, v1, r / lod.cardRows), t = Math.abs(v - vb) / (v1 - v0);   // 0 at the twig's base, 1 at its far end
-            grid.push([u0, u1].map((u) => {
-                let p = add(add(add(c.p, mul(c.w, (u - ub) * Math.abs(size) * (materials.atlasAspect ?? 1) * (sp.width ?? 1))), mul(c.a, (v - vb) * size)), mul(n, t * t * c.bend * c.len));
+        const cols = lod.cardCols ?? 1, rows = lod.cardRows;
+        const lines = cardLines(sp, rows);
+        const halfW = (u1 - u0) / 2;
+        for (let r = 0; r <= rows; r++) {
+            const v = mix(v0, v1, r / rows), t = Math.abs(v - vb) / (v1 - v0);   // 0 at the twig's base, 1 at its far end
+            const [ua, ub2] = lines[r]!;
+            grid.push(Array.from({ length: cols + 1 }, (_, q) => mix(ua, ub2, q / cols)).map((u) => {
+                const across = (u - ub) / halfW;
+                let p = add(add(add(c.p, mul(c.w, (u - ub) * Math.abs(size) * (materials.atlasAspect ?? 1) * (sp.width ?? 1))), mul(c.a, (v - vb) * size)),
+                    mul(n, t * t * c.bend * c.len + cup * c.len * across * across * Math.min(1, 0.3 + t)));
                 if (c.out) {
                     // A hanging strand: out with its branch in a round bow, then down; each leans its own way and
                     // sways sideways, so no two hang alike. Its own numbers come from `keep`: no further random draw.
@@ -763,17 +1232,68 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
                     const k = c.shade * Math.max(0, 1 - Math.hypot(p[0] - sk.centre[0], p[1] - sk.centre[1]) / sk.crownR);
                     soft = unit(add(mul(soft, 1 - k), mul(UP, -k)));
                 }
-                return mb.vert(p, soft, u, v, 0.28 * t);
+                return mb.vert(p, soft, u, v, 0.28 * t, 0, 0, [t, c.sway, c.phase]);
             }));
         }
-        for (let r = 0; r < lod.cardRows; r++) mb.quad(grid[r]![0]!, grid[r]![1]!, grid[r + 1]![1]!, grid[r + 1]![0]!, mb.mesh.leaves);
+        for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) mb.quad(grid[r]![q]!, grid[r]![q + 1]!, grid[r + 1]![q + 1]!, grid[r + 1]![q]!, mb.mesh.leaves);
     }
+    mb.mesh.shade = crownShade(sk, mb.mesh);
     return mb.mesh;
+}
+
+/** The crown's envelope as the farthest card from its centre in each of 24 x 12 directions (widened to the
+ *  neighbours, so that a gap between two boughs is not taken for the surface), the same for every LOD. */
+const envelopes = new WeakMap<Skeleton, { rmax: Float32Array; low: number }>();
+const AZ = 24, EL = 12;
+function envelope(sk: Skeleton): { rmax: Float32Array; low: number } {
+    let e = envelopes.get(sk);
+    if (e) return e;
+    const raw = new Float32Array(AZ * EL);
+    let low = Infinity;
+    for (const c of sk.cards) {
+        const [b, r] = bin(sk.centre, c.p);
+        raw[b] = Math.max(raw[b]!, r + 0.6 * c.len);   // a card reaches out beyond its stem
+        low = Math.min(low, c.p[2]);
+    }
+    const rmax = new Float32Array(AZ * EL);
+    for (let el = 0; el < EL; el++) for (let az = 0; az < AZ; az++) {
+        let m = 0;
+        for (let de = -1; de <= 1; de++) for (let da = -2; da <= 2; da++) {
+            const e2 = el + de;
+            if (e2 < 0 || e2 >= EL) continue;
+            m = Math.max(m, raw[e2 * AZ + ((az + da + AZ) % AZ)]!);
+        }
+        rmax[el * AZ + az] = m;
+    }
+    e = { rmax, low };
+    envelopes.set(sk, e);
+    return e;
+}
+function bin(centre: V3, p: V3): [number, number] {
+    const d = sub(p, centre), r = length(d);
+    const az = Math.floor(((Math.atan2(d[1], d[0]) / (2 * Math.PI)) + 1) % 1 * AZ) % AZ;
+    const el = Math.min(EL - 1, Math.floor((Math.asin(Math.max(-1, Math.min(1, d[2] / (r || 1)))) / Math.PI + 0.5) * EL));
+    return [el * AZ + az, r];
+}
+function crownShade(sk: Skeleton, m: TreeMesh): number[] {
+    if (!sk.cards.length) return [];
+    const { rmax, low } = envelope(sk);
+    const n = m.positions.length / 3, out = new Array<number>(n);
+    for (let i = 0; i < n; i++) {
+        const p: V3 = [m.positions[3 * i]!, m.positions[3 * i + 1]!, m.positions[3 * i + 2]!];
+        if (p[2] < low) { out[i] = 1; continue; }   // the stem below the crown: its own light
+        const [b, r] = bin(sk.centre, p), outer = rmax[b]! || r;
+        const depth = Math.max(0, Math.min(1, 1 - r / outer));
+        const s = Math.min(1, Math.max(0, (depth - 0.05) / 0.55));
+        const under = Math.max(0, Math.min(1, 0.5 + (p[2] - sk.centre[2]) / sk.crownR));   // the underside gets sky light only
+        out[i] = (1 - 0.45 * s * s * (3 - 2 * s)) * (0.85 + 0.15 * under);
+    }
+    return out;
 }
 
 export function generateTree(params: TreeParams, materials: TreeMaterials, seed: number, lods: TreeLodSpec[] = DEFAULT_LODS): TreeBuild {
     const sk = buildSkeleton(params, materials.sprites, seed);
-    const meshes = lods.map((lod) => buildLod(sk, materials, lod, params.barkTopV, params.stemPath.length > 0));
+    const meshes = lods.map((lod) => buildLod(sk, materials, lod, params.barkTopV, params.stemPath.length > 0, params.flare, params.needles.cup));
     let top = 0;
     const z = meshes[0]!.positions;
     for (let i = 2; i < z.length; i += 3) top = Math.max(top, z[i]!);

@@ -145,3 +145,62 @@ test('skipWhorls takes the lowest limbs away and keeps the rest as they were', (
     const tail = (m: TreeMesh) => m.positions.slice(-300);
     expect(tail(high)).toEqual(tail(whole));
 });
+
+test('the park broadleaf keeps its budgets, flares at its foot and trims its cards to the leaves', () => {
+    const sp = species('park-broadleaf'), params = presetParams('park-broadleaf', 'park');
+    const tree = generateTree(params, sp.materials, 1, sp.lods);
+    const [lod0, lod1, lod2] = tree.lods.map(triangles);
+    expect(lod0!).toBeGreaterThan(20000); expect(lod0!).toBeLessThan(35000);
+    expect(lod1!).toBeLessThan(14000); expect(lod2!).toBeLessThan(4000);
+    const m = tree.lods[0]!;
+    // the wood's curves are rounded at LOD0 (smooth), which costs bark triangles
+    expect(m.bark.length / 3).toBeLessThan(18000);
+    // the foot is wider than the stem a metre up, and goes into the ground
+    const ring = (z: number) => {
+        let r = 0;
+        for (let i = 0; i < m.positions.length / 3; i++) if (Math.abs(m.positions[3 * i + 2]! - z) < 0.03) r = Math.max(r, Math.hypot(m.positions[3 * i]!, m.positions[3 * i + 1]!));
+        return r;
+    };
+    expect(ring(0)).toBeGreaterThan(1.5 * ring(params.heightM * 0.09));
+    expect(Math.min(...m.positions.filter((_, i) => i % 3 === 2))).toBeLessThan(-0.1);
+    // The shipping cards have one quad. At least one edge of each sprite trims
+    // transparent atlas space; use UVs so the test is independent of its pose.
+    const cols = sp.lods![0]!.cardCols ?? 1, rows = sp.lods![0]!.cardRows;
+    const trimmed = new Set<number>();
+    for (let j = 0; j < m.leaves.length; j += 6 * rows * cols) {
+        const first = m.leaves[j]!;
+        const u = m.uv[first * 2]!, v = m.uv[first * 2 + 1]!;
+        const sprite = sp.materials.sprites.findIndex(s => u >= s.rect[0] && u < s.rect[2] && v === s.rect[1]);
+        if (trimmed.has(sprite)) continue;
+        expect(sprite).toBeGreaterThanOrEqual(0);
+        const [left, , right] = sp.materials.sprites[sprite]!.rect;
+        const widths = Array.from({ length: rows + 1 }, (_, row) => {
+            const i = first + row * (cols + 1);
+            return m.uv[2 * (i + cols)]! - m.uv[2 * i]!;
+        });
+        expect(Math.min(...widths)).toBeLessThan(right - left);
+        trimmed.add(sprite);
+    }
+    expect(trimmed.size).toBe(sp.materials.sprites.length);
+});
+
+test('wind data: the stem is still, leaves flutter from their stem out, and carry their branch\'s sway', () => {
+    const sp = species('park-broadleaf');
+    const m = generateTree(presetParams('park-broadleaf', 'park'), sp.materials, 1, sp.lods).lods[0]!;
+    const w = (i: number) => [m.wind[3 * i]!, m.wind[3 * i + 1]!, m.wind[3 * i + 2]!];
+    expect(m.wind.length).toBe(m.positions.length);
+    for (const i of m.bark.slice(0, 600)) expect(w(i)[0]).toBe(0);   // the stem comes first: no flutter, no sway
+    for (const i of m.bark.slice(0, 600)) expect(w(i)[1]).toBe(0);
+    const per = 6 * sp.lods![0]!.cardRows * (sp.lods![0]!.cardCols ?? 1);   // indices per LOD0 card, the first at its stem
+    let most = 0;
+    for (let k = 0; k < m.leaves.length; k += per) {
+        const i = m.leaves[k]!;
+        expect(w(i)[0]).toBeLessThan(0.01);                            // the first vertex of a card is at its stem
+        most = Math.max(most, w(i)[1]!);
+    }
+    expect(most).toBeCloseTo(1, 1);
+    // all of a card's vertices share its sway and phase
+    const card = new Set(m.leaves.slice(0, per));
+    const sway = [...card].map(i => w(i)[1]), phase = [...card].map(i => w(i)[2]);
+    expect(new Set(sway).size).toBe(1); expect(new Set(phase).size).toBe(1);
+});

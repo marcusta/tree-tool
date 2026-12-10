@@ -9,5 +9,5 @@
         "types": []
     },
     "include": ["*.ts", "export/**/*.ts"],
-    "exclude": ["*.test.ts", "build.ts", "dist"]
+    "exclude": ["*.test.ts", "export/**/*.test.ts", "build.ts", "dist"]
 }
