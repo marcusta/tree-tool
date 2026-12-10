@@ -626,7 +626,7 @@
           {"parent":2,"at":0.8,"radius":0.6,"foliageFrom":0.5,"points":[[-0.14,-0.34,0.739],[-0.18,-0.26,0.879]]},
           {"parent":-1,"at":0.86,"radius":0.48,"foliageFrom":0.6,"points":[[-0.12,-0.12,0.339],[-0.34,-0.27,0.419],[-0.53,-0.39,0.469],[-0.72,-0.42,0.519]]}
         ],
-        "grown": {"attractors":3900,"base":0.179,"middle":0.479,"hollow":0.5,"reachM":2.2,"killM":0.4,"stepM":0.22,"up":0.1,"crooked":0.12,"budM":0.9,"tipRadiusM":0.005,"pipe":2.3,"taperPerM":0.006,"sag":0.05,"sideRadiusM":0.035,"twigRadiusM":0.011,"leafRadiusM":0.018,"clusterTips":40,"clumps":70,"clumpM":1.1}
+        "grown": {"attractors":3900,"base":0.179,"middle":0.479,"hollow":0.5,"reachM":2.2,"killM":0.4,"stepM":0.22,"up":0.1,"crooked":0.12,"budM":0.9,"tipRadiusM":0.005,"pipe":2.3,"taperPerM":0.006,"sag":0.05,"sideRadiusM":0.035,"twigRadiusM":0.011,"leafRadiusM":0.024,"clusterTips":40,"clumps":70,"clumpM":1.1}
       },
       "presets": {"park": {}}
     }
