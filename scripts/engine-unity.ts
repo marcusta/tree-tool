@@ -177,6 +177,7 @@ export interface UnityTreeConfig {
     trunkRadiusM: number;
     /** Where each LOD ends, metres from the camera at a 60 degree field of view (the last one culls the tree). */
     lodEndM: number[];
-    leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string };
+    /** tint: the leaves' colour (the species' leafTint), else the shader's own. */
+    leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string; tint?: number[] };
     bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string };
 }

@@ -588,6 +588,7 @@
       "atlas": "willow"
     },
     "park-broadleaf": {
+      "leafTint": [0.9, 0.86, 0.4],
       "name": "Park broadleaf",
       "comment": "A mature park tree (elm / beech-like) on its own leaf cards and bark: the pictures are in tree-tool-models/models/park-broadleaf, the atlas and its sprite profiles from golf-map pipeline/tree_card_atlas.py. For engines with a wind shader of their own (Godot, Unity 6): scripts/engine.ts.",
       "lods": [

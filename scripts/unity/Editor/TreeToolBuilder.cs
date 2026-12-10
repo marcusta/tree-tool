@@ -22,7 +22,7 @@ using UnityEngine.Rendering.HighDefinition;
 
 namespace TreeTool.EditorTools
 {
-    [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; }
+    [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; }
     [Serializable] class BarkFiles { public string albedo, normal, rough, ao, height; }
     [Serializable] class TreeConfig
     {
@@ -117,6 +117,7 @@ namespace TreeTool.EditorTools
             leaves.SetTexture("_NormalMap", Load<Texture2D>(At(cfg.leaves.normal)));
             leaves.SetTexture("_MaskMap", leafMask);
             leaves.SetFloat("_TreeHeight", cfg.heightM);
+            if (cfg.leaves.tint != null && cfg.leaves.tint.Length == 3) leaves.SetColor("_Tint", new Color(cfg.leaves.tint[0], cfg.leaves.tint[1], cfg.leaves.tint[2], 1f));
             var bark = Material($"{dir}/{cfg.name}_Bark.mat", $"{Root}/Shaders/TreeToolBark.shadergraph");
             bark.SetTexture("_BaseColorMap", Load<Texture2D>(At(cfg.bark.albedo)));
             bark.SetTexture("_NormalMap", Load<Texture2D>(At(cfg.bark.normal)));

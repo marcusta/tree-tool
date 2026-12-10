@@ -30,6 +30,8 @@ export interface TreeSpecies {
     atlas?: string;
     /** A tileable bark image authored in atlas/, in place of a pack texture. */
     barkAtlas?: string;
+    /** The leaves' colour in the engine export (Godot, Unity 6): multiplies the leaf pictures. Default 0.86, 0.86, 0.84. */
+    leafTint?: [number, number, number];
     defaults: DeepPartial<TreeParams>;
     /** The species' own detail levels, nearest first, in place of the generator's: a bush whose branches hide in
      *  its needles needs thinner tubes than a tree. */
