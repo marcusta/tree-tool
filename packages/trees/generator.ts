@@ -74,8 +74,10 @@ export interface TreeParams {
     stemEndsAt: number;
     /** Root flare: the stem's foot widens into `count` buttress ridges that run into the ground. amount = how much
      *  wider the foot is (1 = twice the radius, ridges on top), heightM = how far up it fades (e-folding), sinkM = how
-     *  far the stem goes on below the ground. amount 0 = a round foot, as before. */
-    flare: { count: number; amount: number; heightM: number; sinkM: number };
+     *  far the stem goes on below the ground. amount 0 = a round foot, as before.
+     *  rough (0..1, optional): the ridges differ in size and spacing, stand sharp with hollows between, run out along
+     *  the ground as roots and on up the stem as faint ribs; the foot's rings lie closer and go round in more sides. */
+    flare: { count: number; amount: number; heightM: number; sinkM: number; rough?: number };
     /** A spreading crown forks above the clear stem into a few curved boughs. */
     crownForm: 'tiered' | 'spreading';
     /** Inclination of a spreading crown's living shoots towards the leaning side. */
@@ -260,7 +262,7 @@ export interface TreeParams {
 
 export const DEFAULT_PARAMS: TreeParams = {
     heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stubs: 2, stemEndsAt: 1,
-    flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0 },
+    flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0, rough: 0 },
     crownForm: 'tiered', crownSlopeDeg: 0, barkTopV: 1, stemPath: [], guideWanderM: 0, boughWeld: 0, boughGuides: [],
     limbs: {
         perNode: [1, 1, 1, 2], spacingBottomM: 1.45, spacingTopM: 0.75, spacingJitter: 0.35, topAt: 0.87,
@@ -777,15 +779,18 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
     if (P.flare.amount > 0) {
         // rings close together where the foot widens, and a ring below the ground for the roots to go into
         const fh = P.flare.heightM, step = zs[1]!;
-        const low = [0, 0.12, 0.3, 0.55, 0.9, 1.4, 2.1].map(k => k * fh).filter(z => z < step * 0.9);
+        const low = (P.flare.rough ? [0, 0.06, 0.14, 0.26, 0.42, 0.65, 0.95, 1.35, 1.9, 2.6, 3.5] : [0, 0.12, 0.3, 0.55, 0.9, 1.4, 2.1])
+            .map(k => k * fh).filter(z => z < step * 0.9);
         zs = [...(P.flare.sinkM > 0 ? [-P.flare.sinkM] : []), ...low, ...zs.filter(z => z >= step * 0.9)];
         nt = zs.length - 1;
     }
     const trunk: Branch = { pts: zs.map(z => trunkPos(Math.max(z, 0)).map((x, k) => k === 2 ? z : x) as V3), radii: zs.map(trunkR), len: stemH + Math.max(0, -zs[0]!), sway: zs.map(() => 0), phase: 0 };
     trunk.radii[nt] = P.crownForm === 'spreading' || P.boughGuides.length ? trunkR(stemH) * 0.9 : 0.03;
     const ridgeRng = new TreeRng((seed ^ 0x2545f491) >>> 0);
+    const rough = P.flare.rough ?? 0;
     const ridges = Array.from({ length: P.flare.count }, (_, i) => ({
-        az: (i + ridgeRng.uniform(-0.3, 0.3)) * 2 * Math.PI / Math.max(1, P.flare.count), k: ridgeRng.uniform(0.55, 1),
+        az: (i + ridgeRng.uniform(-0.3 - 0.15 * rough, 0.3 + 0.15 * rough)) * 2 * Math.PI / Math.max(1, P.flare.count),
+        k: ridgeRng.uniform(0.55 - 0.3 * rough, 1),
     }));
 
     const cb = P.crownBase * H, top = Math.min(P.limbs.topAt, P.stemEndsAt) * H;
@@ -1192,13 +1197,23 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     // by the foot it would come out denser than theirs, a ring where they meet.
     const stemWraps = wrapsOf(tr.radii[sk.limbs.some(b => b.stemFoot) ? Math.floor((tr.radii.length - 1) / 6) : 0]!);
     const F = flare;
+    const Fr = F.rough ?? 0;
     const flareShape = F.amount > 0 ? (i: number, ang: number): number => {
         const z = Math.max(0, tr.pts[i]![2]), fade = Math.exp(-z / F.heightM);
-        let ridge = 0;
-        for (const rg of sk.ridges) ridge = Math.max(ridge, rg.k * Math.pow(Math.max(0, Math.cos(ang - rg.az)), 6));
-        return 1 + F.amount * fade * (0.3 + ridge) + 0.25 * F.amount * Math.exp(-z / (2.5 * F.heightM)) * ridge;
+        let ridge = 0, root = 0;
+        for (const rg of sk.ridges) {
+            const c = Math.max(0, Math.cos(ang - rg.az));
+            ridge = Math.max(ridge, rg.k * Math.pow(c, 6 + 6 * Fr));
+            root = Math.max(root, rg.k * Math.pow(c, 4));   // a root on the ground is broader than its ridge up the stem
+        }
+        // rough: a lower swell between the ridges (hollows), the ridges running out flat along the ground as roots
+        // (rounded, strongest at the ground, gone in a few decimetres) and on up the stem as faint ribs
+        return 1 + F.amount * fade * (0.3 - 0.15 * Fr + ridge) + 0.25 * F.amount * Math.exp(-z / (2.5 * F.heightM)) * ridge
+            + Fr * (1.1 * F.amount * Math.exp(-z / (0.45 * F.heightM)) * root ** 1.5 + 0.12 * Math.exp(-z / (3.5 * F.heightM)) * ridge);
     } : undefined;
-    tube(mb, tr.pts, tr.radii, lod.trunk, tile ? (_i, l, k) => [k * stemWraps, l / tile] : (i, _l, k) => [k * 2, barkTopV * tr.pts[i]![2] / sk.stemHeight], tile ?? 1, levelFoot,
+    // the rough foot goes round in more sides, so that its ridges and hollows show
+    const trunkSides = Fr > 0 ? Math.round(lod.trunk * (1 + 0.8 * Fr)) : lod.trunk;
+    tube(mb, tr.pts, tr.radii, trunkSides, tile ? (_i, l, k) => [k * stemWraps, l / tile] : (i, _l, k) => [k * 2, barkTopV * tr.pts[i]![2] / sk.stemHeight], tile ?? 1, levelFoot,
         () => [0, 0, 0], flareShape);
     // only the limbs are rounded between their points: on thin wood a bend shows little and costs as much
     const groups: [Branch[], number, boolean, number][] = [[sk.limbs, lod.limb, false, lod.smooth ?? 0], [sk.stubs, lod.limb, false, 0], [sk.sides, lod.side, true, 0], [sk.twigs, lod.twig, false, 0]];

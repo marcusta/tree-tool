@@ -611,7 +611,7 @@
       "web": {},
       "defaults": {
         "heightM": 14, "trunkRadiusM": 0.42, "crownBase": 0.22, "crownRadiusM": 5.1, "wobbleM": 0.15, "stubs": 0, "stemEndsAt": 0.259,
-        "flare": {"count":6,"amount":0.5,"heightM":0.45,"sinkM":0.25},
+        "flare": {"count":5,"amount":0.5,"heightM":0.45,"sinkM":0.25,"rough":1},
         "stemPath": [[0,0,0],[0.004,-0.003,0.5],[-0.006,0.004,1]], "guideWanderM": 0.12, "boughWeld": 3,
         "sides": {"startAt":0.2,"spacingMinM":0.4,"spacingMaxM":0.9,"perNode":[1,1,2],"angleMinDeg":30,"angleMaxDeg":70,"lengthMin":0.25,"lengthMax":0.42,"upDown":0.7,"crooked":0.35,"droop":0.04},
         "twigs": {"perM":5.5,"angleMinDeg":25,"angleMaxDeg":80,"lengthMinM":0.4,"lengthMaxM":1.1},
