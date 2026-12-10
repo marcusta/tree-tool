@@ -94,6 +94,9 @@ namespace TreeTool.Lab
             var exposure = Add<Exposure>();
             exposure.mode.Override(ExposureMode.Fixed);
             exposure.fixedExposure.Override(13f);
+            // set here, not left to the project's defaults (the HDRP template has ACES, the GSPro base none)
+            var tonemap = Add<Tonemapping>();
+            tonemap.mode.Override(TonemappingMode.None);
             var fog = Add<Fog>();
             fog.enabled.Override(false);
             var shadows = Add<HDShadowSettings>();
@@ -120,7 +123,7 @@ namespace TreeTool.Lab
             var matPath = Dir + "/TreeLabGround.mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
             if (mat == null) { mat = new Material(Shader.Find("HDRP/Lit")); AssetDatabase.CreateAsset(mat, matPath); }
-            mat.SetColor("_BaseColor", new Color(0.20f, 0.25f, 0.13f));
+            mat.SetColor("_BaseColor", new Color(0.27f, 0.32f, 0.08f));   // the reference's mown grass under this sky
             mat.SetFloat("_Smoothness", 0.1f);
             EditorUtility.SetDirty(mat);
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
