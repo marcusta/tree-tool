@@ -24,7 +24,9 @@ namespace TreeTool.Lab
         const string TreeRoot = "TreeLab tree";
 
         [System.Serializable] class Shot { public string name; public float[] from; public float[] at; public int width = 1050; public int height = 1330; public float fov = 40f; }
-        [System.Serializable] class Config { public string prefab; public bool woodOnly; public int lod = -1; public string outDir; public Shot[] shots; }
+        [System.Serializable] class Config { public string prefab; public bool woodOnly; public int lod = -1; public string outDir; public Shot[] shots;
+            // for finding where a look comes from: the sun and the sky's light scaled for these shots only
+            public float sunScale = 1f, skyScale = 1f; }
 
         static Vector3 V(float[] a) => new Vector3(a[0], a[1], a[2]);
 
@@ -35,8 +37,15 @@ namespace TreeTool.Lab
             var cfg = JsonUtility.FromJson<Config>(File.ReadAllText(ConfigPath));
             Directory.CreateDirectory(cfg.outDir);
             var go = new GameObject("TreeLab camera") { hideFlags = HideFlags.HideAndDontSave };
+            var sun = GameObject.Find("TreeLab sun")?.GetComponent<Light>();
+            var vol = GameObject.Find("TreeLab volume")?.GetComponent<Volume>();
+            GradientSky sky = null;
+            if (vol != null) vol.sharedProfile.TryGet(out sky);
+            float sun0 = sun != null ? sun.intensity : 0f, sky0 = sky != null ? sky.multiplier.value : 0f;
             try
             {
+                if (sun != null) sun.intensity = sun0 * cfg.sunScale;
+                if (sky != null) sky.multiplier.value = sky0 * cfg.skyScale;
                 var cam = go.AddComponent<Camera>();
                 var hd = go.AddComponent<HDAdditionalCameraData>();
                 hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
@@ -65,7 +74,12 @@ namespace TreeTool.Lab
                 }
                 Debug.Log($"[TreeLab] shot {cfg.shots.Length} to {cfg.outDir}");
             }
-            finally { Object.DestroyImmediate(go); }
+            finally
+            {
+                Object.DestroyImmediate(go);
+                if (sun != null) sun.intensity = sun0;
+                if (sky != null) sky.multiplier.value = sky0;
+            }
         }
 
         [MenuItem("Tools/Tree Tool/Lab/Build lab scene")]
@@ -75,7 +89,7 @@ namespace TreeTool.Lab
             Directory.CreateDirectory(Dir);
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // overcast sky, fixed exposure, no fog
+            // a sunny summer day like the reference: the sun is most of the light, the sky the rest; fixed exposure, no fog
             var profilePath = Dir + "/TreeLabVolume.asset";
             AssetDatabase.DeleteAsset(profilePath);
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
@@ -90,10 +104,10 @@ namespace TreeTool.Lab
             sky.bottom.Override(new Color(0.40f, 0.42f, 0.36f));
             sky.gradientDiffusion.Override(1.2f);
             sky.skyIntensityMode.Override(SkyIntensityMode.Multiplier); // the default, Exposure at EV 0, is about 1 nit: black
-            sky.multiplier.Override(8000f);
+            sky.multiplier.Override(22600f);
             var exposure = Add<Exposure>();
             exposure.mode.Override(ExposureMode.Fixed);
-            exposure.fixedExposure.Override(13f);
+            exposure.fixedExposure.Override(14.5f);
             // set here, not left to the project's defaults (the HDRP template has ACES, the GSPro base none)
             var tonemap = Add<Tonemapping>();
             tonemap.mode.Override(TonemappingMode.None);
@@ -108,15 +122,16 @@ namespace TreeTool.Lab
             volume.priority = 100f;
             volume.sharedProfile = profile;
 
-            // a weak, soft, high sun from behind the main camera's left shoulder
+            // a strong, warm, sharp sun from behind the main camera's left shoulder
             var sunGo = new GameObject("TreeLab sun");
             var sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
             if (sunGo.GetComponent<HDAdditionalLightData>() == null) sunGo.AddComponent<HDAdditionalLightData>();
             sun.lightUnit = LightUnit.Lux;
-            sun.intensity = 5000f;
+            sun.intensity = 70000f;
             sun.shadows = LightShadows.Soft;
-            sunGo.GetComponent<HDAdditionalLightData>().angularDiameter = 20f;
+            sun.color = new Color(1f, 0.95f, 0.87f);   // a summer morning's sun, warmer than the sky
+            sunGo.GetComponent<HDAdditionalLightData>().angularDiameter = 0.53f;
             sunGo.transform.rotation = Quaternion.Euler(55f, -40f, 0f);
 
             // ground
