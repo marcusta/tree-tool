@@ -23,7 +23,9 @@ using UnityEngine.Rendering.HighDefinition;
 namespace TreeTool.EditorTools
 {
     [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; }
-    [Serializable] class BarkFiles { public string albedo, normal, rough, ao, height; }
+    // look: the species' own bark values; a value JsonUtility leaves at 0 (or a tint not of 3) keeps the shader's own
+    [Serializable] class BarkLook { public float[] tint; public float normalScale, parallax, ao; }
+    [Serializable] class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; }
     [Serializable] class TreeConfig
     {
         public string name, fbx;
@@ -123,6 +125,14 @@ namespace TreeTool.EditorTools
             bark.SetTexture("_NormalMap", Load<Texture2D>(At(cfg.bark.normal)));
             bark.SetTexture("_MaskMap", barkMask);
             bark.SetFloat("_TreeHeight", cfg.heightM);
+            var look = cfg.bark.look;
+            if (look != null)
+            {
+                if (look.tint != null && look.tint.Length == 3) bark.SetColor("_Tint", new Color(look.tint[0], look.tint[1], look.tint[2], 1f));
+                if (look.normalScale > 0) bark.SetFloat("_NormalScale", look.normalScale);
+                if (look.parallax > 0) bark.SetFloat("_Parallax", look.parallax);
+                if (look.ao > 0) bark.SetFloat("_AOStrength", look.ao);
+            }
             if (string.IsNullOrEmpty(cfg.bark.height)) bark.SetFloat("_Parallax", 0f);
             foreach (var m in new[] { leaves, bark })
             {

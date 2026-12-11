@@ -62,7 +62,7 @@ const glb = treeGlb(tree.lods.map((mesh, i) => ({ name: names[i]!, mesh })), {
 }, `tree-tool ${speciesId}/${preset} seed ${seed}`);
 writeFileSync(path.join(outDir, `${name}.glb`), glb);
 const counts = tree.lods.map((m, i) => `${names[i]} ${triangles(m)} (bark ${m.bark.length / 3}, leaves ${m.leaves.length / 3})`);
-for (const [file, text] of Object.entries(godotFiles({ name, files: files as Record<string, string>, heightM: tree.heightM, lods: levels.length, leafTint: sp.leafTint }))) {
+for (const [file, text] of Object.entries(godotFiles({ name, files: files as Record<string, string>, heightM: tree.heightM, lods: levels.length, leafTint: sp.leafTint, barkLook: sp.barkLook }))) {
     mkdirSync(path.dirname(path.join(outDir, file)), { recursive: true });
     writeFileSync(path.join(outDir, file), text);
 }
@@ -99,7 +99,7 @@ const config: UnityTreeConfig = {
     leaves: { albedo: place(files.leaf, false)!, normal: place(files.leafNormal, false)!, rough: place(files.leafRough, true)!,
         ao: place(files.leafAo, true), trans: place(files.leafTrans, true), ...(sp.leafTint ? { tint: sp.leafTint } : {}) },
     bark: { albedo: place(files.bark, false)!, normal: place(files.barkNormal, false)!, rough: place(files.barkRough, true)!,
-        ao: place(files.barkAo, true), height: place(files.barkHeight, true) },
+        ao: place(files.barkAo, true), height: place(files.barkHeight, true), ...(sp.barkLook ? { look: sp.barkLook } : {}) },
 };
 writeFileSync(path.join(treeDir, `${name}.tree.json`), JSON.stringify(config, null, 2) + '\n');
 writeFileSync(path.join(unityRoot, 'Shaders', 'TreeToolLeaves.shadergraph'), leavesGraph(tree.heightM));

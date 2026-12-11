@@ -32,6 +32,10 @@ export interface TreeSpecies {
     barkAtlas?: string;
     /** The leaves' colour in the engine export (Godot, Unity 6): multiplies the leaf pictures. Default 0.86, 0.86, 0.84. */
     leafTint?: [number, number, number];
+    /** The bark in the engine export (Godot, Unity 6): tint = its colour (multiplies the bark picture), normalScale =
+     *  how deep its fissures look, parallax = how far they shift with the eye (in bark tiles), ao = how dark they are
+     *  (0..1). Each unset one keeps the shader's own. */
+    barkLook?: { tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number };
     defaults: DeepPartial<TreeParams>;
     /** The species' own detail levels, nearest first, in place of the generator's: a bush whose branches hide in
      *  its needles needs thinner tubes than a tree. */

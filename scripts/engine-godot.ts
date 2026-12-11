@@ -12,6 +12,8 @@ interface GodotOptions {
     lods: number;
     /** The leaves' colour (the species' leafTint). */
     leafTint?: [number, number, number];
+    /** The bark's look (the species' barkLook). */
+    barkLook?: { tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number };
 }
 
 /** Where each detail level ends, metres from the camera (the last one hides the tree); engine-unity.ts uses them too. */
@@ -143,10 +145,10 @@ uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform sampler2D rough_tex : hint_roughness_gray, filter_linear_mipmap, repeat_enable;
 uniform sampler2D ao_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D height_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
-uniform vec3 tint : source_color = vec3(1.0);
-uniform float normal_depth : hint_range(0.0, 2.0) = 1.0;
-uniform float parallax_depth : hint_range(0.0, 0.08) = 0.025; // in bark tiles; 0 = off
-uniform float ao_strength : hint_range(0.0, 1.0) = 0.8;
+uniform vec3 tint : source_color = vec3(${(o.barkLook?.tint ?? [1, 1, 1]).map(v => v.toFixed(3)).join(', ')});
+uniform float normal_depth : hint_range(0.0, 2.0) = ${(o.barkLook?.normalScale ?? 1).toFixed(3)};
+uniform float parallax_depth : hint_range(0.0, 0.08) = ${(o.barkLook?.parallax ?? 0.025).toFixed(3)}; // in bark tiles; 0 = off
+uniform float ao_strength : hint_range(0.0, 1.0) = ${(o.barkLook?.ao ?? 0.8).toFixed(3)};
 ${VERTEX}
 void fragment() {
     vec2 uv = UV;

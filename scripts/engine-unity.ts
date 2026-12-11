@@ -179,5 +179,6 @@ export interface UnityTreeConfig {
     lodEndM: number[];
     /** tint: the leaves' colour (the species' leafTint), else the shader's own. */
     leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string; tint?: number[] };
-    bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string };
+    /** look: the species' barkLook (tint, normalScale, parallax, ao), each unset one the shader's own. */
+    bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string; look?: { tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number } };
 }
