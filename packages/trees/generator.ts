@@ -160,6 +160,9 @@ export interface TreeParams {
         minLengthM: number;
         /** Fractional difference in limb length towards and away from the stem's lean. */
         windBias: number;
+        /** The limbs' thickness against the generator's own (1 = as before). A pine in whorls carries four or five
+         *  limbs at one height, each thin against the stem; their side branches and twigs thin with them (by less). */
+        thickness: number;
     };
     sides: {
         /** Where along a limb the first node sits. */
@@ -350,7 +353,7 @@ export const DEFAULT_PARAMS: TreeParams = {
     crownForm: 'tiered', crownSlopeDeg: 0, barkTopV: 1, stemPath: [], guideWanderM: 0, guideSpread: 0, guideReachM: 0, boughWeld: 0, boughGuides: [],
     limbs: {
         perNode: [1, 1, 1, 2], spacingBottomM: 1.45, spacingTopM: 0.75, spacingJitter: 0.35, topAt: 0.87,
-        elevBottomDeg: 14, elevTopDeg: 50, elevJitterDeg: 7, sagBottom: 0.5, sagTop: 0.12, upturnBottom: 0.9, upturnTop: 0.4, crooked: 0.3, topLength: 0.28, taper: 2.5, minLengthM: 2.2, windBias: 0,
+        elevBottomDeg: 14, elevTopDeg: 50, elevJitterDeg: 7, sagBottom: 0.5, sagTop: 0.12, upturnBottom: 0.9, upturnTop: 0.4, crooked: 0.3, topLength: 0.28, taper: 2.5, minLengthM: 2.2, windBias: 0, thickness: 1,
     },
     sides: {
         startAt: 0.2, spacingMinM: 0.35, spacingMaxM: 1.25, perNode: [1, 1, 2, 2, 3], angleMinDeg: 25, angleMaxDeg: 70,
@@ -1408,6 +1411,8 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         }
     };
     const fullSize = P.needles.sizeM;
+    // limbs.thickness: the limbs by it, what grows on them by its square root
+    const thin = P.limbs.thickness === 1 ? 1 : Math.sqrt(P.limbs.thickness);
     const sizeOn = (limbLength: number): number => fullSize * (1 - P.needles.shrinkTop * Math.max(0, 1 - limbLength / P.crownRadiusM));
 
     // In the spreading crown, a side branch grows into a fan along its parent bough's
@@ -1445,10 +1450,10 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
                 const sd = fork(r, tan, r.uniform(P.sides.angleMinDeg, P.sides.angleMaxDeg), first + b * 2.4, P.sides.upDown);
                 const sn = Math.max(3, Math.floor(sl / segM));
                 const spts = fanShoot(grow(r, p, sd, sl, sn, r.uniform(0, 0.3) + 0.5 * P.sides.droop, r.uniform(0.25, 0.8) - 2.2 * P.sides.droop, P.sides.crooked));
-                const sr = 0.012 + 0.014 * sl;
+                const sr = (0.012 + 0.014 * sl) * thin;
                 const sSway = swayAlong(spts.length, swayAt(branch, s * n), 0.35);
                 const sPhase = phaseNear(bPhase, sides.length + 0.1);
-                sides.push({ pts: spts, radii: spts.map((_, k) => sr * Math.pow(1 - k / sn, 0.8) + 0.008), len: sl, sway: sSway, phase: sPhase });
+                sides.push({ pts: spts, radii: spts.map((_, k) => sr * Math.pow(1 - k / sn, 0.8) + 0.008 * thin), len: sl, sway: sSway, phase: sPhase });
                 phaseHere = sPhase;
                 strandsAlong(r, spts, 0.25, size, sSway);
                 swayHere = sSway[sn]!;
@@ -1464,7 +1469,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
                     const td = fork(r, unit(sub(spts[k + 1]!, spts[k]!)), r.uniform(P.twigs.angleMinDeg, P.twigs.angleMaxDeg), r.uniform(0, 2 * Math.PI), 1);
                     const tpts = fanShoot(grow(r, tp, td, tl, 2, 0, r.uniform(0.2, 0.8), 0.4));
                     const tSway = swayAlong(3, mix(sSway[k]!, sSway[k + 1]!, u - k), 0.25);
-                    twigs.push({ pts: tpts, radii: [0.014, 0.01, 0.006], len: tl, sway: tSway, phase: sPhase });
+                    twigs.push({ pts: tpts, radii: thin === 1 ? [0.014, 0.01, 0.006] : [0.014 * thin, 0.01 * thin, 0.006 * thin], len: tl, sway: tSway, phase: sPhase });
                     swayHere = tSway[2]!;
                     clump(r, tpts[2]!, sub(tpts[2]!, tpts[1]!), P.needles.twigTip, size);
                     swayHere = tSway[1]!;
@@ -1576,9 +1581,9 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
                 const d0: V3 = [Math.cos(elev) * Math.cos(az), Math.cos(elev) * Math.sin(az), Math.sin(elev)];
                 const n = Math.max(6, Math.floor(L / segM));
                 const pts = grow(r, trunkPos(node.z), d0, L, n, mix(P.limbs.sagBottom, P.limbs.sagTop, t), mix(P.limbs.upturnBottom, P.limbs.upturnTop, t), P.limbs.crooked);
-                const r0 = Math.min(0.03 + 0.027 * L, trunkR(node.z) * 0.62);
+                const r0 = Math.min((0.03 + 0.027 * L) * P.limbs.thickness, trunkR(node.z) * 0.62);
                 // thicker where it leaves the stem (a collar)
-                const radii = pts.map((_, i) => r0 * Math.pow(1 - i / n, 0.8) * (1 + 0.45 * Math.exp(-(i / n) * L / 0.25)) + 0.012);
+                const radii = pts.map((_, i) => r0 * Math.pow(1 - i / n, 0.8) * (1 + 0.45 * Math.exp(-(i / n) * L / 0.25)) + 0.012 * thin);
                 const branch: Branch = { pts, radii, len: L, sway: swayAlong(pts.length, 0, 0.3), phase: hash01(limbs.length + 0.5) };
                 limbs.push(branch);
                 dress(r, branch);

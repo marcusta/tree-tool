@@ -369,3 +369,18 @@ test('a renamed preset answers to its old id everywhere and is listed once; ever
         }
     }
 });
+
+test('limbs.thickness thins the limbs and what grows on them, and moves nothing', () => {
+    const was = buildSkeleton(full, materials.sprites, 3);
+    const thin = buildSkeleton({ ...full, limbs: { ...full.limbs, thickness: 0.25 } }, materials.sprites, 3);
+    expect(DEFAULT_PARAMS.limbs.thickness).toBe(1);
+    expect(thin.limbs.map(l => l.pts)).toEqual(was.limbs.map(l => l.pts));
+    expect(thin.cards).toEqual(was.cards);
+    expect(thin.trunk.radii).toEqual(was.trunk.radii);
+    // a limb's foot: a quarter of the wood, on half of the 12 mm every limb ends in
+    // (a top limb was already held to the thin stem's girth there: it only loses tip)
+    for (let i = 0; i < was.limbs.length; i++) expect(thin.limbs[i]!.radii[0]!).toBeLessThan(was.limbs[i]!.radii[0]!);
+    expect(thin.limbs[0]!.radii[0]!).toBeLessThan(0.45 * was.limbs[0]!.radii[0]!);
+    for (let i = 0; i < was.sides.length; i++) expect(thin.sides[i]!.radii[0]!).toBeCloseTo(0.5 * was.sides[i]!.radii[0]!, 6);
+    for (let i = 0; i < was.twigs.length; i++) expect(thin.twigs[i]!.radii).toEqual([0.007, 0.005, 0.003]);
+});

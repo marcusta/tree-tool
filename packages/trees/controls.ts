@@ -56,6 +56,7 @@ export const TREE_CONTROL_GROUPS: { title: string; controls: TreeControl[] }[] =
         { path: 'limbs.crooked', label: 'Crooked', min: 0, max: 1, step: 0.05, hint: 'How crooked the thin outer part of a limb is' },
         { path: 'limbs.topLength', label: 'Top limbs', min: 0.02, max: 1.6, step: 0.02, hint: 'Length of the top limbs as a part of the crown radius: small = a crown that narrows upwards' },
         { path: 'limbs.taper', label: 'Narrows', min: 0.5, max: 4, step: 0.1, hint: 'How the crown narrows towards the top limbs: 1 = a straight cone, high = wide until near the top' },
+        { path: 'limbs.thickness', label: 'Limb thickness', min: 0.15, max: 1.5, step: 0.05, hint: '1 = the generator\'s own. Lower for a tree in whorls, whose four or five limbs at one height are each thin against the stem; side branches and twigs thin with them' },
         { path: 'limbs.minLengthM', label: 'Shortest limb', min: 0.2, max: 4, step: 0.1, hint: 'No limb is shorter than this, for a 16 m tree, metres' },
     ] },
     { title: 'Side branches', controls: [
