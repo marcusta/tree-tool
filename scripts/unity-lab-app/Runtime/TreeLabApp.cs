@@ -22,6 +22,15 @@
 //                     scale overlay); leaves false: the wood alone; wind false: still; lod: one level forced (-1 =
 //                     by distance). Shots keep their own set's look and give this one back. The view `scale` (and
 //                     `scale-bare`) on /show is the lab's scale picture: no perspective, all of it in the frame.
+//   POST /gallery     { recipe, size?, seeds? | from?, count?, px?, dir?, columns? }: the recipe at many seeds (12 from
+//                     the given one unless told), a small picture of each in dir as seed-<n>.png and all of them on
+//                     one sheet, seeds.png, each with its seed in its corner. Every seed is shown in turn; the last
+//                     one stays shown.
+//   POST /keep        { name? } keeps the shown tree: a copy stands to its left under that label while other trees
+//                     are shown, and wears the same look. { drop: true } takes it away. One at a time.
+//   POST /compare     { file, maxPx? }: the kept tree and the shown one side by side in one picture, no perspective.
+//   POST /panel       { name }: one of the panel's buttons pressed (another, gallery, gallery-next,
+//                     gallery-earlier, gallery-close, keep, swap, drop): the window set up for the person at it, without a mouse.
 //   POST /screenshot  { file }: the window as it is, panel and all, as a PNG
 //   POST /shoot       { views, maxPx?, still?, outDir }: pictures of what stands in the lab now
 //   POST /prefab      {}: the built prefab the app was given to compare with, in the shown tree's place
@@ -55,12 +64,19 @@ namespace TreeTool.LabApp
         /// <summary>With a size asked: asked against built, row by row (null rows: no size was asked). And the tree's measures.</summary>
         public Fit fit; public Built built;
     }
-    [Serializable] class ApiRequest { public string[] views; public int maxPx; public bool still, frame; public string outDir, @out, name, file; }
+    [Serializable] class ApiRequest { public string[] views; public int maxPx; public bool still, frame, drop; public string outDir, @out, name, file; }
+    [Serializable] class GalleryRequest { public int[] seeds; public int count = 12, from = 1, px = 260, columns = 6; public string dir; }
+    [Serializable] class ShowReply { public ShowResult result; }
+    /// <summary>One seed of the gallery: its picture and what the tree measured.</summary>
+    [Serializable] public class SeedPicture { public int seed; public string file; public int width, height; public float heightM, crownWidthM; public int lod0; public float ms; }
+    [Serializable] class GalleryReply { public bool ok = true; public int[] seeds; public int columns; public string sheet; public SeedPicture[] pictures; public float ms; }
+    /// <summary>The kept tree: its recipe, its label and what it measured.</summary>
+    [Serializable] public class KeptInfo { public string recipe, label, name; public float heightM; public Built built; public Level[] levels; }
     [Serializable] class SetsReply { public ShotSet[] sets; }
     /// <summary>How the tree is shown: what stands beside it for scale, its leaves, the wind, one level forced (-1: the
     /// level its distance gives).</summary>
     [Serializable] public class Look { public bool scale; public bool leaves = true; public bool wind = true; public int lod = -1; }
-    [Serializable] class StatusReply { public bool ok = true; public string app = "tree lab", unity, tree, recipe, generator; public bool batchMode, focused; public int pointerDowns; public float startMs; public ShowMs last; public Level[] levels; public Fit fit; public Built built; public Look look; }
+    [Serializable] class StatusReply { public bool ok = true; public string app = "tree lab", unity, tree, recipe, generator; public bool batchMode, focused; public int pointerDowns; public float startMs; public ShowMs last; public Level[] levels; public Fit fit; public Built built; public Look look; public KeptInfo kept; }
 
     public class TreeLabApp : MonoBehaviour
     {
@@ -91,24 +107,116 @@ namespace TreeTool.LabApp
         public Look Look { get; private set; } = new Look();
         public event Action LookChanged;
 
+        /// <summary>The kept tree (null: none); changed with Keep and DropKept (the panel's buttons and POST /keep).</summary>
+        public KeptInfo Kept { get; private set; }
+        public event Action KeptChanged;
+        /// <summary>The panel's buttons by name (the panel fills it in): POST /panel presses one.</summary>
+        public readonly Dictionary<string, Action> PanelButtons = new Dictionary<string, Action>();
+
+        /// <summary>The shown tree kept beside the trees to come, the view on both. Main thread.</summary>
+        public KeptInfo Keep(string label)
+        {
+            if (string.IsNullOrEmpty(label))
+            {
+                // the shown recipe's preset and seed
+                var preset = System.Text.RegularExpressions.Regex.Match(ShownRecipe ?? "", "\"preset\"\\s*:\\s*\"([^\"]*)\"");
+                var seed = System.Text.RegularExpressions.Regex.Match(ShownRecipe ?? "", "\"seed\"\\s*:\\s*(\\d+)");
+                label = "kept" + (preset.Success ? ": " + preset.Groups[1].Value + (seed.Success ? " seed " + seed.Groups[1].Value : "") : "");
+            }
+            TreeLabCore.Keep(label);
+            Kept = new KeptInfo { recipe = ShownRecipe, label = label, name = Last?.name, heightM = Last != null ? Last.heightM : 0f, built = Last?.built, levels = Last?.levels };
+            FrameAll(false);
+            KeptChanged?.Invoke();
+            return Kept;
+        }
+
+        public void DropKept()
+        {
+            TreeLabCore.DropKept();
+            Kept = null;
+            KeptChanged?.Invoke();
+        }
+
+        int galleryRun;
+        /// <summary>A gallery under way stops before its next seed.</summary>
+        public void CancelGallery() => Interlocked.Increment(ref galleryRun);
+
+        /// <summary>One recipe at many seeds, a small picture of each. requestJson: { recipe, size?, seeds? | from?, count?,
+        /// px?, dir?, columns? }. Every seed is shown in turn (the last one stays); `each` hears of every picture as it
+        /// is there. Called off the main thread.</summary>
+        public string Gallery(string requestJson, Action<SeedPicture> each = null)
+        {
+            var total = Stopwatch.StartNew();
+            var req = JsonUtility.FromJson<GalleryRequest>(requestJson);
+            var seeds = req.seeds != null && req.seeds.Length > 0 ? req.seeds : Enumerable.Range(Mathf.Max(0, req.from), Mathf.Clamp(req.count, 1, 48)).ToArray();
+            var dir = (string.IsNullOrEmpty(req.dir) ? Path.Combine(Application.temporaryCachePath, "gallery") : req.dir).Replace('\\', '/');
+            Directory.CreateDirectory(dir);
+            var open = requestJson.Trim();
+            open = open.Substring(0, open.LastIndexOf('}')).TrimEnd();
+            if (!open.EndsWith("{")) open += ",";
+            var run = Interlocked.Increment(ref galleryRun);
+            var pictures = new List<SeedPicture>();
+            foreach (var seed in seeds)
+            {
+                if (galleryRun != run) break;
+                var sw = Stopwatch.StartNew();
+                var sub = dir + "/seed-" + seed;
+                var shown = JsonUtility.FromJson<ShowReply>(Show(open + "\"seed\":" + seed + ",\"views\":[\"form-front\"],\"maxPx\":" + Mathf.Clamp(req.px, 64, 1024) + ",\"outDir\":" + Quote(sub) + ",\"still\":true}")).result;
+                if (shown.pictures.Length == 0) throw new Exception("the view form-front gave no picture");
+                var file = dir + "/seed-" + seed + ".png";
+                File.Delete(file);
+                File.Move(shown.pictures[0].file, file);
+                try { Directory.Delete(sub); } catch (IOException) { }
+                var p = new SeedPicture { seed = seed, file = file, width = shown.pictures[0].width, height = shown.pictures[0].height, heightM = shown.heightM,
+                    crownWidthM = shown.built != null ? shown.built.crownWidthM : 0f, lod0 = shown.levels?.FirstOrDefault(l => l.name == "LOD0")?.total ?? 0, ms = (float)sw.Elapsed.TotalMilliseconds };
+                pictures.Add(p);
+                each?.Invoke(p);
+            }
+            var reply = new GalleryReply { seeds = pictures.Select(p => p.seed).ToArray(), columns = Mathf.Clamp(req.columns, 1, 12), pictures = pictures.ToArray() };
+            if (pictures.Count > 0)
+            {
+                reply.sheet = dir + "/seeds.png";
+                OnMain(() => { TreeLabCore.Sheet(reply.pictures.Select(p => p.file).ToArray(), reply.seeds, reply.columns, reply.sheet); return 0; });
+            }
+            reply.ms = (float)total.Elapsed.TotalMilliseconds;
+            return JsonUtility.ToJson(reply);
+        }
+
+        /// <summary>The panel's way in to the gallery: on the worker, each picture handed over on the main thread as a
+        /// texture (the receiver's to destroy), `done` at the end (false: stopped early or failed).</summary>
+        public void GalleryLatest(string recipeJson, string sizeJson, int from, int count, Action<SeedPicture, Texture2D> each, Action<bool, string> done)
+        {
+            var body = "{\"recipe\":" + recipeJson + (string.IsNullOrEmpty(sizeJson) ? "" : ",\"size\":" + sizeJson) + ",\"from\":" + from + ",\"count\":" + count + "}";
+            work.Add(() =>
+            {
+                var got = 0; string error = null;
+                try
+                {
+                    Gallery(body, p => { got++; mainQueue.Enqueue(() => { var t = new Texture2D(2, 2, TextureFormat.RGB24, false); t.LoadImage(File.ReadAllBytes(p.file)); each(p, t); }); });
+                }
+                catch (Exception e) { error = e.Message; }
+                mainQueue.Enqueue(() => done(error == null && got == count, error));
+            });
+        }
+
         class ViewPose { public Vector3 at; public float yaw, pitch, distance; }
         ViewPose viewBeforeScale;
         /// <summary>The part of the window's width the panel leaves for the view (the panel sets it).</summary>
         public static float ViewShare = 1f;
 
-        /// <summary>The window's camera square on to the scale with all of it in the part of the window the panel
-        /// leaves; the view it had comes back when the scale is switched off.</summary>
-        void FrameScale()
+        /// <summary>The window's camera square on to the tree, the scale while it is on and the kept tree, all of it
+        /// in the part of the window the panel leaves. remember: the view it had comes back when the scale is switched
+        /// off.</summary>
+        void FrameAll(bool remember)
         {
-            var f = TreeLabScale.Frame;
-            if (f == null || view == null) return;
-            viewBeforeScale = new ViewPose { at = viewAt, yaw = viewYaw, pitch = viewPitch, distance = viewDistance };
-            var forward = TreeLabScale.Forward;
+            if (view == null || !TreeLabCore.Room(Look.scale, true, out var middle, out var halfWidth, out var halfHeight)) return;
+            if (remember) viewBeforeScale = new ViewPose { at = viewAt, yaw = viewYaw, pitch = viewPitch, distance = viewDistance };
+            var forward = TreeLabCore.Forward;
             var share = Mathf.Clamp(ViewShare, 0.3f, 1f);
             float tanV = Mathf.Tan(viewFov * 0.5f * Mathf.Deg2Rad), tanH = tanV * Mathf.Max(0.2f, view.aspect);
-            var d = Mathf.Max(f.halfHeight * 1.06f / tanV, f.halfWidth * 1.06f / (tanH * share));
-            // the middle of the scale in the middle of what the panel leaves
-            var at = new Vector3(f.at[0], f.at[1], f.at[2]) + Vector3.Cross(Vector3.up, forward) * (1f - share) * d * tanH;
+            var d = Mathf.Max(halfHeight * 1.06f / tanV, halfWidth * 1.06f / (tanH * share));
+            // its middle in the middle of what the panel leaves
+            var at = middle + Vector3.Cross(Vector3.up, forward) * (1f - share) * d * tanH;
             LookFrom(at - forward * d, at, viewFov);
         }
 
@@ -117,7 +225,7 @@ namespace TreeTool.LabApp
         {
             var scale0 = Look.scale;
             if (!string.IsNullOrEmpty(json)) JsonUtility.FromJsonOverwrite(json, Look);
-            if (Look.scale && !scale0) FrameScale();
+            if (Look.scale && !scale0 && TreeLabScale.Frame != null) { TreeLabCore.RestScale = true; TreeLabCore.ApplyRest(); FrameAll(true); }
             else if (!Look.scale && scale0 && viewBeforeScale != null) { var v = viewBeforeScale; viewBeforeScale = null; viewAt = v.at; viewYaw = v.yaw; viewPitch = v.pitch; viewDistance = v.distance; }
             var levels = Last != null && Last.levels != null ? Last.levels.Count(l => l.name.StartsWith("LOD")) : 0;
             if (Look.lod < -1 || (levels > 0 && Look.lod >= levels)) Look.lod = -1;
@@ -420,13 +528,35 @@ namespace TreeTool.LabApp
                 {
                     unity = Application.unityVersion, batchMode = Application.isBatchMode, focused = Application.isFocused, pointerDowns = TreeLabPanel.PointerDowns, startMs = startMs, generator = genPath.Replace('\\', '/'),
                     tree = GameObject.Find(TreeLabCore.TreeRoot) is GameObject root && root.transform.childCount > 0 ? root.transform.GetChild(0).name : "",
-                    recipe = ShownRecipe, last = Last?.ms, levels = Last?.levels, fit = Last?.fit, built = Last?.built, look = Look,
+                    recipe = ShownRecipe, last = Last?.ms, levels = Last?.levels, fit = Last?.fit, built = Last?.built, look = Look, kept = Kept,
                 }));
                 case "controls": return Encoding.UTF8.GetString(Ask("{\"cmd\":\"controls\"}"));
                 case "values": return Encoding.UTF8.GetString(Ask(WithCmd("values", body)));
                 case "show": return Show(body);
                 case "shoot": return Shoot(body);
                 case "look": return OnMain(() => SetLook(body));
+                case "gallery": return Gallery(body);
+                case "panel": return OnMain(() =>
+                {
+                    var press = JsonUtility.FromJson<ApiRequest>(body).name;
+                    if (PanelButtons.Count == 0) throw new Exception("this app runs without its panel");
+                    if (string.IsNullOrEmpty(press) || !PanelButtons.TryGetValue(press, out var act)) throw new Exception($"no panel button '{press}' ({string.Join(", ", PanelButtons.Keys)})");
+                    act();
+                    return "{\"ok\":true,\"pressed\":" + Quote(press) + "}";
+                });
+                case "keep": return OnMain(() =>
+                {
+                    var req = JsonUtility.FromJson<ApiRequest>(body);
+                    if (req.drop) DropKept(); else Keep(req.name);
+                    return "{\"ok\":true,\"kept\":" + (Kept != null ? JsonUtility.ToJson(Kept) : "null") + "}";
+                });
+                case "compare": return OnMain(() =>
+                {
+                    var req = JsonUtility.FromJson<ApiRequest>(body);
+                    if (string.IsNullOrEmpty(req.file)) throw new Exception("compare needs file");
+                    var shot = TreeLabCore.ComparePicture(req.file, req.maxPx);
+                    return "{\"ok\":true,\"picture\":" + JsonUtility.ToJson(shot) + ",\"left\":" + Quote(Kept?.recipe) + ",\"right\":" + Quote(ShownRecipe) + "}";
+                });
                 case "save": return Encoding.UTF8.GetString(Ask(WithCmd("export", body)));
                 case "prefab": return OnMain(() =>
                 {
@@ -452,7 +582,7 @@ namespace TreeTool.LabApp
                     return "{\"ok\":true,\"file\":" + Quote(file.Replace('\\', '/')) + "}";
                 }
                 case "quit": return "{\"ok\":true}";
-                default: throw new Exception($"no /{path} here (status, controls, values, show, shoot, screenshot, prefab, print, save, quit)");
+                default: throw new Exception($"no /{path} here (status, controls, values, show, shoot, look, gallery, keep, compare, panel, screenshot, prefab, print, save, quit)");
             }
         }
 

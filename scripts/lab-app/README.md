@@ -73,6 +73,34 @@ Under the size questions the panel has the lab's own tools, each a switch. The a
 - Not in the scale's numbers here: open feet and card gaps, which `scripts/lab.ts` looks for in every level's mesh
   (too slow for a slider).
 
+### Seed gallery
+
+**Seed gallery** shows the tree on the sliders at twelve seeds, from the seed in the seed field, as small pictures
+along the bottom of the view. Each picture comes in as its tree is made (the trees pass through the view while they
+are made, then the tree on the sliders comes back). A click on a picture takes its seed; the picture of the seed in
+use is framed. **Next 12** and **Earlier 12** move on through the seeds. A size asked for is asked of every seed, so
+a gallery with sizes takes the fit's time twelve times over. Moving a slider stops a gallery under way.
+
+For agents: `treegen seeds park-broadleaf/park --from 1 --count 12 --out <dir>` (POST `/gallery`) writes
+`seed-<n>.png` for each seed and one sheet of them all, `seeds.png`, each picture with its seed in its top left
+corner, and prints every seed's height, crown width and LOD0 triangles. The last seed stays shown.
+
+### Keep and compare
+
+**Keep** leaves a copy of the shown tree standing to the left of the trees that come after it, under a label with
+its preset and seed, and turns the view to hold both. The kept tree wears the same look (leaves, wind, level) and
+stands clear of the scale while that is on. **Swap** puts the kept tree back on the sliders (species, preset, seed,
+moved sliders, sizes asked) and keeps the one that was shown in its place, so two versions can be worked on in
+turns. **Drop** takes the kept tree away. One tree is kept at a time; pictures of the lab's views leave it out.
+
+For agents: `treegen keep` (POST `/keep`), `treegen keep --drop`, and `treegen compare --out both.png` (POST
+`/compare`): the kept tree and the shown one side by side in one picture without perspective, kept on the left.
+`/status` carries `kept` (its recipe; an empty one: none kept). Swap is the panel's own; an agent has the recipes.
+
+`treegen press <button>` (POST `/panel`) presses one of the panel's buttons in the window: `another`, `gallery`,
+`gallery-next`, `gallery-earlier`, `gallery-close`, `keep`, `swap`, `drop`. It sets the window up for the person
+at it, and tests the panel without a mouse.
+
 ```
 treegen look --scale on --leaves off        the wood alone beside the staff
 treegen look --lod 2                         the third level forced
@@ -108,6 +136,9 @@ treegen save <species>/<preset> [--seed n] [--set path=value]... --out <folder> 
 treegen values <species>/<preset> [--seed n] [--set path=value]...
 treegen fit <species>/<preset> --height m [--width m] [--branches-from m] [--seed n] [--set path=value]...
 treegen look [--scale on|off] [--leaves on|off] [--wind on|off] [--lod n|auto]
+treegen seeds <species>/<preset> [--from n] [--count 12] [--seeds a,b,c] [--max-px 260] [--out dir]
+treegen keep [--name label] | keep --drop
+treegen compare [--out file] [--max-px 1600]
         show and save take --height, --width and --branches-from too
 treegen status | controls | views | quit
         [--port n] [--app <TreeLab.exe>] [--headless] [--exit]
@@ -118,7 +149,7 @@ fixed shots), as built into the program: `treegen views` lists them.
 
 ## The API
 
-`GET /status`, `GET /controls`, `GET /print`; `POST /values`, `/show`, `/shoot`, `/look`, `/screenshot`, `/save`, `/prefab`,
+`GET /status`, `GET /controls`, `GET /print`; `POST /values`, `/show`, `/shoot`, `/look`, `/gallery`, `/keep`, `/compare`, `/screenshot`, `/save`, `/prefab`,
 `/quit` with a JSON object as body and the header `X-Tree-Lab` (any value). The list with every field is at the top of
 `scripts/unity-lab-app/Runtime/TreeLabApp.cs`.
 

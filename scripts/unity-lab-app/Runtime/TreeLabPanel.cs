@@ -10,6 +10,9 @@
 // that scripts/lab.ts puts beside a tree), Leaves (off: the wood alone), Wind (off: still), and Level (one detail
 // level forced, or the one the distance gives). The meter shows every level's triangles, wood and leaves, the level
 // being drawn in bold, and the nearest level against a budget when one is typed in.
+// Seed gallery: twelve seeds of the tree on the sliders as small pictures along the bottom of the view; a click takes
+// that seed. Keep: the shown tree stays standing beside the ones to come; Swap puts the kept one back on the sliders
+// and keeps the one that was shown; Drop takes it away.
 // A change is sent when the pointer is let go, never while a slider is dragged; the newest change wins.
 // The rest of the window is the lab's view: drag turns it, shift-drag or right-drag lifts it, the wheel moves it
 // nearer.
@@ -54,6 +57,18 @@ namespace TreeTool.LabApp
         Level[] shownLevels = new Level[0];
         float nextLevelCheck;
         const string BudgetKey = "treelab.budget";
+        const int GalleryCount = 12;
+        Button swapButton, dropButton, galleryButton;
+        Label keptLabel, galleryTitle;
+        VisualElement gallery, galleryCells;
+        readonly List<Texture2D> galleryTextures = new List<Texture2D>();
+        readonly Dictionary<int, VisualElement> galleryThumbs = new Dictionary<int, VisualElement>();
+        int galleryFrom, galleryRun;
+        /// <summary>What the panel asks for: the tree on its sliders, to put back later.</summary>
+        class PanelState { public int species; public string preset; public int seed; public Dictionary<string, float> touched, asked; }
+        PanelState keptState;
+        Dictionary<string, float> pendingTouched;
+        readonly Dictionary<string, Action<bool>> setAsked = new Dictionary<string, Action<bool>>();
         readonly Dictionary<string, Slider> questions = new Dictionary<string, Slider>();
         readonly HashSet<string> asked = new HashSet<string>();
         readonly Dictionary<string, string> labels = new Dictionary<string, string>();
@@ -76,7 +91,7 @@ namespace TreeTool.LabApp
         void Update()
         {
             if (!built && app.ControlsJson != null) Build();
-            if (built && dirty && !Held() && !loading) { dirty = false; app.ShowLatest(RecipeJson(), SizeJson()); status.text = "making the tree ..."; }
+            if (built && dirty && !Held() && !loading) { dirty = false; app.CancelGallery(); app.ShowLatest(RecipeJson(), SizeJson()); status.text = "making the tree ..."; MarkSeed(); }
             if (built && Time.unscaledTime > nextLevelCheck)
             {
                 // the level the window draws now, in bold in the meter
@@ -84,6 +99,125 @@ namespace TreeTool.LabApp
                 var drawn = app.ViewLevel;
                 for (var i = 0; i < meterNames.Count; i++) meterNames[i].style.unityFontStyleAndWeight = i == drawn ? FontStyle.Bold : FontStyle.Normal;
             }
+        }
+
+        // ---- keep and compare ----
+
+        PanelState Snapshot() => new PanelState
+        {
+            species = Mathf.Max(0, speciesField.index), preset = presetField.value, seed = seedField.value,
+            touched = touched.Where(p => sliders.ContainsKey(p)).ToDictionary(p => p, p => sliders[p].value),
+            asked = asked.Where(k => questions.ContainsKey(k)).ToDictionary(k => k, k => questions[k].value),
+        };
+
+        /// <summary>A kept state back on the panel: its species, preset and seed, the sizes it asked for, and (once the
+        /// preset's own values are here) the sliders that were moved.</summary>
+        void Restore(PanelState st)
+        {
+            speciesField.SetValueWithoutNotify(list.species[st.species].name);
+            FillPresets();
+            presetField.SetValueWithoutNotify(st.preset);
+            seedField.SetValueWithoutNotify(st.seed);
+            foreach (var key in setAsked.Keys.ToList()) setAsked[key](false);
+            foreach (var kv in st.asked) if (questions.TryGetValue(kv.Key, out var q)) { q.SetValueWithoutNotify(kv.Value); setAsked[kv.Key](true); }
+            pendingTouched = st.touched;
+            LoadValues();
+        }
+
+        string KeptName() => "kept: " + presetField.value + " seed " + seedField.value;
+
+        void KeepNow()
+        {
+            try { keptState = Snapshot(); app.Keep(KeptName()); }
+            catch (Exception e) { keptState = null; status.text = "error: " + e.Message; }
+        }
+
+        void Swap()
+        {
+            if (keptState == null || app.Kept == null) return;
+            var theirs = keptState;
+            try { keptState = Snapshot(); app.Keep(KeptName()); }
+            catch (Exception e) { keptState = theirs; status.text = "error: " + e.Message; return; }
+            Restore(theirs);
+        }
+
+        void OnKept()
+        {
+            if (keptLabel == null) return;
+            var k = app.Kept;
+            if (k == null) keptState = null;
+            swapButton.SetEnabled(k != null && keptState != null);
+            dropButton.SetEnabled(k != null);
+            var lod0 = k?.levels?.FirstOrDefault(l => l.name == "LOD0");
+            keptLabel.text = k == null ? "" : string.Format(CI, "{0}: {1:0.0} m high{2}{3}", string.IsNullOrEmpty(k.label) ? "kept" : k.label, k.heightM,
+                k.built != null && k.built.crownWidthM > 0f ? string.Format(CI, ", {0:0.0} m wide", k.built.crownWidthM) : "",
+                lod0 != null ? ", LOD0 " + lod0.total.ToString("N0", CI).Replace(",", " ") : "");
+        }
+
+        // ---- the seed gallery ----
+
+        static void Border(VisualElement e, Color c, float w)
+        {
+            e.style.borderTopColor = e.style.borderBottomColor = e.style.borderLeftColor = e.style.borderRightColor = c;
+            e.style.borderTopWidth = e.style.borderBottomWidth = e.style.borderLeftWidth = e.style.borderRightWidth = w;
+        }
+
+        /// <summary>The picture of the seed on the seed field framed, the others not.</summary>
+        void MarkSeed()
+        {
+            foreach (var kv in galleryThumbs) Border(kv.Value, kv.Key == seedField.value ? new Color(1f, 0.82f, 0.25f) : new Color(0f, 0f, 0f, 0.6f), 2f);
+        }
+
+        void ClearGallery()
+        {
+            galleryCells.Clear(); galleryThumbs.Clear();
+            foreach (var t in galleryTextures) if (t != null) Destroy(t);
+            galleryTextures.Clear();
+        }
+
+        void CloseGallery()
+        {
+            galleryRun++;
+            app.CancelGallery();
+            ClearGallery();
+            gallery.style.display = DisplayStyle.None;
+        }
+
+        /// <summary>Twelve seeds from `from` of the tree on the sliders, each picture into the strip as it is there; the
+        /// tree on the sliders comes back when they are all in.</summary>
+        void OpenGallery(int from)
+        {
+            if (loading) return;
+            var run = ++galleryRun;
+            galleryFrom = Mathf.Max(1, from);
+            ClearGallery();
+            gallery.style.display = DisplayStyle.Flex;
+            galleryTitle.text = string.Format(CI, "Seeds {0} to {1}: making them ...", galleryFrom, galleryFrom + GalleryCount - 1);
+            dirty = false;
+            app.GalleryLatest(RecipeJson(), SizeJson(), galleryFrom, GalleryCount, (p, tex) =>
+            {
+                if (run != galleryRun) { Destroy(tex); return; }
+                galleryTextures.Add(tex);
+                var seed = p.seed;
+                var cell = new Button(() => { seedField.value = seed; MarkSeed(); })
+                    { tooltip = string.Format(CI, "seed {0}: {1:0.0} m high, {2:0.0} m wide, LOD0 {3}", p.seed, p.heightM, p.crownWidthM, p.lod0.ToString("N0", CI).Replace(",", " ")) };
+                cell.style.width = 94; cell.style.height = 94f * p.height / Mathf.Max(1, p.width);
+                cell.style.marginLeft = cell.style.marginRight = cell.style.marginTop = cell.style.marginBottom = 2;
+                cell.style.paddingLeft = cell.style.paddingRight = cell.style.paddingTop = cell.style.paddingBottom = 0;
+                cell.style.backgroundImage = new StyleBackground(tex);
+                var n = new Label(p.seed.ToString());
+                n.style.position = Position.Absolute; n.style.left = 0; n.style.bottom = 0; n.style.fontSize = 11; n.style.color = Color.white;
+                n.style.backgroundColor = new Color(0f, 0f, 0f, 0.55f); n.style.paddingLeft = n.style.paddingRight = 3;
+                cell.Add(n);
+                galleryCells.Add(cell);
+                galleryThumbs[seed] = cell;
+                MarkSeed();
+            }, (ok, error) =>
+            {
+                if (run != galleryRun) return;
+                galleryTitle.text = error != null ? "error: " + error : string.Format(CI, "Seeds {0} to {1}{2}: click one to take its seed", galleryFrom, galleryFrom + GalleryCount - 1, ok ? "" : " (stopped early)");
+                if (ok) dirty = true;   // the tree on the sliders back in the view
+            });
         }
 
         string LookJson() => string.Format(CI, "{{\"scale\":{0},\"leaves\":{1},\"wind\":{2},\"lod\":{3}}}",
@@ -227,6 +361,11 @@ namespace TreeTool.LabApp
                 var free = new Button { text = "\u00d7", tooltip = "Not asked for: follows the tree" };
                 free.style.width = 22; free.style.visibility = Visibility.Hidden;
                 free.clicked += () => { asked.Remove(key); s.label = name; free.style.visibility = Visibility.Hidden; dirty = true; };
+                setAsked[key] = on =>
+                {
+                    if (on) asked.Add(key); else asked.Remove(key);
+                    s.label = on ? name + Mark : name; free.style.visibility = on ? Visibility.Visible : Visibility.Hidden;
+                };
                 s.RegisterValueChangedCallback(e =>
                 {
                     if (loading) return;
@@ -274,6 +413,51 @@ namespace TreeTool.LabApp
             meterNote.style.fontSize = 11; meterNote.style.marginBottom = 6; meterNote.style.color = new Color(0.82f, 0.86f, 0.9f); meterNote.style.whiteSpace = WhiteSpace.Normal;
             panel.Add(meterNote);
             app.LookChanged += OnLook;
+
+            var tools = new VisualElement();
+            tools.style.flexDirection = FlexDirection.Row; tools.style.flexWrap = Wrap.Wrap;
+            galleryButton = new Button(() => OpenGallery(seedField.value)) { text = "Seed gallery", tooltip = "Twelve seeds of this tree as small pictures; click one to take its seed" };
+            var keep = new Button(KeepNow) { text = "Keep", tooltip = "This tree stays standing beside the ones to come, to compare with" };
+            swapButton = new Button(Swap) { text = "Swap", tooltip = "The kept tree back on the sliders; the one shown now is kept in its place" };
+            dropButton = new Button(() => app.DropKept()) { text = "Drop", tooltip = "The kept tree away" };
+            tools.Add(galleryButton); tools.Add(keep); tools.Add(swapButton); tools.Add(dropButton);
+            panel.Add(tools);
+            keptLabel = new Label("");
+            keptLabel.style.fontSize = 11; keptLabel.style.marginBottom = 6; keptLabel.style.whiteSpace = WhiteSpace.Normal; keptLabel.style.color = new Color(0.82f, 0.86f, 0.9f);
+            panel.Add(keptLabel);
+            app.KeptChanged += OnKept;
+            OnKept();
+            app.PanelButtons["another"] = () => seedField.value = UnityEngine.Random.Range(1, 100000);
+            app.PanelButtons["gallery"] = () => OpenGallery(seedField.value);
+            app.PanelButtons["gallery-next"] = () => OpenGallery(galleryFrom + GalleryCount);
+            app.PanelButtons["gallery-earlier"] = () => OpenGallery(Mathf.Max(1, galleryFrom - GalleryCount));
+            app.PanelButtons["gallery-close"] = CloseGallery;
+            app.PanelButtons["keep"] = KeepNow;
+            app.PanelButtons["swap"] = Swap;
+            app.PanelButtons["drop"] = () => app.DropKept();
+
+            // the gallery: a strip along the bottom of the view
+            gallery = new VisualElement { name = "gallery" };
+            gallery.style.position = Position.Absolute; gallery.style.left = 0; gallery.style.right = 0; gallery.style.bottom = 0;
+            gallery.style.backgroundColor = new Color(0.1f, 0.11f, 0.13f, 0.88f);
+            gallery.style.paddingLeft = gallery.style.paddingRight = 6; gallery.style.paddingTop = 4; gallery.style.paddingBottom = 4;
+            gallery.style.display = DisplayStyle.None;
+            // a press in the strip is not a turn of the view
+            gallery.RegisterCallback<PointerDownEvent>(e => e.StopPropagation());
+            gallery.RegisterCallback<WheelEvent>(e => e.StopPropagation());
+            var galleryHead = new VisualElement();
+            galleryHead.style.flexDirection = FlexDirection.Row; galleryHead.style.alignItems = Align.Center;
+            galleryTitle = new Label("");
+            galleryTitle.style.flexGrow = 1; galleryTitle.style.fontSize = 12; galleryTitle.style.color = new Color(0.86f, 0.88f, 0.9f);
+            galleryHead.Add(galleryTitle);
+            galleryHead.Add(new Button(() => OpenGallery(Mathf.Max(1, galleryFrom - GalleryCount))) { text = "Earlier 12" });
+            galleryHead.Add(new Button(() => OpenGallery(galleryFrom + GalleryCount)) { text = "Next 12" });
+            galleryHead.Add(new Button(CloseGallery) { text = "\u00d7", tooltip = "Close the gallery" });
+            gallery.Add(galleryHead);
+            galleryCells = new VisualElement();
+            galleryCells.style.flexDirection = FlexDirection.Row; galleryCells.style.flexWrap = Wrap.Wrap;
+            gallery.Add(galleryCells);
+            viewArea.Add(gallery);
 
             viewField = new DropdownField("View", list.views.Select(v => v.view).ToList(), 0);
             viewField.RegisterValueChangedCallback(_ => Look());
@@ -353,6 +537,10 @@ namespace TreeTool.LabApp
                     kv.Value.label = labels[kv.Key];
                     if (has) kv.Value.SetValueWithoutNotify(d);
                 }
+                // a kept state coming back: the sliders that were moved in it
+                foreach (var kv in pendingTouched ?? new Dictionary<string, float>())
+                    if (sliders.TryGetValue(kv.Key, out var s) && defaults.ContainsKey(kv.Key)) { s.SetValueWithoutNotify(kv.Value); touched.Add(kv.Key); s.label = labels[kv.Key] + Mark; }
+                pendingTouched = null;
                 // the questions not asked show the tree's own measures; the asked ones stay as they were set
                 foreach (var z in v.sizes ?? new KeyValue[0])
                     if (!asked.Contains(z.key) && questions.TryGetValue(z.key, out var q)) q.SetValueWithoutNotify(Mathf.Round(z.value * 10f) / 10f);

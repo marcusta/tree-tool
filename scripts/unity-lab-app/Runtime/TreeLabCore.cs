@@ -30,6 +30,8 @@ namespace TreeTool.LabApp
         public float near = 0.1f; public bool hideGround, still; public Prop[] leafProps; public Shot[] shots;
         // these shots draw what stands beside the tree for scale (TreeLabScale)
         public bool showScale;
+        // these shots draw the kept tree too (the app's own compare picture)
+        public bool showKept;
     }
     // scripts/unity/Editor/TreeToolBuilder.cs' TreeConfig, the pictures by full path
     [Serializable] public class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; }
@@ -224,6 +226,199 @@ namespace TreeTool.LabApp
             var root = GameObject.Find(TreeRoot);
             if (root != null) ApplySet(root, Rest);
             TreeLabScale.Show(RestScale);
+            ApplyKept(Rest);
+            StandKept();
+        }
+
+        // ---- the kept tree: a copy of a tree that was shown, standing beside the one shown now ----
+
+        public const string KeptRoot = "TreeLab kept";
+        static GameObject kept;
+        static readonly List<UnityEngine.Object> keptOwn = new List<UnityEngine.Object>();   // its own meshes and materials
+        static readonly Dictionary<MeshRenderer, Material[]> keptMaterials = new Dictionary<MeshRenderer, Material[]>();
+        static readonly Dictionary<Material, float> keptWind = new Dictionary<Material, float>();
+        static Vector3 forward = Vector3.forward;
+
+        public static bool HasKept => kept != null;
+        /// <summary>The way the reader of the scale looks (the last scale's; the kept tree stands across it).</summary>
+        public static Vector3 Forward { get { if (TreeLabScale.Built) forward = TreeLabScale.Forward; return forward; } }
+        public static Vector3 Right => Vector3.Cross(Vector3.up, Forward);
+
+        /// <summary>The meshes under a root as one box (the meshes' own boxes: a renderer switched off has none).</summary>
+        static bool BoxOf(GameObject root, out Bounds box)
+        {
+            box = default; var any = false;
+            foreach (var f in root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (f.sharedMesh == null) continue;
+                var t = f.transform; var m = f.sharedMesh.bounds;
+                var b = new Bounds(t.TransformPoint(m.center), Vector3.Scale(m.size, t.lossyScale));
+                if (any) box.Encapsulate(b); else box = b;
+                any = true;
+            }
+            return any;
+        }
+
+        /// <summary>The shown tree kept: a copy that takes over the tree's meshes (they are not readable, so a copy of
+        /// one would be empty; the shown tree goes on drawing them until the next one comes) and has materials of its
+        /// own, so the next tree's coming does not take it away. It stands to the left of the shown tree (of the scale too, while that is on) under its
+        /// label, and wears the app's look. One at a time: the one kept before goes.</summary>
+        public static void Keep(string label)
+        {
+            var root = GameObject.Find(TreeRoot);
+            if (root == null || root.transform.childCount == 0) throw new Exception("no tree to keep");
+            DropKept();
+            ApplySet(root, new ShotSet());   // as it was placed: none of a look's copies in the copy
+            kept = UnityEngine.Object.Instantiate(root);
+            kept.name = KeptRoot;
+            var copies = new Dictionary<UnityEngine.Object, UnityEngine.Object>();
+            T Own<T>(T o) where T : UnityEngine.Object
+            {
+                if (o == null) return null;
+                if (!copies.TryGetValue(o, out var c)) { copies[o] = c = UnityEngine.Object.Instantiate(o); c.name = o.name; keptOwn.Add(c); }
+                return (T)c;
+            }
+            foreach (var f in kept.GetComponentsInChildren<MeshFilter>(true))
+                if (f.sharedMesh != null && own.Remove(f.sharedMesh)) keptOwn.Add(f.sharedMesh);
+            foreach (var r in kept.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var mats = r.sharedMaterials.Select(Own).ToArray();
+                r.sharedMaterials = mats;
+                if (mats.Length > 0) keptMaterials[r] = mats;
+                foreach (var m in mats) if (m != null && m.HasProperty("_WindStrength")) keptWind[m] = m.GetFloat("_WindStrength");
+            }
+            // a fade that plays over time starts from nothing under a camera that renders a still picture
+            foreach (var g in kept.GetComponentsInChildren<LODGroup>(true)) g.animateCrossFading = false;
+            if (BoxOf(kept, out var box) && !string.IsNullOrEmpty(label))
+            {
+                var size = Mathf.Max(0.08f, box.size.y * 0.03f);
+                TreeLabScale.Text(kept.transform, "kept label", label, new Vector3(box.center.x, box.max.y + size * 1.4f, box.center.z), Quaternion.LookRotation(Forward, Vector3.up), size, TextAnchor.MiddleCenter);
+            }
+            ApplyRest();
+        }
+
+        public static void DropKept()
+        {
+            if (kept != null) { kept.SetActive(false); UnityEngine.Object.Destroy(kept); }
+            kept = null;
+            // a mesh the shown tree still draws is its own again
+            var root = GameObject.Find(TreeRoot);
+            var drawn = new HashSet<UnityEngine.Object>(root != null ? root.GetComponentsInChildren<MeshFilter>(true).Select(f => (UnityEngine.Object)f.sharedMesh) : new UnityEngine.Object[0]);
+            foreach (var o in keptOwn)
+                if (o == null) continue;
+                else if (drawn.Contains(o)) own.Add(o);
+                else UnityEngine.Object.Destroy(o);
+            keptOwn.Clear(); keptMaterials.Clear(); keptWind.Clear();
+        }
+
+        /// <summary>A set's look on the kept tree: the wood alone, still, one level.</summary>
+        static void ApplyKept(ShotSet set)
+        {
+            if (kept == null) return;
+            foreach (var kv in keptMaterials) if (kv.Key != null) kv.Key.sharedMaterials = set.woodOnly ? new[] { kv.Value[0] } : kv.Value;
+            foreach (var kv in keptWind) if (kv.Key != null) kv.Key.SetFloat("_WindStrength", set.still ? 0f : kv.Value);
+            var group = kept.GetComponentInChildren<LODGroup>(true);
+            if (group == null) return;
+            var lods = group.GetLODs();
+            var one = set.lod >= 0 && set.lod < lods.Length;
+            for (var i = 0; i < lods.Length; i++)
+                foreach (var r in lods[i].renderers) if (r != null) r.enabled = !one || i == set.lod;
+            group.enabled = !one;
+        }
+
+        /// <summary>The kept tree a metre to the left of the shown tree, and of the scale while that is drawn.</summary>
+        static void StandKept()
+        {
+            if (kept == null) return;
+            var right = Right;
+            var left = 0f;
+            var root = GameObject.Find(TreeRoot);
+            if (root != null && BoxOf(root, out var shown)) left = Vector3.Dot(shown.center, right) - (Mathf.Abs(right.x) * shown.extents.x + Mathf.Abs(right.z) * shown.extents.z);
+            var f = TreeLabScale.Frame;
+            if (TreeLabScale.Shown && f != null) left = Mathf.Min(left, Vector3.Dot(V(f.at), right) - f.halfWidth);
+            kept.transform.position = Vector3.zero;
+            if (!BoxOf(kept, out var box)) return;
+            var half = Mathf.Abs(right.x) * box.extents.x + Mathf.Abs(right.z) * box.extents.z;
+            kept.transform.position = right * (left - 1f - half - Vector3.Dot(box.center, right));
+        }
+
+        /// <summary>The room the shown tree takes seen along Forward, with the kept tree and the scale when asked for:
+        /// its middle, half its width and half its height.</summary>
+        public static bool Room(bool scale, bool withKept, out Vector3 at, out float halfWidth, out float halfHeight)
+        {
+            var right = Right;
+            float s0 = float.MaxValue, s1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
+            void Add(float s, float half, float lo, float hi) { s0 = Mathf.Min(s0, s - half); s1 = Mathf.Max(s1, s + half); y0 = Mathf.Min(y0, lo); y1 = Mathf.Max(y1, hi); }
+            void AddBox(Bounds b, float over) => Add(Vector3.Dot(b.center, right), Mathf.Abs(right.x) * b.extents.x + Mathf.Abs(right.z) * b.extents.z, b.min.y, b.max.y + over);
+            var root = GameObject.Find(TreeRoot);
+            if (root != null && BoxOf(root, out var shown)) AddBox(shown, 0f);
+            if (withKept && kept != null && BoxOf(kept, out var k)) AddBox(k, k.size.y * 0.09f);   // its label over it
+            var f = TreeLabScale.Frame;
+            if (scale && f != null) Add(Vector3.Dot(V(f.at), right), f.halfWidth, f.at[1] - f.halfHeight, f.at[1] + f.halfHeight);
+            at = default; halfWidth = halfHeight = 0f;
+            if (s0 > s1) return false;
+            at = right * ((s0 + s1) / 2f) + Vector3.up * ((y0 + y1) / 2f);
+            halfWidth = (s1 - s0) / 2f; halfHeight = (y1 - y0) / 2f;
+            return true;
+        }
+
+        /// <summary>The shown tree and the kept one side by side in one picture without perspective, to `file`.</summary>
+        public static ShotOut ComparePicture(string file, int maxPx)
+        {
+            if (kept == null) throw new Exception("no tree is kept: keep one first");
+            TreeLabScale.Show(false);   // the two trees a metre apart, whatever stands between them in the window
+            StandKept();
+            if (!Room(false, true, out var at, out var halfWidth, out var halfHeight)) throw new Exception("no tree placed");
+            halfWidth *= 1.05f; halfHeight *= 1.08f;
+            var px = maxPx > 0 ? maxPx : 1600;
+            var aspect = Mathf.Clamp(halfWidth / halfHeight, 0.5f, 3f);
+            int width = aspect >= 1f ? px : Mathf.RoundToInt(px * aspect), height = aspect >= 1f ? Mathf.RoundToInt(px / aspect) : px;
+            var half = Mathf.Max(halfHeight, halfWidth / ((float)width / height));
+            var from = at - Forward * 90f;
+            var dir = Path.GetDirectoryName(Path.GetFullPath(file));
+            var set = new ShotSet { name = "compare", showKept = true, still = true, woodOnly = Rest.woodOnly, lod = Mathf.Max(0, Rest.lod),   // the nearest level unless one is forced
+                shots = new[] { new Shot { name = "both", from = new[] { from.x, from.y, from.z }, at = new[] { at.x, at.y, at.z }, width = width, height = height, fov = 30f, ortho = half } } };
+            var shot = Shoot(new[] { set }, dir)[0];
+            var target = Path.GetFullPath(file).Replace('\\', '/');
+            if (!string.Equals(Path.GetFullPath(shot.file), Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase)) { File.Delete(target); File.Move(shot.file, target); shot.file = target; }
+            return shot;
+        }
+
+        /// <summary>Pictures of one size as one sheet, row by row from the top left, each with its number in its top
+        /// left corner (the seed gallery's sheet).</summary>
+        public static void Sheet(string[] files, int[] numbers, int columns, string file)
+        {
+            if (files.Length == 0) throw new Exception("no pictures for a sheet");
+            var cells = files.Select(f => { var t = new Texture2D(2, 2, TextureFormat.RGB24, false); t.LoadImage(File.ReadAllBytes(f)); return t; }).ToArray();
+            int w = cells[0].width, h = cells[0].height, rows = (cells.Length + columns - 1) / columns;
+            var sheet = new Texture2D(columns * w, rows * h, TextureFormat.RGB24, false);
+            sheet.SetPixels32(Enumerable.Repeat(new Color32(30, 32, 36, 255), sheet.width * sheet.height).ToArray());
+            // digits of 3 by 5 dots
+            var digits = new[] { "111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001", "111100111001111", "111100111101111", "111001001001001", "111101111101111", "111101111001111" };
+            var dot = Mathf.Max(2, h / 90);
+            for (var i = 0; i < cells.Length; i++)
+            {
+                if (cells[i].width != w || cells[i].height != h) continue;
+                int x0 = i % columns * w, y0 = (rows - 1 - i / columns) * h;
+                var px = cells[i].GetPixels32();
+                var text = numbers[i].ToString();
+                int boxW = (text.Length * 4 + 1) * dot, boxH = 7 * dot;
+                for (var y = 0; y < boxH; y++) for (var x = 0; x < boxW && x < w; x++) px[(h - 1 - y) * w + x] = new Color32(0, 0, 0, 255);
+                for (var c = 0; c < text.Length; c++)
+                    for (var dy = 0; dy < 5; dy++) for (var dx = 0; dx < 3; dx++)
+                        if (digits[text[c] - '0'][dy * 3 + dx] == '1')
+                            for (var yy = 0; yy < dot; yy++) for (var xx = 0; xx < dot; xx++)
+                            {
+                                int x = (1 + c * 4 + dx) * dot + xx, y = (1 + dy) * dot + yy;
+                                if (x < w && y < h) px[(h - 1 - y) * w + x] = new Color32(255, 255, 255, 255);
+                            }
+                sheet.SetPixels32(x0, y0, w, h, px);
+            }
+            sheet.Apply();
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file)));
+            File.WriteAllBytes(file, sheet.EncodeToPNG());
+            foreach (var t in cells) UnityEngine.Object.Destroy(t);
+            UnityEngine.Object.Destroy(sheet);
         }
 
         /// <summary>The level a camera at `from` draws, as the LOD group picks it (a forced level: that one).</summary>
@@ -279,6 +474,7 @@ namespace TreeTool.LabApp
                 {
                     ApplySet(root, set);
                     TreeLabScale.Show(set.showScale);
+                    if (kept != null) { kept.SetActive(set.showKept); if (set.showKept) ApplyKept(set); }
                     if (ground != null) ground.enabled = ground0 && !set.hideGround;
                     if (sun != null) { sun.intensity = sun0 * set.sunScale; sun.shadows = set.sunShadows ? shadows0 : LightShadows.None; }
                     if (sky != null) sky.multiplier.value = sky0 * set.skyScale;
@@ -326,8 +522,8 @@ namespace TreeTool.LabApp
                 if (sun != null) { sun.intensity = sun0; sun.shadows = shadows0; }
                 if (sky != null) sky.multiplier.value = sky0;
                 if (ground != null) ground.enabled = ground0;
-                ApplySet(root, Rest);
-                TreeLabScale.Show(RestScale);
+                if (kept != null) kept.SetActive(true);
+                ApplyRest();
             }
             return outs;
         }

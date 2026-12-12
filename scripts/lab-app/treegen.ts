@@ -92,11 +92,12 @@ function materialConfig(tree: LinkTree) {
 
 // ---- the commands ----
 
-type Request = { cmd: string; recipe?: unknown; size?: Size; views?: string[]; maxPx?: number; still?: boolean; out?: string; name?: string };
+type Request = { cmd: string; recipe?: unknown; seed?: number; size?: Size; views?: string[]; maxPx?: number; still?: boolean; out?: string; name?: string };
 
 /** The recipe a request builds: its own, or with `size` the one fitted to the asked measures. */
 function resolve(req: Request): { recipe: Recipe; fit: Fit | null } {
-    const given = checkRecipe(req.recipe), fit = fitSize(given, req.size);
+    // seed: this seed in place of the recipe's (the app's seed gallery asks for one recipe at many seeds)
+    const given = checkRecipe(Number.isInteger(req.seed) && req.recipe && typeof req.recipe === 'object' ? { ...req.recipe, seed: req.seed } : req.recipe), fit = fitSize(given, req.size);
     return { recipe: fit?.recipe ?? given, fit };
 }
 const fitOut = (fit: Fit | null) => fit && { rows: fit.rows, derived: fit.derived, rounds: fit.rounds, ms: fit.ms };

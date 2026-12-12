@@ -69,7 +69,7 @@ namespace TreeTool.LabApp
             return go;
         }
 
-        static void Text(Transform parent, string name, string text, Vector3 at, Quaternion rot, float size, TextAnchor anchor)
+        internal static void Text(Transform parent, string name, string text, Vector3 at, Quaternion rot, float size, TextAnchor anchor)
         {
             if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var go = new GameObject(name);
