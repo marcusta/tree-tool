@@ -425,3 +425,35 @@ test('needles.crossed stands the cards of a shoot end in sets of three on one ax
     for (let i = 0; i < lit.normals.length; i++) if (Math.abs(lit.normals[i]! - flat.normals[i]!) > 0.05) differ++;
     expect(differ).toBeGreaterThan(lit.normals.length * 0.2);
 });
+
+test('the young open-grown pine: 8 to 9 m, whorls of thin limbs from a metre up, an upright crown as wide most of the way, within its budget', () => {
+    const p = presetParams('pine', 'young-open'), lods = presetLods(species('pine'), 'young-open')!;
+    for (const seed of [1, 2, 3]) {
+        const sk = buildSkeleton(p, materials.sprites, seed), tree = generateTree(p, materials, seed, lods);
+        const m = tree.lods[0]!;
+        let top = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (let i = 0; i < m.positions.length; i += 3) {
+            top = Math.max(top, m.positions[i + 2]!);
+            x0 = Math.min(x0, m.positions[i]!); x1 = Math.max(x1, m.positions[i]!); y0 = Math.min(y0, m.positions[i + 1]!); y1 = Math.max(y1, m.positions[i + 1]!);
+        }
+        const wide = Math.max(x1 - x0, y1 - y0);
+        expect(top).toBeGreaterThan(8.2); expect(top).toBeLessThan(9.2);
+        expect(wide / top).toBeGreaterThan(0.5); expect(wide / top).toBeLessThan(0.7);
+        // whorls: several limbs from one height, a year's growth apart, from a metre above the ground
+        const feet = [...new Set(sk.limbs.map(l => l.pts[0]![2]))].sort((a, b) => a - b);
+        expect(feet[0]!).toBeLessThan(1.2);
+        expect(feet.length).toBeGreaterThanOrEqual(15);
+        expect(sk.limbs.length / feet.length).toBeGreaterThanOrEqual(3);
+        for (let i = 1; i < feet.length; i++) { expect(feet[i]! - feet[i - 1]!).toBeGreaterThan(0.18); expect(feet[i]! - feet[i - 1]!).toBeLessThan(0.7); }
+        // thin against the stem
+        const stemAt = (z: number): number => sk.trunk.radii[sk.trunk.pts.findIndex(q => q[2] >= z)]!;
+        for (const l of sk.limbs.slice(0, 12)) expect(l.radii[0]!).toBeLessThan(0.35 * stemAt(l.pts[0]![2]));
+        // upright: at 0.6 to 0.8 of the height the needles reach at least 0.65 of the crown's greatest reach
+        const reach = (lo: number, hi: number): number => Math.max(0, ...sk.cards.filter(c => c.p[2] >= lo * top && c.p[2] < hi * top).map(c => Math.hypot(c.p[0], c.p[1])));
+        expect(reach(0.6, 0.8)).toBeGreaterThan(0.65 * reach(0, 1));
+        // needles: tufts of half a metre, at the shoot ends only
+        for (const c of sk.cards) { expect(c.len).toBeGreaterThan(0.3); expect(c.len).toBeLessThan(0.8); }
+        const [near, mid, far] = tree.lods.map(triangles);
+        expect(near!).toBeLessThan(21_000); expect(mid!).toBeLessThan(7_500); expect(far!).toBeLessThan(3_800);
+    }
+});
