@@ -274,6 +274,46 @@ test('a parent swells towards its thick branches with the rings it has, and noth
     for (let b = 1; b < parts.length; b++) if (before[b]!.outside === 0) expect(after[b]!.outside).toBe(0);
 });
 
+test('a branch too thin for a collar stands on its parent\'s wood: only its first ring moves, into the parent, never out of it', () => {
+    expect(lods[0]!.smallFoot).toBeGreaterThan(1);
+    const off = generateTreeParts(params, sp.materials, 1, lods.map(l => ({ ...l, smallFoot: 0 })));
+    const mesh = grown.tree.lods[0]!, spans = grown.spans[0]!, plain = off.tree.lods[0]!;
+    // no ring added, no triangle; the farther levels are untouched
+    expect(mesh.bark).toEqual(plain.bark);
+    expect(mesh.leaves).toEqual(plain.leaves);
+    for (let i = 1; i < lods.length; i++) expect(grown.tree.lods[i]).toEqual(off.tree.lods[i]);
+    const at = (m: TreeMesh, i: number): number[] => [m.positions[3 * i]!, m.positions[3 * i + 1]!, m.positions[3 * i + 2]!];
+    const far = (a: number[], b: number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+    const firstRing = new Map<number, number>();   // vertex -> the branch whose first ring it is in
+    parts.forEach((_p, b) => { for (let k = 0; b && k < spans.rings[4 * b + 1]!; k++) firstRing.set(spans.rings[4 * b]! + k, b); });
+    const seated = new Set<number>();
+    let widest = 0;
+    for (let v = 0; v < mesh.leaves[0]!; v++) {
+        if (far(at(mesh, v), at(plain, v)) < 1e-7) continue;
+        const b = firstRing.get(v);
+        expect(b).toBeDefined();   // nothing but first rings
+        const p = parts[b!]!, parent = parts[p.parent]!;
+        expect(p.leafTwig).toBe(false);
+        expect(p.branch.support?.length).toBe(1);
+        seated.add(b!);
+        // the ring's point lies in the round of the parent at the foot: off its centre line by less than its radius
+        const foot = p.branch.pts[0]!, pp = parent.branch.pts, j = pp.indexOf(foot);
+        expect(j).toBeGreaterThan(0); expect(j).toBeLessThan(pp.length - 1);
+        const way = [pp[j + 1]![0] - pp[j - 1]![0], pp[j + 1]![1] - pp[j - 1]![1], pp[j + 1]![2] - pp[j - 1]![2]], wl = Math.hypot(...way);
+        const d = at(mesh, v).map((x, k) => x / grown.scale - foot[k]!), along = (d[0]! * way[0]! + d[1]! * way[1]! + d[2]! * way[2]!) / wl;
+        const out = Math.sqrt(Math.max(0, d[0]! * d[0]! + d[1]! * d[1]! + d[2]! * d[2]! - along * along));
+        expect(out).toBeLessThan(parent.branch.radii[j]!);
+        // and no further along the branch than its second point
+        expect(Math.hypot(...d)).toBeLessThan(far(p.branch.pts[1]!, foot) + parent.branch.radii[j]! * 2);
+        widest = Math.max(widest, out / p.branch.radii[0]!);
+    }
+    expect(seated.size).toBeGreaterThan(300);   // most of the 737 branches under the collar limit
+    expect(widest).toBeGreaterThan(1.2);   // some stand wider than their own girth
+    // a branch with a collar keeps its collar; the feet stand open no more than they did
+    const open = (g: typeof grown): number => jointSummary(parts, meshJoints(g.tree.lods[0]!, g.spans[0]!, parts)).open;
+    expect(open(grown)).toBeLessThan(open(off) * 1.05 + 1);
+});
+
 test('a grown shoot leaves along its parent\'s way and curves into its course: no branch, fork or leaf more or less', () => {
     const asGrown = generateTreeParts({ ...params, grown: { ...params.grown, leaveDeg: 0 } }, sp.materials, 1, lods);
     const before = treeParts(asGrown.skeleton);
@@ -328,8 +368,10 @@ test('a grown shoot leaves along its parent\'s way and curves into its course: n
 });
 
 test('simplifying a grown crown keeps the wood and ring centres that support its visible branches', () => {
-    withoutCollars.tree.lods.forEach((mesh, level) => {
-        const { rings, wood } = withoutCollars.spans[level]!;
+    // plain first rings (no collar, no foot laid on the parent): the middle of every ring is its centre-line point
+    const plainFeet = generateTreeParts(params, sp.materials, 1, lods.map(l => ({ ...l, collarMinM: 0, smallFoot: 0 })));
+    plainFeet.tree.lods.forEach((mesh, level) => {
+        const { rings, wood } = plainFeet.spans[level]!;
         const drawn = (i: number) => wood[2 * i + 1]! > wood[2 * i]!;
         const centres = parts.map(() => new Set<string>());
         const key = (x: number, y: number, z: number) => [x, y, z].map(v => Math.round(v * 1e6)).join(',');
@@ -355,7 +397,7 @@ test('simplifying a grown crown keeps the wood and ring centres that support its
             for (const j of [lo, hi]) {
                 if (Math.abs(j - part.at) >= 1 - 1e-8) continue;
                 const [x, y, z] = parent.pts[j]!;
-                const scale = withoutCollars.scale;
+                const scale = plainFeet.scale;
                 expect(centres[part.parent]!.has(key(x * scale, y * scale, z * scale))).toBe(true);
             }
             checked++;

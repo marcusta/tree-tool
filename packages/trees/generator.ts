@@ -372,6 +372,13 @@ export interface TreeLodSpec {
      *  parent's foot under the branch, a shorter rise in the crotch, and on a parent whose girth does not step down
      *  at the fork (a guide) the girth the branch's wood adds below it. No rings are added. */
     shoulder?: number;
+    /** A grown branch without a collar (too thin for one, or at a level without collars) stands on its parent's wood:
+     *  its first ring, a plain ring at the parent's centre line otherwise, is laid on the parent's surface just under
+     *  the skin (each point where its own line along the branch comes out of the round the parent's sides hold),
+     *  made this many times wider where the parent has the girth for it, and lit half as the parent is there; the
+     *  branch narrows to its own girth at its next ring. 1 = laid on and lit, no wider; 0 or unset = the plain ring. No ring
+     *  and no triangle is added. Not for the small twigs the leaf sprays hang on. */
+    smallFoot?: number;
     /** Side branches shorter than this are not drawn (their needles stay). */
     sideMinM: number;
     /** With twig 0: the share (0..1) of the grown crown's thinnest shoots drawn all the same, those carrying the most
@@ -1567,9 +1574,13 @@ function shoulderSwell(pts: V3[], radii: number[], at: Map<number, Shoulder[]>, 
     return { scale, rings };
 }
 
+/** Where a branch without a collar stands on its parent (TreeLodSpec.smallFoot): the parent's way there, the round its
+ *  sides hold (a little inside it), and how much wider the foot is than the branch. */
+interface Seat { way: V3; inR: number; widen: number }
+
 function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uvAt: (i: number, l: number, k: number) => [number, number], detailM: number, levelFoot = false,
     windAt: (i: number) => V3 = () => [0, 0, 0], shapeAt?: (i: number, ang: number) => [scale: number, angle: number, along: number],
-    refineFoot = false, barkTile?: number, fineRings = 0, collar?: CollarParent, swell?: { scale: (i: number, out: V3) => number; rings: Set<number> }): [number, number, number, number] {
+    refineFoot = false, barkTile?: number, fineRings = 0, collar?: CollarParent, swell?: { scale: (i: number, out: V3) => number; rings: Set<number> }, seat?: Seat): [number, number, number, number] {
     const firstIndex = mb.mesh.bark.length;
     const n = pts.length;
     const tang = pts.map((_, i) => unit(sub(pts[Math.min(i + 1, n - 1)]!, pts[Math.max(i - 1, 0)]!)));
@@ -1592,12 +1603,26 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
         // Use the finest spacing at the soil line, then halve twice before the upper stem.
         const dense = refineFoot ? 4 : fineRings;
         const sides = sideCount * (i >= dense ? 1 : i < (refineFoot ? 2 : 3) ? 4 : 2);
+        // a foot on its parent's wood (seat): the parent's way taken out of a vector leaves what points out of it
+        const off = (v: V3): V3 => sub(v, mul(seat!.way, dot(v, seat!.way)));
+        const lean = seat && i === 0 && n > 1 ? off(tang[0]!) : null, leans = lean ? dot(lean, lean) : 0;
+        const wide = lean && leans > 0.04 ? Math.max(1, Math.min(seat!.widen, 0.95 * seat!.inR / radii[0]!)) : 0;
         for (let k = 0; k <= sides; k++) {
             const baseAngle = 2 * Math.PI * k / sides;
             const shape = shapeAt?.(i, baseAngle);
             const ang = shape?.[1] ?? baseAngle;
             let out = add(mul(nrm, Math.cos(ang)), mul(bi, Math.sin(ang)));
             if (levelFoot && i === 0) out = unit([out[0], out[1], 0]);
+            if (wide) {
+                // along the branch from the widened ring's point to where it comes out of the parent's round
+                const q = mul(out, radii[0]! * wide), b = off(q), ab = dot(lean!, b), cc = dot(b, b) - seat!.inR * seat!.inR;
+                if (cc < 0) {
+                    const s = Math.min((-ab + Math.sqrt(ab * ab - leans * cc)) / leans, 0.8 * length(sub(pts[1]!, pts[0]!)));
+                    const at = add(q, mul(tang[0]!, s)), [u, v] = uvAt(0, s, k / sides);
+                    ring.push(mb.vert(add(pts[0]!, at), unit(add(unit(off(at)), out)), u, v, 0, wraps * k / sides, s / (12 * detailM), windAt(0)));   // lit half as the parent is there
+                    continue;
+                }
+            }
             const [u, v] = uvAt(i, len - (shape?.[2] ?? 0), k / sides);
             const rr = radii[i]! * (shape?.[0] ?? 1) * (swell?.rings.has(i) ? swell.scale(i, out) : 1);
             ring.push(mb.vert(add(pts[i]!, mul(out, rr)), out, u, v, 0, wraps * k / sides, len / (12 * detailM), windAt(i)));
@@ -1966,6 +1991,17 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         const root = twig.support[0]!, d = length(sub(twig.pts[0]!, root));
         nearestBud.set(root, Math.min(d, nearestBud.get(root) ?? Infinity));
     }
+    // where a branch without a collar may stand (lod.smallFoot): the points of the drawn wood that carry one
+    const seats = new Map<V3, Seat>();
+    if ((lod.smallFoot ?? 0) > 0) for (const [group, sideCount, isSide] of groups) {
+        if (sideCount === 0) continue;
+        for (const b of group) {
+            if ((isSide && b.len < lod.sideMinM && !retained.has(b)) || b.leafTwig) continue;
+            for (let j = 1; j < b.pts.length - 1; j++) {
+                if (anchors.has(b.pts[j]!)) seats.set(b.pts[j]!, { way: unit(sub(b.pts[j + 1]!, b.pts[j - 1]!)), inR: 0.9 * Math.min(b.radii[j]!, b.radii[j + 1]!) * Math.cos(Math.PI / sideCount), widen: lod.smallFoot! });
+            }
+        }
+    }
     const mounts = new Map<V3, CollarParent>();
     for (const [group, sideCount, isSide, smooth] of groups) {
         if (sideCount === 0) continue;
@@ -1986,7 +2022,8 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
             }
             const woodFrom = mb.mesh.bark.length;
             const ends = tube(mb, line.pts, line.radii, sideCount, tile ? (_i, l, k) => [k * wraps, (v0 + l) / tile] : (_i, l, k) => [k, barkTopV * Math.min(0.8 + l * 0.02, 0.97)], tile ?? 0.5,
-                false, (j) => [0, line.sway[j]!, b.phase ?? 0], undefined, false, undefined, 0, collar, swell);
+                false, (j) => [0, line.sway[j]!, b.phase ?? 0], undefined, false, undefined, 0, collar, swell,
+                b.support?.length === 1 && !b.leafTwig ? seats.get(b.pts[0]!) : undefined);
             // The ring itself supplies the parent's tangent and thickness. A triangular
             // parent is too coarse to seat the collar. Leave guide welds and leaf twigs alone.
             if (lod.collarMinM && sideCount >= 6) {
