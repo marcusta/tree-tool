@@ -213,6 +213,67 @@ test('grown branch collars meet the parent mesh without moving the leaf cards or
     for (let i = 1; i < lods.length; i++) expect(grown.tree.lods[i]).toEqual(off.tree.lods[i]);
 });
 
+// The parent's own wood swells towards a branch of a collar's girth (lod.shoulder): the same rings and triangles,
+// some of the parent's vertices further out, nothing else moved but the collars that sit on that wood.
+test('a parent swells towards its thick branches with the rings it has, and nothing else moves', () => {
+    expect(lods[0]!.shoulder).toBeGreaterThan(0);
+    const flat = generateTreeParts(params, sp.materials, 1, lods.map(l => ({ ...l, shoulder: 0 })));
+    const mesh = grown.tree.lods[0]!, spans = grown.spans[0]!, plain = flat.tree.lods[0]!;
+    // no ring added, no triangle: the same index lists, level for level; the farther levels are untouched
+    expect(mesh.bark).toEqual(plain.bark);
+    expect(mesh.leaves).toEqual(plain.leaves);
+    for (let i = 1; i < lods.length; i++) expect(grown.tree.lods[i]).toEqual(flat.tree.lods[i]);
+    const leaves = (m: TreeMesh) => m.positions.slice(m.leaves[0]! * 3);
+    expect(leaves(mesh)).toEqual(leaves(plain));
+    const at = (m: TreeMesh, i: number): [number, number, number] => [m.positions[3 * i]!, m.positions[3 * i + 1]!, m.positions[3 * i + 2]!];
+    const far = (a: number[], b: number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+    const moved = (b: number): number[] => {
+        const ids = new Set<number>();
+        for (let k = spans.wood[2 * b]!; k < spans.wood[2 * b + 1]!; k++) ids.add(mesh.bark[k]!);
+        return [...ids].filter(i => far(at(mesh, i), at(plain, i)) > 1e-7);
+    };
+    // the feet a parent can swell towards: grown out of its own point, of a collar's girth
+    const thick = (b: number) => parts[b]!.parent > 0 && !parts[b]!.leafTwig && parts[b]!.gapM < 1e-9 && parts[b]!.branch.support?.length === 1
+        && parts[b]!.branch.radii[0]! >= lods[0]!.collarMinM!;
+    const scale = grown.scale;
+    /** How far a point is from a branch's centre line. */
+    const offLine = (p: number[], b: number): number => {
+        const pts = parts[b]!.branch.pts;
+        let best = Infinity;
+        for (let s = 0; s + 1 < pts.length; s++) {
+            const a = pts[s]!.map(x => x * scale), ab = pts[s + 1]!.map((x, k) => x * scale - a[k]!), l2 = ab[0]! ** 2 + ab[1]! ** 2 + ab[2]! ** 2;
+            const t = Math.max(0, Math.min(1, ((p[0]! - a[0]!) * ab[0]! + (p[1]! - a[1]!) * ab[1]! + (p[2]! - a[2]!) * ab[2]!) / l2));
+            best = Math.min(best, far(p, a.map((x, k) => x + ab[k]! * t)));
+        }
+        return best;
+    };
+    let swollen = 0, most = 0;
+    for (let b = 1; b < parts.length; b++) {
+        const ids = moved(b);
+        if (!ids.length) continue;
+        // its own collar, when it has one, sits on its parent's swollen wood: four rings from its foot ring on
+        const collar = spans.wood[2 * b + 1]! - spans.wood[2 * b]! !== withoutCollars.spans[0]!.wood[2 * b + 1]! - withoutCollars.spans[0]!.wood[2 * b]!;
+        const tubeFrom = spans.rings[4 * b]! + (collar ? 4 * spans.rings[4 * b + 1]! : 0);
+        const own = ids.filter(i => i >= tubeFrom);
+        if (own.length < ids.length) expect(moved(parts[b]!.parent).length).toBeGreaterThan(0);
+        if (!own.length) continue;
+        // its own tube moved: then a thick branch grows from it, and every moved vertex went out from its centre line
+        expect(parts[b]!.children.some(thick)).toBe(true);
+        swollen++;
+        for (const i of own) {
+            const step = offLine(at(mesh, i), b) - offLine(at(plain, i), b);
+            expect(step).toBeGreaterThan(0);
+            most = Math.max(most, step);
+        }
+    }
+    expect(swollen).toBeGreaterThan(8);
+    expect(most).toBeGreaterThan(0.005);
+    expect(most).toBeLessThan(0.05);
+    // and no foot that sat in its parent's wood stands out of it now
+    const before = meshJoints(plain, flat.spans[0]!, parts), after = meshJoints(mesh, spans, parts);
+    for (let b = 1; b < parts.length; b++) if (before[b]!.outside === 0) expect(after[b]!.outside).toBe(0);
+});
+
 test('simplifying a grown crown keeps the wood and ring centres that support its visible branches', () => {
     withoutCollars.tree.lods.forEach((mesh, level) => {
         const { rings, wood } = withoutCollars.spans[level]!;

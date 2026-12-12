@@ -594,7 +594,7 @@
       "name": "Park broadleaf",
       "comment": "A mature park tree (elm / beech-like) on its own leaf cards and bark: the pictures are in tree-tool-models/models/park-broadleaf, the atlas and its sprite profiles from golf-map pipeline/tree_card_atlas.py. For engines with a wind shader of their own (Godot, Unity 6): scripts/engine.ts.",
       "lods": [
-        {"trunk":20,"limb":8,"side":3,"twig":3,"cards":1,"cardScale":1,"cardRows":1,"cardCols":1,"segStep":2,"smooth":1,"sideMinM":0,"collarMinM":0.024},
+        {"trunk":20,"limb":8,"side":3,"twig":3,"cards":1,"cardScale":1,"cardRows":1,"cardCols":1,"segStep":2,"smooth":1,"sideMinM":0,"collarMinM":0.024,"shoulder":1},
         {"trunk":12,"limb":6,"side":3,"twig":0,"cards":0.3,"cardScale":1.6,"cardRows":1,"cardCols":1,"segStep":3,"sideMinM":0.9},
         {"trunk":7,"limb":4,"side":0,"twig":0,"cards":0.12,"cardScale":2.3,"cardRows":1,"cardCols":1,"segStep":5,"sideMinM":0}
       ],

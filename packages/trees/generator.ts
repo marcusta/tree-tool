@@ -359,6 +359,11 @@ export interface TreeLodSpec {
     smooth?: number;
     /** Minimum radius in metres for a collar on a grown branch at this level. Off when absent. */
     collarMinM?: number;
+    /** With collarMinM: how much the parent's own wood swells towards a branch of that girth where the parent goes
+     *  round in six sides or more (0 or unset = not at all, 1 = as tuned): a shoulder that runs back towards the
+     *  parent's foot under the branch, a shorter rise in the crotch, and on a parent whose girth does not step down
+     *  at the fork (a guide) the girth the branch's wood adds below it. No rings are added. */
+    shoulder?: number;
     /** Side branches shorter than this are not drawn (their needles stay). */
     sideMinM: number;
     /** With twig 0: the share (0..1) of the grown crown's thinnest shoots drawn all the same, those carrying the most
@@ -1465,9 +1470,66 @@ function branchCollar(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3,
     return rings;
 }
 
+/** A branch leaving its parent: its first span's way, and its girth at the foot. */
+interface Shoulder { dir: V3; r: number }
+
+/** The parent's wood round the branches that leave it at its ring points (`at`: ring index -> branches): the factor
+ *  on a ring's radius in each direction round it, and the rings it touches.
+ *  Three things, each from the branch's girth over the parent's (rho):
+ *  - towards the branch the wood rises into its collar; the rise runs further back towards the parent's foot (the
+ *    shoulder under the branch, where the branch's wood goes down into the parent) than on into the crotch;
+ *  - below the fork the parent is as thick all round as the pipe model makes a stem that carries both (the area of
+ *    the branch added to its own), where its own radii do not already step down at the fork;
+ *  - a parent ring with too few sides to show a mound the width of a thin branch gets none (the branch's own collar
+ *    carries it). */
+function shoulderSwell(pts: V3[], radii: number[], at: Map<number, Shoulder[]>, strength: number, pipe = 2.3): { scale: (i: number, out: V3) => number; rings: Set<number> } {
+    const n = pts.length, along = [0];
+    for (let i = 1; i < n; i++) along.push(along[i - 1]! + length(sub(pts[i]!, pts[i - 1]!)));
+    const terms: { e: V3; round: number; toward: number; s0: number; back: number; on: number; roundBack: number; roundOn: number }[][] = pts.map(() => []);
+    const rings = new Set<number>();
+    for (const [j, list] of at) {
+        if (j <= 0 || j >= n - 1) continue;
+        const R = radii[j]!, t = unit(sub(pts[j + 1]!, pts[j - 1]!));
+        for (const { dir, r } of list) {
+            const c = dot(dir, t), flat = sub(dir, mul(t, c));
+            if (length(flat) < 0.2) continue;   // runs on along the parent: a fork of its own kind
+            const rho = Math.min(1, r / R), e = unit(flat);
+            // a parent ring cannot show a mound as narrow as a thin branch (seen); a fork of near equals has most of
+            // its swell in the pipe girth below it; a branch that leans along the parent joins it in a long low
+            // union, not on a mound
+            const seen = Math.max(0, Math.min(1, (rho - 0.18) / 0.24));
+            const toward = strength * 0.74 * rho * (1 - rho * rho * rho) * (1 - c * c) * seen * seen * (3 - 2 * seen);
+            // what the pipe model asks for below the fork, less what the parent's own radii already give
+            let next = j + 1;
+            while (next < n - 1 && along[next]! - along[j]! < 2 * r) next++;
+            // (only a part of it, and never much: the girth it adds ends a little way down, where a stem's would go on
+            // to the ground, and more than a tenth reads as a knot)
+            const round = strength * Math.min(0.1, 0.6 * Math.max(0, (1 + rho ** pipe) ** (1 / pipe) - radii[j]! / radii[next]!));
+            const s0 = along[j]! + 0.4 * R * c, back = 3 * r + 0.7 * R, on = 1.7 * r + 0.3 * R, roundBack = 6 * r + R, roundOn = 1.4 * r;
+            for (let i = 1; i < n; i++) {
+                const s = along[i]! - s0;
+                if (s <= -Math.max(back, roundBack) || s >= Math.max(on, roundOn)) continue;
+                terms[i]!.push({ e, round, toward, s0, back, on, roundBack, roundOn });
+                rings.add(i);
+            }
+        }
+    }
+    const bell = (s: number, reach: number): number => Math.abs(s) >= reach ? 0 : Math.cos(Math.PI / 2 * s / reach) ** 2;
+    const scale = (i: number, out: V3): number => {
+        let k = 1;
+        for (const q of terms[i]!) {
+            const s = along[i]! - q.s0, face = (1 + dot(out, q.e)) / 2;
+            // the added girth mostly on the branch's side: the far side of the parent runs on nearly straight
+            k += q.round * bell(s, s < 0 ? q.roundBack : q.roundOn) * (0.3 + 0.7 * face) + q.toward * bell(s, s < 0 ? q.back : q.on) * face * face * face;
+        }
+        return k;
+    };
+    return { scale, rings };
+}
+
 function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uvAt: (i: number, l: number, k: number) => [number, number], detailM: number, levelFoot = false,
     windAt: (i: number) => V3 = () => [0, 0, 0], shapeAt?: (i: number, ang: number) => [scale: number, angle: number, along: number],
-    refineFoot = false, barkTile?: number, fineRings = 0, collar?: CollarParent): [number, number, number, number] {
+    refineFoot = false, barkTile?: number, fineRings = 0, collar?: CollarParent, swell?: { scale: (i: number, out: V3) => number; rings: Set<number> }): [number, number, number, number] {
     const firstIndex = mb.mesh.bark.length;
     const n = pts.length;
     const tang = pts.map((_, i) => unit(sub(pts[Math.min(i + 1, n - 1)]!, pts[Math.max(i - 1, 0)]!)));
@@ -1497,7 +1559,7 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
             let out = add(mul(nrm, Math.cos(ang)), mul(bi, Math.sin(ang)));
             if (levelFoot && i === 0) out = unit([out[0], out[1], 0]);
             const [u, v] = uvAt(i, len - (shape?.[2] ?? 0), k / sides);
-            const rr = radii[i]! * (shape?.[0] ?? 1);
+            const rr = radii[i]! * (shape?.[0] ?? 1) * (swell?.rings.has(i) ? swell.scale(i, out) : 1);
             ring.push(mb.vert(add(pts[i]!, mul(out, rr)), out, u, v, 0, wraps * k / sides, len / (12 * detailM), windAt(i)));
         }
         rings.push(ring);
@@ -1531,18 +1593,22 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
         const ground = Math.max(0, pts.findIndex(p => p[2] >= 0));
         relaxBark(mb.mesh, rings, firstIndex, barkTile, ground);
     }
-    if (shapeAt) {
-        // the shaped rings' normals from the surface itself: a buttress ridge is lit on its flanks
+    if (shapeAt || swell?.rings.size) {
+        // the shaped rings' normals from the surface itself: a buttress ridge is lit on its flanks, a shoulder
+        // under a branch on its slope (a swollen ring, and the ring on either side of it)
         const m = mb.mesh;
         const P = (j: number): V3 => [m.positions[3 * j]!, m.positions[3 * j + 1]!, m.positions[3 * j + 2]!];
-        for (let i = 0; i < n; i++) for (let k = 0; k < rings[i]!.length; k++) {
-            const sides = rings[i]!.length - 1, kk = k === sides ? 0 : k;
-            const prev = rings[i]![(kk + sides - 1) % sides]!, next = rings[i]![(kk + 1) % sides]!;
-            const down = rings[Math.max(0, i - 1)]!, up = rings[Math.min(n - 1, i + 1)]!;
+        const shaped = (i: number): boolean => !!shapeAt || swell!.rings.has(i) || swell!.rings.has(i - 1) || swell!.rings.has(i + 1);
+        // a collar's rings stand in for the first centre-line point: its last ring is that point's
+        const ringOf = (i: number): number[] => rings[rings.length - n + i]!;
+        for (let i = shapeAt ? 0 : 1; i < n; i++) for (let k = 0; shaped(i) && k < ringOf(i).length; k++) {
+            const sides = ringOf(i).length - 1, kk = k === sides ? 0 : k;
+            const prev = ringOf(i)[(kk + sides - 1) % sides]!, next = ringOf(i)[(kk + 1) % sides]!;
+            const down = ringOf(Math.max(0, i - 1)), up = ringOf(Math.min(n - 1, i + 1));
             const below = P(down[down.length === sides + 1 ? kk : 2 * kk]!);
             const above = up.length === sides + 1 ? P(up[kk]!) : mix3(P(up[kk >> 1]!), P(up[(kk + 1) >> 1]!), 0.5);
             let nn = unit(cross(sub(P(next), P(prev)), sub(above, below)));
-            const self = rings[i]![k]!, here = P(self), axis = pts[i]!;
+            const self = ringOf(i)[k]!, here = P(self), axis = pts[i]!;
             if (dot(nn, sub(here, axis)) < 0) nn = mul(nn, -1);
             m.normals[3 * self] = nn[0]; m.normals[3 * self + 1] = nn[1]; m.normals[3 * self + 2] = nn[2];
         }
@@ -1834,7 +1900,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     if (kept) groups.push([kept, 3, false, 0]);
     // Walk from tips to trunk. A short side branch survives the length cut if it carries
     // a visible child. Ignore its first point, which may be shared by several siblings.
-    const anchors = new Set<V3>(), retained = new Set<Branch>();
+    const anchors = new Set<V3>(), retained = new Set<Branch>(), shoulders = new Map<V3, Shoulder[]>();
     for (let g = groups.length - 1; g >= 0; g--) {
         const [group, sides, isSide] = groups[g]!;
         if (!sides) continue;
@@ -1845,6 +1911,12 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
                 retained.add(b);
             }
             if (b.support) for (const p of b.support) anchors.add(p);
+            // a grown branch of a collar's girth: its parent's wood swells towards it (lod.shoulder)
+            if (lod.collarMinM && (lod.shoulder ?? 0) > 0 && b.support?.length === 1 && b.radii[0]! >= lod.collarMinM) {
+                const foot = b.pts[0]!, list = shoulders.get(foot) ?? [];
+                list.push({ dir: unit(sub(b.pts[1]!, foot)), r: b.radii[0]! });
+                shoulders.set(foot, list);
+            }
         }
     }
     // A shoot emerging inside the collar still needs the old centre of the first span.
@@ -1866,9 +1938,15 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
             const wraps = b.stemFoot ? Math.max(own, Math.min(2, stemWraps)) : own;
             const mount = lod.collarMinM && b.radii[0]! >= lod.collarMinM && b.support?.length === 1 ? mounts.get(b.pts[0]!) : undefined;
             const collar = mount && (nearestBud.get(b.pts[0]!) ?? Infinity) > 2 * mount.radius ? mount : undefined;
+            let swell: ReturnType<typeof shoulderSwell> | undefined;
+            if (shoulders.size && sideCount >= 6) {
+                const at = new Map<number, Shoulder[]>();
+                line.pts.forEach((p, j) => { const list = shoulders.get(p); if (list) at.set(j, list); });
+                if (at.size) swell = shoulderSwell(line.pts, line.radii, at, lod.shoulder!);
+            }
             const woodFrom = mb.mesh.bark.length;
             const ends = tube(mb, line.pts, line.radii, sideCount, tile ? (_i, l, k) => [k * wraps, (v0 + l) / tile] : (_i, l, k) => [k, barkTopV * Math.min(0.8 + l * 0.02, 0.97)], tile ?? 0.5,
-                false, (j) => [0, line.sway[j]!, b.phase ?? 0], undefined, false, undefined, 0, collar);
+                false, (j) => [0, line.sway[j]!, b.phase ?? 0], undefined, false, undefined, 0, collar, swell);
             // The ring itself supplies the parent's tangent and thickness. A triangular
             // parent is too coarse to seat the collar. Leave guide welds and leaf twigs alone.
             if (lod.collarMinM && sideCount >= 6) {
