@@ -372,6 +372,14 @@ export interface TreeLodSpec {
      *  parent's foot under the branch, a shorter rise in the crotch, and on a parent whose girth does not step down
      *  at the fork (a guide) the girth the branch's wood adds below it. No rings are added. */
     shoulder?: number;
+    /** With collarMinM: the bark led over the collar from the parent into the branch (1; 0 or unset = the branch's own
+     *  bark down to the rim, a line where the two patterns meet). The rim takes the parent's own bark and light where
+     *  it meets it (the light all round, the bark under the branch), the collar's rings go over to the branch's own,
+     *  and the branch's bark is slid along and round so that under the branch, on the lower lip, it is the parent's:
+     *  the pattern runs from the parent into the branch there. Towards the crotch the two barks run against each
+     *  other round the branch, so there the branch keeps its own down to the rim, as bark does where a ridge is pushed
+     *  up between branch and stem. Texture coordinates and normals only: no ring, no triangle, no moved point. */
+    collarBark?: number;
     /** A grown branch without a collar (too thin for one, or at a level without collars) stands on its parent's wood:
      *  its first ring, a plain ring at the parent's centre line otherwise, is laid on the parent's surface just under
      *  the skin (each point where its own line along the branch comes out of the round the parent's sides hold),
@@ -1447,11 +1455,17 @@ function relaxBark(m: TreeMesh, rings: number[][], start: number, tile: number, 
     }
 }
 
-interface CollarParent { axis: V3; radius: number; from: number; to: number }
+interface CollarParent {
+    axis: V3; radius: number; from: number; to: number;
+    /** With the bark led over the collar (TreeLodSpec.collarBark): how many times the parent's bark goes round it. */
+    wraps?: number;
+}
+/** Where a ray met the parent's bark: the triangle (its first index in the bark list) and the weights of its corners. */
+interface CollarAt { k: number; w: [number, number, number] }
 
 /** Trace from the fork centre to the bark of the already drawn parent. A bent or
  *  tapered polygonal branch can be well inside its nominal cylinder on one side. */
-function collarHit(m: TreeMesh, parent: CollarParent, base: V3, ray: V3): number {
+function collarHit(m: TreeMesh, parent: CollarParent, base: V3, ray: V3, at?: CollarAt): number {
     const point = (k: number): V3 => {
         const i = 3 * m.bark[k]!;
         return [m.positions[i]!, m.positions[i + 1]!, m.positions[i + 2]!];
@@ -1466,7 +1480,10 @@ function collarHit(m: TreeMesh, parent: CollarParent, base: V3, ray: V3): number
         const q = cross(s, ab), v = dot(ray, q) / det;
         if (v < -1e-8 || u + v > 1 + 1e-8) continue;
         const t = dot(ac, q) / det;
-        if (t > 0) hit = Math.min(hit, t);
+        if (t > 0 && t < hit) {
+            hit = t;
+            if (at) { at.k = k; at.w = [1 - u - v, u, v]; }
+        }
     }
     return hit;
 }
@@ -1476,7 +1493,7 @@ function collarHit(m: TreeMesh, parent: CollarParent, base: V3, ray: V3): number
  *  Keep the centre line from the next ring on, including every later fork. */
 function branchCollar(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3, r: number, tipR: number,
     sides: number, seam: V3, wraps: number, detailM: number,
-    uvAt: (i: number, l: number, k: number) => [number, number], windAt: (i: number) => V3): number[][] {
+    uvAt: (i: number, l: number, k: number) => [number, number], windAt: (i: number) => V3, shift?: [number, number]): number[][] {
     const R = parent.radius, axis = unit(sub(next, base)), span = length(sub(next, base));
     const cosine = dot(axis, parent.axis), sine = length(cross(axis, parent.axis));
     if (sine < 0.55 || r > R * 0.9) return [];
@@ -1485,7 +1502,8 @@ function branchCollar(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3,
     const up = unit(sub(parent.axis, mul(axis, cosine))), across = cross(axis, up);
     const side = cross(axis, seam), count = sides < 5 ? sides * 2 : sides;
     const rings: number[][] = sides < 5 ? [[], [], []] : [[], [], [], []];
-    const rays: { radial: V3; rim: V3 }[] = [];
+    const rays: { radial: V3; rim: V3; uv?: [number, number]; n?: V3 }[] = [];
+    const lead = shift && parent.wraps ? parent.wraps : 0, m = mb.mesh;
     for (let k = 0; k < count; k++) {
         const u = k / count, angle = 2 * Math.PI * u;
         const radial = add(mul(seam, Math.cos(angle)), mul(side, Math.sin(angle)));
@@ -1495,9 +1513,31 @@ function branchCollar(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3,
         const rise = y * r * (1.76 - 0.36 * y);
         const along = Math.max(0.38 * R, (Math.sqrt(R * R - lateral * lateral) + rise * cosine) / sine);
         const ray = add(add(mul(axis, along), mul(across, lateral)), mul(up, rise));
-        const hit = collarHit(mb.mesh, parent, base, ray);
+        const at: CollarAt = { k: -1, w: [0, 0, 0] };
+        const hit = collarHit(mb.mesh, parent, base, ray, at);
         if (!Number.isFinite(hit) || hit * along >= neck) return [];
         rays.push({ radial, rim: mul(ray, 0.96 * hit) });
+        if (lead) {
+            // the parent's own bark and light where the rim meets it: from the corners of the triangle the ray met;
+            // its bark's round taken the way that is nearest the last point's (the rim does not go round the parent)
+            const c = [0, 1, 2].map(q => m.bark[at.k + q]!), mixed = (a: number[], stride: number, o: number): number =>
+                at.w[0] * a[stride * c[0]! + o]! + at.w[1] * a[stride * c[1]! + o]! + at.w[2] * a[stride * c[2]! + o]!;
+            let pu = mixed(m.uv, 2, 0);
+            const last = rays[k - 1]?.uv;
+            if (last) pu += lead * Math.round((last[0] - pu) / lead);
+            rays[k]!.uv = [pu, mixed(m.uv, 2, 1)];
+            rays[k]!.n = unit([mixed(m.normals, 3, 0), mixed(m.normals, 3, 1), mixed(m.normals, 3, 2)]);
+        }
+    }
+    // The bark led from the parent into the branch: the branch's own bark is slid so that it is the parent's at the
+    // middle of the lower lip (straight under the branch, away from the parent's way on), where the two run the same
+    // way round; the rim points near it take the parent's bark, and the rings above go over to the branch's own.
+    const lipAt = ((Math.atan2(-dot(up, side), -dot(up, seam)) / (2 * Math.PI)) % 1 + 1) % 1;
+    const round = lead ? uvAt(0, 0, 1)[0] - uvAt(0, 0, 0)[0] : 0;   // how far the branch's bark goes in one turn
+    if (lead) {
+        const k0 = Math.floor(lipAt * count) % count, f = lipAt * count - Math.floor(lipAt * count);
+        const a = rays[k0]!, b = rays[(k0 + 1) % count]!, own = uvAt(0, mix(dot(a.rim, axis), dot(b.rim, axis), f), lipAt);
+        shift![0] = mix(a.uv![0], b.uv![0], f) - own[0]; shift![1] = mix(a.uv![1], b.uv![1], f) - own[1];
     }
     // Emit complete rings in order so the same foot is used for the mesh and joint measurements.
     const wind0 = windAt(0), wind1 = windAt(1);
@@ -1509,8 +1549,17 @@ function branchCollar(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3,
             const control = add(mul(axis, mix(dot(rim, axis), neck, 0.17)), mul(radial, r * 1.05));
             const startNormal = unit(sub(rim, mul(parent.axis, dot(rim, parent.axis))));
             const v = mix3(mix3(rim, control, t), mix3(control, end, t), t);
-            const l = dot(v, axis), normal = unit(mix3(startNormal, radial, Math.min(1, 0.30 + t * 1.32)));
-            const [a, b] = uvAt(0, l, u);
+            const from = rays[k % count]!;
+            const l = dot(v, axis), normal = unit(mix3(from.n ?? startNormal, radial, Math.min(1, (lead ? 0 : 0.30) + t * (lead ? 1.5 : 1.32))));
+            let [a, b] = uvAt(0, l, u);
+            if (lead) {
+                // only under the branch: towards the crotch the two barks run against each other round the branch, and
+                // led there they shear into chevrons; the crotch keeps the branch's own bark down to the rim
+                // (the branch's own bark counted round from the lip, so that both sides of the lip go the short way)
+                const turn = Math.round(u - lipAt), lip = ((1 + Math.cos(2 * Math.PI * (u - lipAt))) / 2) ** 2, s = lip * (1 - t * t * (3 - 2 * t));
+                a += shift![0]; b += shift![1];
+                a += s * (from.uv![0] - (a - round * turn)); b += s * (from.uv![1] - b);
+            }
             rings[j]!.push(mb.vert(add(base, v), normal, a, b, 0, wraps * u, l / (12 * detailM), mix3(wind0, wind1, l / span)));
         }
     }
@@ -1587,7 +1636,7 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
     let nrm = unit(cross(tang[0]!, Math.abs(tang[0]![0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
     const wraps = Math.max(1, Math.round(2 * Math.PI * radii[0]! / detailM));
     const rings: number[][] = [];
-    let len = 0;
+    let len = 0, slid: [number, number] | undefined;   // the bark slid along and round a branch whose collar leads its parent's into it
     for (let i = 0; i < n; i++) {
         if (i > 0) {
             len += length(sub(pts[i]!, pts[i - 1]!));
@@ -1596,8 +1645,10 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
         const bi = cross(tang[i]!, nrm);
         const ring: number[] = [];
         if (collar && i === 0) {
-            rings.push(...branchCollar(mb, collar, pts[0]!, pts[1]!, radii[0]!, radii[1]!, sideCount, nrm, wraps, detailM, uvAt, windAt));
+            if (collar.wraps) slid = [0, 0];
+            rings.push(...branchCollar(mb, collar, pts[0]!, pts[1]!, radii[0]!, radii[1]!, sideCount, nrm, wraps, detailM, uvAt, windAt, slid));
             if (rings.length) continue;
+            slid = undefined;
         }
         // Subdivide only the lowest rings. Each transition halves the number of spans.
         // Use the finest spacing at the soil line, then halve twice before the upper stem.
@@ -1623,7 +1674,8 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
                     continue;
                 }
             }
-            const [u, v] = uvAt(i, len - (shape?.[2] ?? 0), k / sides);
+            let [u, v] = uvAt(i, len - (shape?.[2] ?? 0), k / sides);
+            if (slid) { u += slid[0]; v += slid[1]; }
             const rr = radii[i]! * (shape?.[0] ?? 1) * (swell?.rings.has(i) ? swell.scale(i, out) : 1);
             ring.push(mb.vert(add(pts[i]!, mul(out, rr)), out, u, v, 0, wraps * k / sides, len / (12 * detailM), windAt(i)));
         }
@@ -2029,7 +2081,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
             if (lod.collarMinM && sideCount >= 6) {
                 for (let i = 1; i < line.pts.length - 1; i++) {
                     const point = line.pts[i]!;
-                    if (anchors.has(point)) mounts.set(point, { axis: unit(sub(line.pts[i + 1]!, line.pts[i - 1]!)), radius: line.radii[i]!, from: woodFrom, to: mb.mesh.bark.length });
+                    if (anchors.has(point)) mounts.set(point, { axis: unit(sub(line.pts[i + 1]!, line.pts[i - 1]!)), radius: line.radii[i]!, from: woodFrom, to: mb.mesh.bark.length, wraps: tile && lod.collarBark ? wraps : undefined });
                 }
             }
             noteWood(b, woodFrom, ends);

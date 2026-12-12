@@ -274,6 +274,44 @@ test('a parent swells towards its thick branches with the rings it has, and noth
     for (let b = 1; b < parts.length; b++) if (before[b]!.outside === 0) expect(after[b]!.outside).toBe(0);
 });
 
+test('the bark is led over a collar from the parent: its rim is lit as the parent, nothing but collared branches changes', () => {
+    expect(lods[0]!.collarBark).toBe(1);
+    const off = generateTreeParts(params, sp.materials, 1, lods.map(l => ({ ...l, collarBark: 0 })));
+    const mesh = grown.tree.lods[0]!, spans = grown.spans[0]!, plain = off.tree.lods[0]!;
+    expect(mesh.bark).toEqual(plain.bark);
+    expect(mesh.leaves).toEqual(plain.leaves);
+    for (let i = 1; i < lods.length; i++) expect(grown.tree.lods[i]).toEqual(off.tree.lods[i]);
+    const collared = (b: number): boolean => spans.wood[2 * b + 1]! - spans.wood[2 * b]! !== withoutCollars.spans[0]!.wood[2 * b + 1]! - withoutCollars.spans[0]!.wood[2 * b]!;
+    const owner = new Map<number, number>();
+    parts.forEach((_p, b) => { for (let k = spans.wood[2 * b]!; k < spans.wood[2 * b + 1]!; k++) owner.set(mesh.bark[k]!, b); });
+    const same = (a: ArrayLike<number>, c: ArrayLike<number>, v: number, n: number): boolean => { for (let k = 0; k < n; k++) if (Math.abs(a[n * v + k]! - c[n * v + k]!) > 1e-9) return false; return true; };
+    const changed = new Set<number>();
+    for (let v = 0; v < mesh.leaves[0]!; v++) {
+        if (same(mesh.positions, plain.positions, v, 3) && same(mesh.normals, plain.normals, v, 3) && same(mesh.uv, plain.uv, v, 2)) continue;
+        changed.add(owner.get(v)!);
+    }
+    expect(changed.size).toBeGreaterThan(10);
+    for (const b of changed) expect(collared(b)).toBe(true);
+    // the rim of a led collar points the way its parent's bark does there (out from the parent's centre line), more
+    // than a rim that is partly the branch's own round
+    const rim = (m: TreeMesh, s: typeof spans, b: number): number => {
+        const p = parts[b]!, pp = parts[p.parent]!.branch.pts, foot = p.branch.pts[0]!, j = pp.indexOf(foot);
+        const way = [pp[j + 1]![0] - pp[j - 1]![0], pp[j + 1]![1] - pp[j - 1]![1], pp[j + 1]![2] - pp[j - 1]![2]], wl = Math.hypot(...way);
+        let sum = 0;
+        const first = s.rings[4 * b]!, count = s.rings[4 * b + 1]! - 1;
+        for (let k = 0; k < count; k++) {
+            const v = first + k, d = [0, 1, 2].map(a => m.positions[3 * v + a]! / grown.scale - foot[a]!);
+            const along = (d[0]! * way[0]! + d[1]! * way[1]! + d[2]! * way[2]!) / wl, out = d.map((x, a) => x - along * way[a]! / wl), ol = Math.hypot(...out);
+            sum += (m.normals[3 * v]! * out[0]! + m.normals[3 * v + 1]! * out[1]! + m.normals[3 * v + 2]! * out[2]!) / ol;
+        }
+        return sum / count;
+    };
+    let led = 0, before = 0;
+    for (const b of changed) { led += rim(mesh, spans, b); before += rim(plain, off.spans[0]!, b); }
+    expect(led / changed.size).toBeGreaterThan(0.9);
+    expect(led).toBeGreaterThan(before);
+});
+
 test('a branch too thin for a collar stands on its parent\'s wood: only its first ring moves, into the parent, never out of it', () => {
     expect(lods[0]!.smallFoot).toBeGreaterThan(1);
     const off = generateTreeParts(params, sp.materials, 1, lods.map(l => ({ ...l, smallFoot: 0 })));
