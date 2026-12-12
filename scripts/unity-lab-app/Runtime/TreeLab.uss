@@ -96,7 +96,11 @@
 }
 
 /* the dropdown menus */
+.tl .unity-base-dropdown__container-inner .unity-scroller--horizontal {
+    display: none;
+}
 .tl .unity-base-dropdown__container-outer {
+    min-width: 240px;   /* Unity makes a menu as wide as its field: a longer name was cut and a scroller showed */
     background-color: var(--bg-2);
     border-color: var(--line-strong);
     border-radius: 6px;

@@ -462,7 +462,7 @@ namespace TreeTool.LabApp
             speciesField.style.width = 180;
             bar.Add(speciesField);
             presetField = new DropdownField(new List<string>(), 0) { tooltip = "The species' preset: a starting point for every slider" };
-            presetField.style.width = 140;
+            presetField.style.width = 170;
             bar.Add(presetField);
             Text("Seed", "tl-label-2", bar).style.marginRight = 4;
             seedField = new IntegerField { value = 1, isDelayed = true, tooltip = "The same seed gives the same tree; another seed, another tree of the same kind" };
