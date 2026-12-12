@@ -388,6 +388,10 @@ export interface TreeLodSpec {
      *  other round the branch, so there the branch keeps its own down to the rim, as bark does where a ridge is pushed
      *  up between branch and stem. Texture coordinates and normals only: no ring, no triangle, no moved point. */
     collarBark?: number;
+    /** 1 = the mesh carries `lead` at this level (TreeMesh.lead): at a collar and at the seam of a welded bough the
+     *  parent's bark, carried on over the branch, with a weight that falls from the joint. Nothing else changes: no
+     *  point, normal or texture coordinate of the mesh, so a shader that does not read it draws what it drew. */
+    barkBlend?: number;
     /** A grown branch without a collar (too thin for one, or at a level without collars) stands on its parent's wood:
      *  its first ring, a plain ring at the parent's centre line otherwise, is laid on the parent's surface just under
      *  the skin (each point where its own line along the branch comes out of the round the parent's sides hold),
@@ -426,6 +430,11 @@ export interface TreeMesh {
     wind: number[];
     /** Light reaching each vertex, 0..1 (see the head of this file). */
     shade?: number[];
+    /** With TreeLodSpec.barkBlend: u, v, weight per vertex. Where a branch grows out of other wood (a collar's rings,
+     *  a welded bough near its seam), u and v are that wood's bark carried on over the branch and the weight is how
+     *  much of it shows there (1 at the joint, 0 where the branch's own bark is alone; 0 on everything else). For a
+     *  shader that lays the one bark over the other; one that does not read it draws the branch's own bark. */
+    lead?: number[];
     /** Triangle indices per sub-mesh. Bark faces point outwards; leaves are drawn two-sided. */
     bark: number[];
     leaves: number[];
@@ -1366,6 +1375,8 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
 
 class MeshBuilder {
     readonly mesh: TreeMesh = { positions: [], normals: [], uv: [], uv3: [], alpha: [], wind: [], bark: [], leaves: [] };
+    /** TreeMesh.lead as it is gathered (vertex -> u, v, weight); unset = not asked for. */
+    lead?: Map<number, [number, number, number]>;
     private count = 0;
     vert(p: V3, n: V3, u: number, v: number, alpha: number, u3 = 0, v3 = 0, wind: V3 = [0, 0, 0]): number {
         const m = this.mesh;
@@ -1378,17 +1389,47 @@ class MeshBuilder {
 
 /** A piece of wood as it is drawn, for the seams between welded boughs (lod.seam): its centre line and radii, its
  *  vertices, and whether its far end is open (the stem's top, where its side stops). */
-interface SeamTube { pts: V3[]; radii: number[]; from: number; to: number; openEnd: boolean }
+interface SeamTube {
+    pts: V3[]; radii: number[]; from: number; to: number; openEnd: boolean;
+    /** For the bark carried over a seam (TreeMesh.lead): its triangles in the bark list, how many times its bark goes
+     *  round it, and the vertices in one of its rings (0: its rings are not all alike, it takes no bark). */
+    barkFrom: number; barkTo: number; wraps: number; ring: number;
+}
 
 /** The seams of a group of tubes that run into each other (TreeLodSpec.seam): each vertex within `reach` of another
  *  tube's side (in parts of that tube's radius there) leans its normal to that side's, half at the seam itself, and
  *  loses sky by how sharp the fold between the two is. */
-function weldSeams(mesh: TreeMesh, shade: number[], group: SeamTube[], reach: number): void {
+function weldSeams(mesh: TreeMesh, shade: number[], group: SeamTube[], reach: number, lead?: Map<number, [number, number, number]>): void {
     const normals = mesh.normals.slice();
+    const at = (v: number): V3 => [mesh.positions[3 * v]!, mesh.positions[3 * v + 1]!, mesh.positions[3 * v + 2]!];
+    // a ball round each triangle of a tube (centre, radius), to pass over the far ones when the nearest is sought
+    const balled = new Map<SeamTube, Float64Array>();
+    const ballsOf = (y: SeamTube): Float64Array => {
+        let balls = balled.get(y);
+        if (balls) return balls;
+        balled.set(y, balls = new Float64Array(4 * (y.barkTo - y.barkFrom) / 3));
+        for (let k = y.barkFrom, b = 0; k < y.barkTo; k += 3, b += 4) {
+            const a = at(mesh.bark[k]!), c = at(mesh.bark[k + 1]!), d = at(mesh.bark[k + 2]!), mid = mul(add(add(a, c), d), 1 / 3);
+            balls.set([mid[0], mid[1], mid[2], Math.max(length(sub(a, mid)), length(sub(c, mid)), length(sub(d, mid)))], b);
+        }
+        return balls;
+    };
+    const spans = new Map<SeamTube, number>();
+    const spanOf = (x: SeamTube): number => {
+        let longest = spans.get(x);
+        if (longest === undefined) {
+            longest = 0;
+            for (let j = 0; j + 1 < x.pts.length; j++) longest = Math.max(longest, length(sub(x.pts[j + 1]!, x.pts[j]!)));
+            spans.set(x, longest);
+        }
+        return longest;
+    };
+    // where each vertex of a bough met its parent's bark: the parent's nearest triangle, and whether it is in its wood
+    const met = new Map<number, { inside: boolean; over: number; w: number }>();
     for (const x of group) for (let v = x.from; v < x.to; v++) {
-        const p: V3 = [mesh.positions[3 * v]!, mesh.positions[3 * v + 1]!, mesh.positions[3 * v + 2]!];
+        const p = at(v);
         const own: V3 = [normals[3 * v]!, normals[3 * v + 1]!, normals[3 * v + 2]!];
-        let lean: V3 = [0, 0, 0], most = 0, sky = 1;
+        let lean: V3 = [0, 0, 0], most = 0, sky = 1, shown = -1;
         for (const y of group) {
             if (y === x) continue;
             let best = Infinity, out: V3 = [0, 0, 0], r = 0;
@@ -1397,6 +1438,40 @@ function weldSeams(mesh: TreeMesh, shade: number[], group: SeamTube[], reach: nu
                 if ((j === 0 && raw < 0) || (j + 2 === y.pts.length && raw > 1 && y.openEnd)) continue;   // past its end: not its side
                 const t = Math.max(0, Math.min(1, raw)), off = sub(p, add(a, mul(ab, t))), rr = mix(y.radii[j]!, y.radii[j + 1]!, t), d = length(off) - rr;
                 if (d < best) { best = d; out = off; r = rr; }
+            }
+            // The bark of the wood this one grows from (the group's first: the stem, the parent) carried on over it: all
+            // of it where this one is in or at its side, none `reach` of its radius out. Past the stem's open top it
+            // goes on as the stem would, thinning out over two of its radii, on the faces that look out from the
+            // stem's line only: the faces the boughs turn to each other there are the crotch's, and the stem's round
+            // would be drawn out across them. From that one alone: two boughs' barks on neighbouring points would be
+            // drawn through each other between them.
+            if (lead && x.ring && y === group[0]) {
+                let d = best, rr = r, fade = 1, wood = true;
+                if (y.openEnd) {
+                    const n = y.pts.length, a = y.pts[n - 2]!, ab = sub(y.pts[n - 1]!, a), raw = dot(sub(p, a), ab) / Math.max(1e-12, dot(ab, ab));
+                    if (raw > 1) {
+                        const past = length(sub(p, add(a, mul(ab, raw)))) - y.radii[n - 1]!;
+                        if (past < d) {
+                            const outward = sub(p, add(a, mul(ab, raw))), faces = length(outward) > 1e-6 ? dot(own, unit(outward)) : 0;
+                            d = past; rr = y.radii[n - 1]!; wood = false;   // within the stem's line carried on, but in no wood
+                            fade = Math.max(0, 1 - (raw - 1) * length(ab) / (2 * rr)) * Math.max(0, Math.min(1, (faces - 0.2) / 0.5));
+                        }
+                    }
+                }
+                // (a vertex with no weight still takes that bark's place if a neighbour has some, see below: sought
+                // as far out as a neighbour of one with weight can be, two of the bough's longest spans on)
+                const near = Math.max(0, Math.min(1, 1 - d / (reach * rr))), w = fade * near * near * (3 - 2 * near);
+                if (w > shown && d < reach * rr + 2 * spanOf(x)) {
+                    let nearest = Infinity, over = 0;
+                    const balls = ballsOf(y);
+                    for (let k = y.barkFrom, b = 0; k < y.barkTo; k += 3, b += 4) {
+                        if (Math.hypot(balls[b]! - p[0], balls[b + 1]! - p[1], balls[b + 2]! - p[2]) - balls[b + 3]! >= nearest) continue;
+                        const q = nearestOnTriangle(p, at(mesh.bark[k]!), at(mesh.bark[k + 1]!), at(mesh.bark[k + 2]!)), far = length(sub(q, p));
+                        if (far < nearest) { nearest = far; over = k; }
+                    }
+                    met.set(v, { inside: wood && d < 0, over, w });
+                    shown = w;
+                }
             }
             const band = reach * r;
             if (!(best < band) || length(out) < 1e-6) continue;
@@ -1413,6 +1488,67 @@ function weldSeams(mesh: TreeMesh, shade: number[], group: SeamTube[], reach: nu
             mesh.normals[3 * v] = n[0]; mesh.normals[3 * v + 1] = n[1]; mesh.normals[3 * v + 2] = n[2];
         }
         if (sky < 1) shade[v] = shade[v]! * sky;
+    }
+    // The parent's bark at each of those vertices: its nearest triangle's, carried on in that triangle's plane. A
+    // vertex in the parent's wood (a bough's first rings start at the parent's middle) takes the triangle of the
+    // vertex out of the wood that is fewest steps from it over the bough's rings (along the bough first, then round
+    // it): the bough comes out through that part of the parent's side, and the bark from the sunk vertex to the one
+    // outside is then one piece of the parent's bark around where it comes out. With its own nearest, which may be
+    // the parent's far side, half the parent's round was drawn across that span.
+    if (lead) for (const x of group) {
+        if (!x.ring || x === group[0]) continue;
+        const sides = x.ring - 1, rows = (x.to - x.from) / x.ring, id = (j: number, c: number): number => x.from + j * x.ring + c;
+        const from = new Map<number, number>();   // vertex -> the parent's triangle its bark is carried on from
+        let edge: number[] = [];
+        for (let j = 0; j < rows; j++) for (let c = 0; c < sides; c++) {
+            const mine = met.get(id(j, c));
+            if (mine && !mine.inside) { from.set(id(j, c), mine.over); edge.push(j, c); }
+        }
+        while (edge.length) {
+            const next: number[] = [];
+            for (let e = 0; e < edge.length; e += 2) {
+                const j = edge[e]!, c = edge[e + 1]!, over = from.get(id(j, c))!;
+                for (const [dj, dc] of [[-1, 0], [0, 1], [0, -1], [1, 0]] as const) {   // a sunk one first hears from the one along the bough from it
+                    const nj = j + dj, nc = (c + dc + sides) % sides, v = id(nj, nc);
+                    if (nj < 0 || nj >= rows || from.has(v) || !met.get(v)) continue;
+                    from.set(v, over); next.push(nj, nc);
+                }
+            }
+            edge = next;
+        }
+        // The bark's place at each vertex, and which of the parent's rounds it is on: the same round as a neighbour
+        // on the bough's rings, the vertices out of the wood agreeing among themselves first. (Where the rings go
+        // from lying in the parent's side to standing round its whole top, two neighbours must be a round apart
+        // somewhere, and a round between two vertices is drawn as stripes: so it falls between sunk ones if it can.
+        // A ring's last vertex is its first again, a round on: no neighbours across that.)
+        const place = new Map<number, [number, number]>(), wraps = group[0]!.wraps;
+        for (let v = x.from; v < x.to; v++) {
+            const mine = met.get(v), k = (v - x.from) % x.ring;
+            if (mine) place.set(v, barkOver(mesh, from.get(k === sides ? v - sides : v) ?? mine.over)(at(v)));
+        }
+        const settled = new Set<number>(), out = (v: number): boolean => !met.get(v)!.inside;
+        const seeds = [...place.keys()].sort((a, b) => Number(out(b)) - Number(out(a)) || a - b);
+        for (const seed of seeds) {
+            if (settled.has(seed)) continue;
+            settled.add(seed);
+            const near: number[] = [seed], far: number[] = [];   // those reached over vertices out of the wood go first
+            while (near.length || far.length) {
+                const v = near.length ? near.shift()! : far.shift()!, k = (v - x.from) % x.ring, u = place.get(v)![0];
+                for (const n of [v + x.ring, v - x.ring, k < sides ? v + 1 : -1, k > 0 ? v - 1 : -1]) {
+                    const to = n >= x.from && n < x.to ? place.get(n) : undefined;
+                    if (!to || settled.has(n)) continue;
+                    settled.add(n);
+                    to[0] += wraps * Math.round((u - to[0]) / wraps);
+                    (out(v) && out(n) ? near : far).push(n);
+                }
+            }
+        }
+        // a triangle with one corner in the seam needs the bark's place at its other corners too
+        const weighted = (j: number, c: number): boolean => j >= 0 && j < rows && (met.get(id(j, (c + sides) % sides))?.w ?? 0) > 0;
+        for (const [v, [pu, pv]] of place) {
+            const k = (v - x.from) % x.ring, j = (v - x.from - k) / x.ring;
+            if ([-1, 0, 1].some(dj => [-1, 0, 1].some(dc => weighted(j + dj, k + dc)))) lead.set(v, [pu, pv, met.get(v)!.w]);
+        }
     }
 }
 
@@ -1505,8 +1641,10 @@ function relaxBark(m: TreeMesh, rings: number[][], start: number, tile: number, 
 
 interface CollarParent {
     axis: V3; radius: number; from: number; to: number;
-    /** With the bark led over the collar (TreeLodSpec.collarBark): how many times the parent's bark goes round it. */
+    /** How many times the parent's tiling bark goes round it (unset: its bark does not tile), and whether the bark is
+     *  led over the collar (TreeLodSpec.collarBark). */
     wraps?: number;
+    led?: boolean;
 }
 /** Where a ray met the parent's bark: the triangle (its first index in the bark list) and the weights of its corners. */
 interface CollarAt { k: number; w: [number, number, number] }
@@ -1536,6 +1674,38 @@ function collarHit(m: TreeMesh, parent: CollarParent, base: V3, ray: V3, at?: Co
     return hit;
 }
 
+/** The bark of a triangle (its first index in the bark list) carried on in its plane: its texture coordinates at any
+ *  point, as if the triangle went on. */
+function barkOver(m: TreeMesh, k: number): (p: V3) => [number, number] {
+    const i = [m.bark[k]!, m.bark[k + 1]!, m.bark[k + 2]!];
+    const [p0, p1, p2] = i.map((v): V3 => [m.positions[3 * v]!, m.positions[3 * v + 1]!, m.positions[3 * v + 2]!]) as [V3, V3, V3];
+    const e1 = sub(p1, p0), e2 = sub(p2, p0), a = dot(e1, e1), b = dot(e1, e2), c = dot(e2, e2), det = a * c - b * b || 1e-30;
+    const grad = (o: number): V3 => {
+        const d1 = m.uv[2 * i[1]! + o]! - m.uv[2 * i[0]! + o]!, d2 = m.uv[2 * i[2]! + o]! - m.uv[2 * i[0]! + o]!;
+        return add(mul(e1, (d1 * c - d2 * b) / det), mul(e2, (d2 * a - d1 * b) / det));
+    };
+    const gu = grad(0), gv = grad(1), u0 = m.uv[2 * i[0]!]!, v0 = m.uv[2 * i[0]! + 1]!;
+    return p => { const d = sub(p, p0); return [u0 + dot(gu, d), v0 + dot(gv, d)]; };
+}
+
+/** The point of triangle a b c nearest p (Ericson, Real-Time Collision Detection 5.1.5). */
+export function nearestOnTriangle(p: V3, a: V3, b: V3, c: V3): V3 {
+    const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap);
+    if (d1 <= 0 && d2 <= 0) return a;
+    const bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+    if (d3 >= 0 && d4 <= d3) return b;
+    const vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) return add(a, mul(ab, d1 / (d1 - d3)));
+    const cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+    if (d6 >= 0 && d5 <= d6) return c;
+    const vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) return add(a, mul(ac, d2 / (d2 - d6)));
+    const va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return add(b, mul(sub(c, b), (d4 - d3) / (d4 - d3 + d5 - d6)));
+    const sum = va + vb + vc;
+    return sum > 0 ? add(a, add(mul(ab, vb / sum), mul(ac, vc / sum))) : a;
+}
+
 /** Shape the first span around the parent cylinder. The lower lip spreads back towards the
  *  root. The inner ring sinks into the bark, the outer one returns to the ordinary shoot.
  *  Keep the centre line from the next ring on, including every later fork. */
@@ -1550,8 +1720,9 @@ function branchCollar(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3,
     const up = unit(sub(parent.axis, mul(axis, cosine))), across = cross(axis, up);
     const side = cross(axis, seam), count = sides < 5 ? sides * 2 : sides;
     const rings: number[][] = sides < 5 ? [[], [], []] : [[], [], [], []];
-    const rays: { radial: V3; rim: V3; uv?: [number, number]; n?: V3 }[] = [];
-    const lead = shift && parent.wraps ? parent.wraps : 0, m = mb.mesh;
+    const rays: { radial: V3; rim: V3; uv?: [number, number]; n?: V3; over?: (p: V3) => [number, number]; turned?: number; flat?: V3 }[] = [];
+    const lead = shift && parent.led && parent.wraps ? parent.wraps : 0, m = mb.mesh;
+    const blend = mb.lead && parent.wraps ? parent.wraps : 0;   // the parent's bark carried on over the collar (TreeMesh.lead)
     for (let k = 0; k < count; k++) {
         const u = k / count, angle = 2 * Math.PI * u;
         const radial = add(mul(seam, Math.cos(angle)), mul(side, Math.sin(angle)));
@@ -1565,16 +1736,20 @@ function branchCollar(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3,
         const hit = collarHit(mb.mesh, parent, base, ray, at);
         if (!Number.isFinite(hit) || hit * along >= neck) return [];
         rays.push({ radial, rim: mul(ray, 0.96 * hit) });
-        if (lead) {
+        if (lead || blend) {
             // the parent's own bark and light where the rim meets it: from the corners of the triangle the ray met;
             // its bark's round taken the way that is nearest the last point's (the rim does not go round the parent)
             const c = [0, 1, 2].map(q => m.bark[at.k + q]!), mixed = (a: number[], stride: number, o: number): number =>
                 at.w[0] * a[stride * c[0]! + o]! + at.w[1] * a[stride * c[1]! + o]! + at.w[2] * a[stride * c[2]! + o]!;
-            let pu = mixed(m.uv, 2, 0);
-            const last = rays[k - 1]?.uv;
-            if (last) pu += lead * Math.round((last[0] - pu) / lead);
+            const met = mixed(m.uv, 2, 0), last = rays[k - 1]?.uv;
+            const pu = last ? met + (lead || blend) * Math.round((last[0] - met) / (lead || blend)) : met;
             rays[k]!.uv = [pu, mixed(m.uv, 2, 1)];
-            rays[k]!.n = unit([mixed(m.normals, 3, 0), mixed(m.normals, 3, 1), mixed(m.normals, 3, 2)]);
+            if (lead) rays[k]!.n = unit([mixed(m.normals, 3, 0), mixed(m.normals, 3, 1), mixed(m.normals, 3, 2)]);
+            if (blend) {
+                const corner = (q: number): V3 => [m.positions[3 * c[q]!]!, m.positions[3 * c[q]! + 1]!, m.positions[3 * c[q]! + 2]!];
+                rays[k]!.over = barkOver(m, at.k); rays[k]!.turned = pu - met;
+                rays[k]!.flat = unit(cross(sub(corner(1), corner(0)), sub(corner(2), corner(0))));
+            }
         }
     }
     // The bark led from the parent into the branch: the branch's own bark is slid so that it is the parent's at the
@@ -1608,7 +1783,18 @@ function branchCollar(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3,
                 a += shift![0]; b += shift![1];
                 a += s * (from.uv![0] - (a - round * turn)); b += s * (from.uv![1] - b);
             }
-            rings[j]!.push(mb.vert(add(base, v), normal, a, b, 0, wraps * u, l / (12 * detailM), mix3(wind0, wind1, l / span)));
+            const made = mb.vert(add(base, v), normal, a, b, 0, wraps * u, l / (12 * detailM), mix3(wind0, wind1, l / span));
+            rings[j]!.push(made);
+            if (blend) {
+                // The parent's bark goes on in the plane it had at the rim. Where the collar stands up from that
+                // plane (the crotch) it would be drawn out into streaks, so there the branch keeps its own bark down
+                // to the rim; where the collar leaves along the parent (under the branch, its sides) all of it shows.
+                const first = mix3(mix3(rim, control, 1 / (rings.length - 1)), mix3(control, end, 1 / (rings.length - 1)), 1 / (rings.length - 1));
+                const rise = sub(first, rim), along = length(sub(rise, mul(from.flat!, dot(rise, from.flat!)))) / Math.max(1e-9, length(rise));
+                const lies = Math.max(0, Math.min(1, (along - 0.45) / 0.4));
+                const [pu, pv] = from.over!(add(base, v));
+                mb.lead!.set(made, [pu + from.turned!, pv, lies * lies * (3 - 2 * lies) * (1 - t * t * (3 - 2 * t))]);
+            }
         }
     }
     return rings;
@@ -1693,7 +1879,7 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
         const bi = cross(tang[i]!, nrm);
         const ring: number[] = [];
         if (collar && i === 0) {
-            if (collar.wraps) slid = [0, 0];
+            if (collar.led && collar.wraps) slid = [0, 0];
             rings.push(...branchCollar(mb, collar, pts[0]!, pts[1]!, radii[0]!, radii[1]!, sideCount, nrm, wraps, detailM, uvAt, windAt, slid));
             if (rings.length) continue;
             slid = undefined;
@@ -1981,6 +2167,7 @@ function branchSamples(pts: V3[], step: number, anchors: Set<V3>): number[] {
 function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, barkTopV: number, levelFoot: boolean, flare: TreeParams['flare'], cup: number, closeUp: boolean, bark: TreeParams['bark'], skyShade = 0, woodShade = 0, shadeFloor = 0, spans?: TreeSpans): TreeMesh {
     const sprites = materials.sprites, tile = materials.barkTileM && materials.barkTileM * bark.size;
     const mb = new MeshBuilder();
+    if ((lod.barkBlend ?? 0) > 0 && tile) mb.lead = new Map();
     // spans: each branch by its points (lods[n].twigKeep draws copies of twigs that share them)
     const spanOf = spans ? new Map(skeletonBranches(sk).map((b, i) => [b.pts, i])) : null;
     if (spans) { spans.wood = new Array(2 * spanOf!.size).fill(0); spans.cards = new Array(2 * sk.cards.length).fill(0); spans.rings = new Array(4 * spanOf!.size).fill(0); }
@@ -2060,7 +2247,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     // what is welded together (lod.seam): the stem with the boughs off it, and each bough off a bough with its parent
     const seamTubes = new Map<Branch, SeamTube>(), seamGroups: SeamTube[][] = [];
     if ((lod.seam ?? 0) > 0) {
-        const stem: SeamTube = { pts: tr.pts, radii: tr.radii, from: 0, to: mb.mesh.positions.length / 3, openEnd: true };
+        const stem: SeamTube = { pts: tr.pts, radii: tr.radii, from: 0, to: mb.mesh.positions.length / 3, openEnd: true, barkFrom: 0, barkTo: stemIndices, wraps: stemWraps, ring: 0 };
         seamTubes.set(tr, stem); seamGroups.push([stem]);
     }
     if (!foot && !joined && closeUp && exposure > 0) surfaceRoots(mb, sk, exposure, tile);
@@ -2144,12 +2331,14 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
             if (lod.collarMinM && sideCount >= 6) {
                 for (let i = 1; i < line.pts.length - 1; i++) {
                     const point = line.pts[i]!;
-                    if (anchors.has(point)) mounts.set(point, { axis: unit(sub(line.pts[i + 1]!, line.pts[i - 1]!)), radius: line.radii[i]!, from: woodFrom, to: mb.mesh.bark.length, wraps: tile && lod.collarBark ? wraps : undefined });
+                    if (anchors.has(point)) mounts.set(point, { axis: unit(sub(line.pts[i + 1]!, line.pts[i - 1]!)), radius: line.radii[i]!, from: woodFrom, to: mb.mesh.bark.length, wraps: tile ? wraps : undefined, led: (lod.collarBark ?? 0) > 0 });
                 }
             }
             noteWood(b, woodFrom, ends);
             if (seamGroups.length && group === sk.limbs && (b.stemFoot || b.support?.length === 2)) {
-                const mine: SeamTube = { pts: line.pts, radii: line.radii, from: vertexFrom, to: mb.mesh.positions.length / 3, openEnd: false };
+                const made = mb.mesh.positions.length / 3 - vertexFrom;
+                const mine: SeamTube = { pts: line.pts, radii: line.radii, from: vertexFrom, to: vertexFrom + made, openEnd: false, barkFrom: woodFrom, barkTo: mb.mesh.bark.length,
+                    wraps, ring: made === line.pts.length * (sideCount + 1) ? sideCount + 1 : 0 };
                 seamTubes.set(b, mine);
                 if (b.stemFoot) seamGroups[0]!.push(mine);
                 else {
@@ -2215,8 +2404,12 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     if (sky) for (let i = 0; i < skyAt.length; i++) light[firstLeaf + i] = mix(light[firstLeaf + i]!, skyAt[i]!, skyShade);
     if (shadeFloor > 0) for (let i = firstLeaf; i < light.length; i++) light[i] = liftShade(light[i]!, shadeFloor);
     if (woodShade > 0 && sk.cards.length) woodSkyShade(sk, mb.mesh, light, firstLeaf, woodShade);
-    for (const group of seamGroups) if (group.length > 1) weldSeams(mb.mesh, light, group, lod.seam!);
+    for (const group of seamGroups) if (group.length > 1) weldSeams(mb.mesh, light, group, lod.seam!, mb.lead);
     mb.mesh.shade = light;
+    if (mb.lead) {
+        const lead = mb.mesh.lead = new Array<number>(mb.mesh.positions.length).fill(0);
+        for (const [v, [pu, pv, w]] of mb.lead) { lead[3 * v] = pu; lead[3 * v + 1] = pv; lead[3 * v + 2] = w; }
+    }
     return mb.mesh;
 }
 

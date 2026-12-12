@@ -2,7 +2,7 @@
 // parent it grew from, and a cut holds exactly the triangles of what it names. And what is measured in a finished
 // mesh: a foot inside its parent's wood has no gap, one beside it has the gap it stands off by; the tree's sizes.
 import { expect, test } from 'bun:test';
-import { generateTree, generateTreeParts, type TreeMesh } from './generator';
+import { generateTree, generateTreeParts, nearestOnTriangle, type TreeMesh } from './generator';
 import { branchCut, cutMesh, hullWidth, jointSummary, meshCardGaps, meshJoints, selectPart, shootCut, subtree, treeMeasures, treeParts, typicalBranch, typicalShoot, type TreePart } from './parts';
 import { presetLods, presetParams, species } from './species';
 
@@ -360,6 +360,85 @@ test('welded boughs meet in seams lit as one fold: normals and shade of the stem
     expect(before.gapM).toBeGreaterThan(0.03);
     expect(now.gapM).toBeLessThan(0.002);
     expect(mesh.bark.length - plain.bark.length).toBe(6 * lods[0]!.limb);
+});
+
+test('a branch carries its parent\'s bark over its joint for a shader to blend: beside the mesh, which is as it was', () => {
+    expect(lods[0]!.barkBlend).toBeGreaterThan(0);
+    const off = generateTreeParts(params, sp.materials, 1, lods.map(l => ({ ...l, barkBlend: 0 })));
+    const mesh = grown.tree.lods[0]!, spans = grown.spans[0]!, lead = mesh.lead!;
+    // nothing a shader without the blend reads has changed, and the farther levels carry nothing
+    expect(off.tree.lods[0]!.lead).toBeUndefined();
+    expect({ ...mesh, lead: undefined }).toEqual({ ...off.tree.lods[0]!, lead: undefined });
+    for (let i = 1; i < lods.length; i++) expect(grown.tree.lods[i]).toEqual(off.tree.lods[i]);
+    expect(lead.length).toBe(3 * mesh.alpha.length);
+    const vertices = (b: number): number[] => [...new Set(mesh.bark.slice(spans.wood[2 * b]!, spans.wood[2 * b + 1]!))];
+    const at = (v: number): number[] => [mesh.positions[3 * v]!, mesh.positions[3 * v + 1]!, mesh.positions[3 * v + 2]!];
+    // the stem and the leaves have no parent: no weight there
+    for (const v of vertices(0)) expect(lead[3 * v + 2]).toBe(0);
+    for (const v of mesh.leaves) expect(lead[3 * v + 2]).toBe(0);
+    let blended = 0, full = 0, checked = 0, worst = 0;
+    const kinds = new Set<string>();
+    parts.forEach((part, b) => {
+        if (!b) return;
+        const mine = vertices(b), weights = mine.map(v => lead[3 * v + 2]!);
+        for (const w of weights) { expect(w).toBeGreaterThanOrEqual(0); expect(w).toBeLessThanOrEqual(1); }
+        if (!weights.some(w => w > 0)) return;
+        blended++;
+        kinds.add(part.kind);
+        expect(part.leafTwig).toBe(false);
+        // the weight is at the joint: the branch's far end has its own bark alone
+        const foot = part.branch.pts[0]!.map(x => x * grown.scale), off = (v: number): number => Math.hypot(...at(v).map((x, k) => x - foot[k]!));
+        expect(lead[3 * mine.reduce((far, v) => off(v) > off(far) ? v : far) + 2]).toBe(0);
+        // where most of the parent's bark shows at the parent's side, it is the bark the parent has there: the same
+        // place in its texture as the nearest point of the parent's side (give or take whole turns round the parent).
+        // A vertex sunk in the parent's wood is not seen: it takes the bark of where the branch comes out, so that
+        // the span from it to the first vertex outside is one piece of the parent's bark.
+        const line = parts[part.parent]!.branch;
+        const sunk = (v: number): number => {
+            const p = at(v).map(x => x / grown.scale);
+            let deepest = Infinity;
+            for (let j = 0; j + 1 < line.pts.length; j++) {
+                const a = line.pts[j]!, ab = [0, 1, 2].map(k => line.pts[j + 1]![k]! - a[k]!), ap = [0, 1, 2].map(k => p[k]! - a[k]!);
+                const t = Math.max(0, Math.min(1, (ap[0]! * ab[0]! + ap[1]! * ab[1]! + ap[2]! * ab[2]!) / (ab[0]! * ab[0]! + ab[1]! * ab[1]! + ab[2]! * ab[2]!)));
+                const r = line.radii[j]! + (line.radii[j + 1]! - line.radii[j]!) * t;
+                deepest = Math.min(deepest, Math.hypot(ap[0]! - ab[0]! * t, ap[1]! - ab[1]! * t, ap[2]! - ab[2]! * t) / r - 1);
+            }
+            return -deepest;   // in parts of the parent's radius; under 0 = outside it
+        };
+        for (const v of mine) {
+            if (lead[3 * v + 2]! < 0.6 || sunk(v) > 0) continue;
+            // the parent's bark at the point of its side nearest the vertex
+            const p = at(v) as [number, number, number];
+            let nearest = Infinity, pu = 0, pv = 0;
+            for (let k = spans.wood[2 * part.parent]!; k < spans.wood[2 * part.parent + 1]!; k += 3) {
+                const c = [0, 1, 2].map(q => at(mesh.bark[k + q]!) as [number, number, number]);
+                const on = nearestOnTriangle(p, c[0]!, c[1]!, c[2]!), d = Math.hypot(p[0] - on[0], p[1] - on[1], p[2] - on[2]);
+                if (d >= nearest) continue;
+                nearest = d;
+                // its place in the triangle, by the areas opposite each corner
+                const area = (a: number[], b: number[], o: number[]): number => Math.hypot(
+                    (a[1]! - o[1]!) * (b[2]! - o[2]!) - (a[2]! - o[2]!) * (b[1]! - o[1]!), (a[2]! - o[2]!) * (b[0]! - o[0]!) - (a[0]! - o[0]!) * (b[2]! - o[2]!),
+                    (a[0]! - o[0]!) * (b[1]! - o[1]!) - (a[1]! - o[1]!) * (b[0]! - o[0]!));
+                const w = [area(c[1]!, c[2]!, on), area(c[2]!, c[0]!, on), area(c[0]!, c[1]!, on)], sum = w[0]! + w[1]! + w[2]! || 1;
+                pu = pv = 0;
+                for (let q = 0; q < 3; q++) { pu += w[q]! / sum * mesh.uv[2 * mesh.bark[k + q]!]!; pv += w[q]! / sum * mesh.uv[2 * mesh.bark[k + q]! + 1]!; }
+            }
+            if (nearest > 0.08) continue;   // past the stem's open top: the bark goes on as the stem would, there is none to compare
+            full++;
+            const du = lead[3 * v]! - pu, dv = lead[3 * v + 1]! - pv;
+            worst = Math.max(worst, Math.abs(du - Math.round(du)), Math.abs(dv));
+            checked++;
+        }
+    });
+    expect(blended).toBeGreaterThan(20);   // the welded boughs and the branches with a collar
+    expect(kinds.has('limb')).toBe(true); expect(kinds.has('side')).toBe(true);
+    expect(full).toBeGreaterThan(80);
+    expect(worst).toBeLessThan(0.1);   // within a tenth of a repeat of the parent's bark
+    expect(checked).toBe(full);
+    // a part cut out for the lab keeps it
+    const cut = branchCut(parts, parts.findIndex(p => p.id === 'limb9')), part = cutMesh(mesh, spans, cut, grown.scale);
+    expect(part.lead!.length).toBe(3 * part.alpha.length);
+    expect(part.lead!.filter((_w, i) => i % 3 === 2 && _w > 0).length).toBeGreaterThan(10);
 });
 
 test('a branch too thin for a collar stands on its parent\'s wood: only its first ring moves, into the parent, never out of it', () => {

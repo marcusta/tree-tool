@@ -90,7 +90,7 @@ for (let i = 0; i < levels.length; i++) {
     const raw = value(`lod${i}`);
     let over: Partial<TreeLodSpec>;
     try { over = JSON.parse(raw ?? ''); } catch { throw Error(`--lod${i} must be a JSON object of TreeLodSpec fields, not ${raw}`); }
-    const known = Object.keys(DEFAULT_LODS[0]!).concat('cardCols', 'smooth', 'twigKeep', 'thinEven', 'collarMinM', 'shoulder', 'smallFoot', 'collarBark', 'seam');
+    const known = Object.keys(DEFAULT_LODS[0]!).concat('cardCols', 'smooth', 'twigKeep', 'thinEven', 'collarMinM', 'shoulder', 'smallFoot', 'collarBark', 'seam', 'barkBlend');
     for (const [k, v] of Object.entries(over)) if (!known.includes(k) || typeof v !== 'number') throw Error(`--lod${i}: ${k} is not a numeric TreeLodSpec field`);
     levels[i] = { ...levels[i]!, ...over };
     lodOverrides[`LOD${i}`] = over;
@@ -346,7 +346,13 @@ function windChannels(mesh: TreeMesh): ShaderChannels {
         const flutter = w[3 * i]!, sway = w[3 * i + 1]!;
         rgba.set([flutter, sway, flutter || sway ? w[3 * i + 2]! : 0, mesh.shade?.[i] ?? 1], 4 * i);
     }
-    return { uv2: null, uv3: null, rgba };
+    // TreeMesh.lead (TreeLodSpec.barkBlend): the parent's bark in uv set 2, its weight in uv set 3 x (the bark
+    // shader's Bark Blend); a level without it has zeros there: its own bark everywhere
+    const lead = mesh.lead;
+    if (!lead) return { uv2: null, uv3: null, rgba };
+    const uv2 = new Float32Array(2 * n), uv3 = new Float32Array(2 * n);
+    for (let i = 0; i < n; i++) { uv2[2 * i] = lead[3 * i]!; uv2[2 * i + 1] = lead[3 * i + 1]!; uv3[2 * i] = lead[3 * i + 2]!; }
+    return { uv2, uv3, rgba };
 }
 const unityRoot = path.join(outDir, 'unity', 'TreeTool');
 const treeDir = path.join(unityRoot, 'Trees', name);

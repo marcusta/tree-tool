@@ -172,6 +172,19 @@ if (Parallax > 0) {
 BaseColor = SAMPLE_TEXTURE2D(BaseMap.tex, BaseMap.samplerstate, uv).rgb * Tint.rgb;
 NormalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(NormalMap.tex, NormalMap.samplerstate, uv), NormalScale);
 float4 m = SAMPLE_TEXTURE2D(MaskMap.tex, MaskMap.samplerstate, uv);
+// Bark Blend (0 = off): where a branch grows out of other wood the mesh carries that wood's bark (uv set 2: its
+// texture coordinates carried on over the branch; uv set 3 x: how much of it shows, 1 at the joint). The two barks
+// change places by their height (mask b): the ridges of the one stand in the fissures of the other, so the pattern
+// runs across the joint and no bark fades through another. A mesh without the two sets has 0 there: its own bark.
+float2 uvLead = LeadUV.xy, dxLead = ddx(uvLead), dyLead = ddy(uvLead);
+float lead = LeadWeight.x * BarkBlend;
+if (lead > 0.004) {
+    float4 mLead = SAMPLE_TEXTURE2D_GRAD(MaskMap.tex, MaskMap.samplerstate, uvLead, dxLead, dyLead);
+    float t = saturate((lead - 0.5) * 2.4 + 0.5 + (mLead.b - m.b) * 0.9 * (1 - abs(2 * lead - 1)));
+    BaseColor = lerp(BaseColor, SAMPLE_TEXTURE2D_GRAD(BaseMap.tex, BaseMap.samplerstate, uvLead, dxLead, dyLead).rgb * Tint.rgb, t);
+    NormalTS = normalize(lerp(NormalTS, UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(NormalMap.tex, NormalMap.samplerstate, uvLead, dxLead, dyLead), NormalScale), t));
+    m = lerp(m, mLead, t);
+}
 Occlusion = lerp(1, m.r, AOStrength) * lerp(1, Color.a, StemOcclusion);
 // Crown Shade (0 = off): wood inside the crown darkens with its vertex shade as the leaves do (sun and sky light
 // alike), from Crown Base (the lowest leaf, metres above the foot) up over a metre; the stem below keeps its colour.
@@ -264,6 +277,9 @@ export function barkGraph(heightM: number): string {
         ['PosOS', 'vec3', g.position(0, [x, 1020])],
         ['CrownShade', 'float', g.float('Crown Shade', '_CrownShade', 0, [x, 1080], [0, 1])],
         ['CrownBase', 'float', g.float('Crown Base', '_CrownBase', 0, [x, 1140], [0, 100])],
+        ['LeadUV', 'vec4', g.uv([x, 1200], 1)],
+        ['LeadWeight', 'vec4', g.uv([x, 1260], 2)],
+        ['BarkBlend', 'float', g.float('Bark Blend', '_BarkBlend', 1, [x, 1320], [0, 1])],
     ], [['BaseColor', 'vec3'], ['NormalTS', 'vec3'], ['Smoothness', 'float'], ['Occlusion', 'float']], BARK_BODY, [-900, 400], 2);
     for (const k of ['BaseColor', 'NormalTS', 'Smoothness', 'Occlusion']) g.connect(s[k]!, b[k]!);
     return g.toString();

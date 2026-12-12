@@ -9,7 +9,7 @@
 // of a branch that comes before it in skeletonBranches. `gapM` is how far off that line the foot is (0 for a
 // branch that grew out of its parent's own point).
 
-import { skeletonBranches, type Branch, type Skeleton, type TreeMesh, type TreeSpans, type V3 } from './generator';
+import { nearestOnTriangle, skeletonBranches, type Branch, type Skeleton, type TreeMesh, type TreeSpans, type V3 } from './generator';
 
 export type PartKind = 'trunk' | 'limb' | 'side' | 'twig' | 'stub';
 
@@ -229,32 +229,12 @@ export function selectPart(sk: Skeleton, parts: TreePart[], spec: string): PartC
     throw Error(`--only takes branch:auto, branch:<id>, shoot:auto or shoot:<card number>, not '${spec}'`);
 }
 
-/** The point of triangle abc nearest to p (Ericson, Real-Time Collision Detection 5.1.5). */
-function nearestOnTriangle(p: V3, a: V3, b: V3, c: V3): V3 {
-    const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
-    const d1 = dot(ab, ap), d2 = dot(ac, ap);
-    if (d1 <= 0 && d2 <= 0) return a;
-    const bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
-    if (d3 >= 0 && d4 <= d3) return b;
-    const at = (o: V3, u: V3, s: number, v: V3 = [0, 0, 0], t = 0): V3 => [o[0] + u[0] * s + v[0] * t, o[1] + u[1] * s + v[1] * t, o[2] + u[2] * s + v[2] * t];
-    const vc = d1 * d4 - d3 * d2;
-    if (vc <= 0 && d1 >= 0 && d3 <= 0) return at(a, ab, d1 / (d1 - d3));
-    const cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
-    if (d6 >= 0 && d5 <= d6) return c;
-    const vb = d5 * d2 - d1 * d6;
-    if (vb <= 0 && d2 >= 0 && d6 <= 0) return at(a, ac, d2 / (d2 - d6));
-    const va = d3 * d6 - d5 * d4;
-    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return at(b, sub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6)));
-    const sum = va + vb + vc;
-    return sum > 0 ? at(a, ab, vb / sum, ac, vc / sum) : a;
-}
-
 /** The cut's triangles out of one level's mesh, moved by `move`. `scale` is the meshes' scale from the skeleton
  *  (generateTreeParts). A level that draws nothing of the cut in one of its two sub-meshes gets a triangle a fifth
  *  of a millimetre wide at `anchor` there (cut out by the leaf picture's alpha at uv 0, 0): a mesh without bark or
  *  without leaves comes into an engine with one material slot fewer, and the other material lands on it. */
 export function cutMesh(mesh: TreeMesh, spans: TreeSpans, cut: PartCut, scale = 1, move: V3 = [0, 0, 0], anchor: V3 = [0, 0, 0]): TreeMesh {
-    const out: TreeMesh = { positions: [], normals: [], uv: [], uv3: [], alpha: [], wind: [], bark: [], leaves: [], ...(mesh.shade ? { shade: [] } : {}), ...(mesh.cardPivots ? { cardPivots: [] } : {}) };
+    const out: TreeMesh = { positions: [], normals: [], uv: [], uv3: [], alpha: [], wind: [], bark: [], leaves: [], ...(mesh.shade ? { shade: [] } : {}), ...(mesh.lead ? { lead: [] } : {}), ...(mesh.cardPivots ? { cardPivots: [] } : {}) };
     const remap = new Map<number, number>();
     const take = (i: number): number => {
         let j = remap.get(i);
@@ -267,6 +247,7 @@ export function cutMesh(mesh: TreeMesh, spans: TreeSpans, cut: PartCut, scale = 
         out.alpha.push(mesh.alpha[i]!);
         out.wind.push(mesh.wind[3 * i]!, mesh.wind[3 * i + 1]!, mesh.wind[3 * i + 2]!);
         out.shade?.push(mesh.shade![i]!);
+        out.lead?.push(mesh.lead![3 * i]!, mesh.lead![3 * i + 1]!, mesh.lead![3 * i + 2]!);
         return j;
     };
     for (const b of cut.branches) for (let k = spans.wood[2 * b]!; k < spans.wood[2 * b + 1]!; k++) out.bark.push(take(mesh.bark[k]!));
@@ -294,7 +275,7 @@ export function cutMesh(mesh: TreeMesh, spans: TreeSpans, cut: PartCut, scale = 
         const first = out.alpha.length;
         for (const [dx, dy] of [[0, 0], [0.0002, 0], [0, 0.0002]] as const) {
             out.positions.push(anchor[0] + dx, anchor[1] + dy, anchor[2]); out.normals.push(0, 0, 1);
-            out.uv.push(0, 0); out.uv3.push(0, 0); out.alpha.push(0); out.wind.push(0, 0, 0); out.shade?.push(1);
+            out.uv.push(0, 0); out.uv3.push(0, 0); out.alpha.push(0); out.wind.push(0, 0, 0); out.shade?.push(1); out.lead?.push(0, 0, 0);
         }
         list.push(first, first + 1, first + 2);
     }

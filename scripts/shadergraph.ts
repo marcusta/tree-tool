@@ -112,9 +112,10 @@ export class ShaderGraph {
 
     // ---- inputs ----
 
-    uv(at: [number, number]): Port {
+    /** channel: the mesh's uv set, 0 = the first. */
+    uv(at: [number, number], channel = 0): Port {
         const out = this.slot('vec4', 0, 'Out', true, 3);
-        return { node: this.node('UVNode', 'UV', at, [out], { m_OutputChannel: 0 }), slot: 0 };
+        return { node: this.node('UVNode', 'UV', at, [out], { m_OutputChannel: channel }), slot: 0 };
     }
     vertexColor(at: [number, number]): Port {
         const out = this.slot('vec4', 0, 'Out', true, 3);
