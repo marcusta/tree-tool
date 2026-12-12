@@ -1626,6 +1626,77 @@
     ]
    }
   },
+  "twigcard": {
+   "comment": "One low part of park-broadleaf's crown (seed 1) where many leaf sprays hang on their own small twigs, from 3, 6 and 15 m at eye height and from 3 m at the sprays' own height, as a 4K screen shows it: for judging what the small twigs under the leaf cards add.",
+   "lod": 0,
+   "still": true,
+   "shots": [
+    {
+     "name": "d3",
+     "from": [
+      3.87,
+      1.7,
+      0.23
+     ],
+     "at": [
+      3.1,
+      4.6,
+      0.3
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    },
+    {
+     "name": "d3-level",
+     "from": [
+      6.09,
+      4.4,
+      0.04
+     ],
+     "at": [
+      3.1,
+      4.6,
+      0.3
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    },
+    {
+     "name": "d6",
+     "from": [
+      8.33,
+      1.7,
+      -0.16
+     ],
+     "at": [
+      3.1,
+      4.6,
+      0.3
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    },
+    {
+     "name": "d15",
+     "from": [
+      17.76,
+      1.7,
+      -0.98
+     ],
+     "at": [
+      3.1,
+      4.6,
+      0.3
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    }
+   ]
+  },
   "stemfork": {
    "lod": 0,
    "woodOnly": true,
