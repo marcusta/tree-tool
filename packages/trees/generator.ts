@@ -312,6 +312,10 @@ export interface TreeParams {
         /** How much a branch bows under its load: the moment over the fourth power of its girth (thin shoots carrying
          *  leaves fall, thick wood barely moves). */
         sag: number;
+        /** The most a shoot bows under its load, in degrees from the way it grew (a living branch holds its angle
+         *  with new wood: mid-crown branches sag 5-20 degrees, they do not go on falling along their length).
+         *  0 = no limit but the steepest hang. */
+        sagMaxDeg: number;
         /** How much a guide thickens to support the shoots it carries (0 = fixed taper, 1 = full demand). */
         loadSupport: number;
         /** Wood thicker than sideRadiusM is a limb; thinner than twigRadiusM a twig (a LOD drops twigs first). */
@@ -349,7 +353,7 @@ export const DEFAULT_PARAMS: TreeParams = {
     },
     twigs: { perM: 3.3, angleMinDeg: 25, angleMaxDeg: 80, lengthMinM: 0.35, lengthMaxM: 1.1 },
     needles: { limbTip: 6, sideTip: 5, twigTip: 4, twigMid: 2, sizeM: 1.1, upward: 0.5, scatter: 0.8, shrinkTop: 0, outward: 0, ball: 0, ballHeight: 0.85, ballBumps: 0, shell: 0, shingle: 0, lobe: 0, alongPerM: 0, hangTaper: 0, hangReach: 0, hangDrop: 1, innerShade: 0, cup: 0, spread: 0, nod: 0, sprayDeg: 0, sprayDrop: 0, sprayRun: 0, skyShade: 0, woodShade: 0, shadeFloor: 0, shootLeaves: 0 },
-    grown: { attractors: 0, base: 0.22, middle: 0.6, hollow: 0.4, reachM: 1.8, killM: 0.5, stepM: 0.22, up: 0.25, crooked: 0.1, leaveDeg: 0, tipLift: 0, bendRadiusM: 0, budM: 0.9, tipRadiusM: 0.005, pipe: 2.3, taperPerM: 0.006, sag: 0.15, loadSupport: 0,
+    grown: { attractors: 0, base: 0.22, middle: 0.6, hollow: 0.4, reachM: 1.8, killM: 0.5, stepM: 0.22, up: 0.25, crooked: 0.1, leaveDeg: 0, tipLift: 0, bendRadiusM: 0, budM: 0.9, tipRadiusM: 0.005, pipe: 2.3, taperPerM: 0.006, sag: 0.15, sagMaxDeg: 0, loadSupport: 0,
         sideRadiusM: 0.035, twigRadiusM: 0.011, leafRadiusM: 0.012, leafTwigM: 0, leafTwigFromM: 0.0075, clusterTips: 10, clumps: 0, clumpM: 1 },
 };
 
@@ -924,11 +928,11 @@ function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Bran
     }
     // bow under the load: each joint turns down by the moment it bears over its stiffness, and so do all beyond it
     // Keep the guide samples by identity. Bending replaces positions only on the new shoots.
-    const bent = pos.slice(), turn = new Array<number>(N).fill(0);
+    const bent = pos.slice(), turn = new Array<number>(N).fill(0), sagMax = G.sagMaxDeg > 0 ? rad(G.sagMaxDeg) : Infinity;
     for (let i = fixedCount; i < N; i++) {
         const q = parent[i]!, base = pos[q]!;
         const arm = sub(mul(S[i]!, 1 / W[i]!), base), moment = W[i]! * Math.hypot(arm[0], arm[1]);
-        turn[i] = (q < fixedCount ? 0 : turn[q]!) + Math.min(0.3, G.sag * moment * (0.01 / woodR[i]!) ** 4 * G.stepM);
+        turn[i] = Math.min(sagMax, (q < fixedCount ? 0 : turn[q]!) + Math.min(0.3, G.sag * moment * (0.01 / woodR[i]!) ** 4 * G.stepM));
         const d = sub(pos[i]!, base), h = Math.hypot(d[0], d[1]);
         const az = h > 1e-4 ? Math.atan2(d[1], d[0]) : Math.atan2(arm[1], arm[0]);
         const pitch = Math.atan2(d[2], h), down = pitch - turn[i]!;

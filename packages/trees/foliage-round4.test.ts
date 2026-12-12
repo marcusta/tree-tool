@@ -39,7 +39,10 @@ test('shadeFloor: the darkest leaves keep a share of their light, shades above t
 });
 
 test('thinEven: the same number of cards, dropped where they are densest; sparse cards kept, the crown not closed', () => {
-    const sk = buildSkeleton(park(sky), sp.materials.sprites, 1), n = sk.cards.length;
+    // on the crown with no limit on the bow (sagMaxDeg 0): its hanging shoots gather the cards into bundles, which is
+    // what even thinning is for (local density's spread over its mean 0.60 there, 0.43 with the limit, where a
+    // random choice is already as even as this one)
+    const sk = buildSkeleton(park(p => { sky(p); p.grown.sagMaxDeg = 0; }), sp.materials.sprites, 1), n = sk.cards.length;
     const kept = thinEvenly(sk, 0.7, 1);
     expect(kept.reduce((s, k) => s + k, 0)).toBe(Math.round(0.7 * n));
     // local density of each card (middles within 0.45 m), among all cards and among the kept

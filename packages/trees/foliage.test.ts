@@ -107,7 +107,10 @@ test('woodShade: off the same mesh; on, wood under foliage is shaded more than w
     const m0 = on.lods[0]!, o0 = off.lods[0]!;
     expect(m0.positions).toEqual(o0.positions);
     const sk = buildSkeleton(park(), sp.materials.sprites, 1);
-    const low = Math.min(...sk.cards.map(c => c.p[2])), top = Math.max(...sk.cards.map(c => c.p[2]));
+    // the crown's lowest and highest leaf in the mesh itself (a guided tree's mesh is scaled to its height, so the
+    // skeleton's own heights are not the mesh's)
+    let low = Infinity, top = -Infinity;
+    for (const i of new Set(m0.leaves)) { low = Math.min(low, m0.positions[3 * i + 2]!); top = Math.max(top, m0.positions[3 * i + 2]!); }
     const wood = new Set(m0.bark);
     const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
     const below: number[] = [], inside: number[] = [], open: number[] = [];

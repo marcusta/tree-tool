@@ -514,8 +514,13 @@ test('a grown shoot leaves along its parent\'s way and curves into its course: n
     expect(share(was.offGuide, 80)).toBeGreaterThan(0.4);
     expect(median(now.offGuide)).toBeGreaterThan(40); expect(median(now.offGuide)).toBeLessThan(58);
     expect(Math.max(...now.leave)).toBeLessThan(75);
-    // a narrow fork keeps its angle
-    expect(Math.abs([...now.leave].sort((a, b) => a - b)[now.leave.length >> 3]! - [...was.leave].sort((a, b) => a - b)[was.leave.length >> 3]!)).toBeLessThan(4);
+    // the narrower a fork, the less it is turned, fork by fork (with the bow limited, sagMaxDeg, shoots no longer
+    // fall in beside their parents: the narrowest eighth of the forks as grown stands at 48 degrees, not at 27, so
+    // that eighth is no longer the measure of a narrow fork)
+    const turned = (from: number, to: number): number[] => was.leave.flatMap((a, k) => a >= from && a < to ? [Math.abs(now.leave[k]! - a)] : []);
+    expect(turned(0, 40).length).toBeGreaterThan(15);
+    expect(median(turned(0, 40))).toBeLessThan(8);
+    expect(median(turned(0, 40))).toBeLessThan(0.5 * median(turned(60, 80)));
     // no corner at the first point: fewer sharp turns there than before, not more
     expect(share(now.turn, 20)).toBeLessThan(share(was.turn, 20));
     expect(median(now.turn)).toBeLessThanOrEqual(median(was.turn) + 1);
@@ -564,8 +569,12 @@ test('shoot curves recover growth lengths and spread sharp turns without adding 
 });
 
 test('load support thickens overloaded guide ends and reduces sag without growing more shoots', () => {
-    const off = generateTreeParts({ ...params, grown: { ...params.grown, loadSupport: 0 } }, sp.materials, 1, lods);
+    // measured without the limit on the bow (sagMaxDeg): with it the same shoots are held up either way
+    const free = { ...params.grown, sagMaxDeg: 0 };
+    const off = generateTreeParts({ ...params, grown: { ...free, loadSupport: 0 } }, sp.materials, 1, lods);
+    const on = generateTreeParts({ ...params, grown: free }, sp.materials, 1, lods), parts = treeParts(on.skeleton);
     const before = treeParts(off.skeleton);
+    expect(on.tree.counts).toEqual(off.tree.counts);
     expect(grown.tree.counts).toEqual(off.tree.counts);
     const rise = ({ pts }: TreePart['branch']) => {
         const last = pts.length - 1;
@@ -730,6 +739,35 @@ test('a scaffold of its own per tree: the drawn boughs turned, stretched and mov
         parent.pts.forEach((q, k) => { const d = Math.hypot(q[0] - foot[0], q[1] - foot[1], q[2] - foot[2]); if (d < best) { best = d; r = parent.radii[k]!; } });
         expect(best).toBeLessThan(Math.max(r, 0.4));
     });
+});
+
+test('a shoot bows under its load only so far: fewer free ends hang, with the same forks, wood and leaves', () => {
+    expect(params.grown.sagMaxDeg).toBe(20);
+    const free = generateTreeParts({ ...params, grown: { ...params.grown, sagMaxDeg: 0 } }, sp.materials, 1, lods), was = treeParts(free.skeleton);
+    const guides = params.boughGuides.length;
+    // the same tree but for the bow: every branch on the same parent at the same place, the same cards and triangles
+    expect(parts.length).toBe(was.length);
+    parts.forEach((part, b) => { expect(part.parent).toBe(was[b]!.parent); expect(part.at).toBeCloseTo(was[b]!.at, 6); expect(part.cards.length).toBe(was[b]!.cards.length); });
+    for (let b = 1; b <= guides; b++) expect(parts[b]!.branch.pts).toEqual(was[b]!.branch.pts);
+    expect(grown.skeleton.cards.length).toBe(free.skeleton.cards.length);
+    grown.tree.lods.forEach((lod, i) => { expect(lod.leaves.length).toBe(free.tree.lods[i]!.leaves.length); expect(Math.abs(lod.bark.length - free.tree.lods[i]!.bark.length)).toBeLessThanOrEqual(0.002 * lod.bark.length); });
+    const wood = (list: TreePart[]) => list.reduce((sum, part) => sum + (part.leafTwig ? 0 : part.branch.len), 0);
+    expect(Math.abs(wood(parts) - wood(was)) / wood(was)).toBeLessThan(0.02);
+    // the pitch of each free end's last 0.66 m, in degrees above level
+    const pitches = (list: TreePart[]): number[] => list.flatMap((part, b) => {
+        if (b <= guides || part.leafTwig || part.branch.len < 0.6 || part.children.some(c => !list[c]!.leafTwig)) return [];
+        const pts = part.branch.pts, end = pts[pts.length - 1]!;
+        let k = pts.length - 2, run = Math.hypot(end[0] - pts[k]![0], end[1] - pts[k]![1], end[2] - pts[k]![2]);
+        while (k > 0 && run < 0.66) { run += Math.hypot(pts[k]![0] - pts[k - 1]![0], pts[k]![1] - pts[k - 1]![1], pts[k]![2] - pts[k - 1]![2]); k--; }
+        const d = [end[0] - pts[k]![0], end[1] - pts[k]![1], end[2] - pts[k]![2]];
+        return [Math.atan2(d[2]!, Math.hypot(d[0]!, d[1]!)) * 180 / Math.PI];
+    });
+    const now = pitches(parts), before = pitches(was), share = (list: number[], under: number) => list.filter(x => x < under).length / list.length;
+    expect(now.length).toBe(before.length);
+    expect(share(before, -15)).toBeGreaterThan(0.42);            // what hung
+    expect(share(now, -15)).toBeLessThan(share(before, -15) - 0.1);
+    expect(share(now, -45)).toBeLessThan(0.5 * share(before, -45));
+    expect(1 - share(now, 15)).toBeGreaterThan(1 - share(before, 15) + 0.05);   // and more of them point up
 });
 
 test('an outline\'s width is its reach along the direction asked for', () => {
