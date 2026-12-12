@@ -2,7 +2,7 @@
 // parent it grew from, and a cut holds exactly the triangles of what it names. And what is measured in a finished
 // mesh: a foot inside its parent's wood has no gap, one beside it has the gap it stands off by; the tree's sizes.
 import { expect, test } from 'bun:test';
-import { generateTree, generateTreeParts, nearestOnTriangle, type TreeMesh } from './generator';
+import { generateTree, generateTreeParts, nearestOnTriangle, spreadGuides, type TreeMesh } from './generator';
 import { branchCut, cutMesh, hullWidth, jointSummary, meshCardGaps, meshJoints, selectPart, shootCut, subtree, treeMeasures, treeParts, typicalBranch, typicalShoot, type TreePart } from './parts';
 import { presetLods, presetParams, species } from './species';
 
@@ -687,6 +687,48 @@ test('simplifying a grown crown keeps the wood and ring centres that support its
             checked++;
         });
         expect(checked).toBeGreaterThan(0);
+    });
+});
+
+test('a scaffold of its own per tree: the drawn boughs turned, stretched and moved within limits, the same for the same seed', () => {
+    const drawn = params.boughGuides, end = (g: typeof drawn[number]) => g.points[g.points.length - 1]!;
+    const az = (g: typeof drawn[number]) => Math.atan2(end(g)[1], end(g)[0]), gap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    expect(params.guideSpread).toBe(1);
+    // no spread: the drawn scaffold itself
+    expect(spreadGuides({ ...params, guideSpread: 0 }, 1)).toBe(drawn);
+    const turned: number[] = [];
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+        const own = spreadGuides(params, seed);
+        expect(own).toEqual(spreadGuides(params, seed));
+        expect(own.length).toBe(drawn.length);
+        own.forEach((g, i) => {
+            const d = drawn[i]!;
+            expect(g.parent).toBe(d.parent); expect(g.radius).toBe(d.radius); expect(g.points.length).toBe(d.points.length);
+            if (d.at >= 0.98) expect(g.at).toBe(d.at);                       // the leader stays on the stem's top
+            else expect(Math.abs(g.at - d.at)).toBeLessThanOrEqual(d.parent === -1 ? 0.0601 : 0.1201);
+            for (const q of g.points) { expect(Math.hypot(q[0], q[1])).toBeLessThanOrEqual(0.8801); expect(q[2]).toBeLessThanOrEqual(0.9001); expect(q[2]).toBeGreaterThan(params.stemEndsAt * 0.5); }
+            for (let k = 1; k < g.points.length; k++) if (d.points[k]![2] > d.points[k - 1]![2]) expect(g.points[k]![2]).toBeGreaterThanOrEqual(g.points[k - 1]![2]);   // what rose still rises
+        });
+        // the boughs off the stem keep at least 60 % of the gap they were drawn with
+        const mains = drawn.flatMap((g, i) => g.parent === -1 ? [i] : []);
+        for (const a of mains) for (const b of mains) if (a < b) expect(gap(az(own[a]!), az(own[b]!))).toBeGreaterThanOrEqual(0.6 * gap(az(drawn[a]!), az(drawn[b]!)) - 1e-9);
+        turned.push(...own.map((g, i) => gap(az(g), az(drawn[i]!)) * 180 / Math.PI));
+    }
+    // a real spread: half the boughs turned more than 5 degrees, none thrown across the crown
+    expect(turned.slice().sort((a, b) => a - b)[Math.floor(turned.length / 2)]!).toBeGreaterThan(5);
+    expect(Math.max(...turned)).toBeLessThan(75);
+    // two trees no longer share a scaffold, and one seed still gives one tree
+    const one = generateTreeParts(params, sp.materials, 1, lods).skeleton, two = generateTreeParts(params, sp.materials, 2, lods).skeleton;
+    const endOf = (sk: typeof one, i: number) => sk.limbs[i]!.pts[sk.limbs[i]!.pts.length - 1]!;
+    const apart = drawn.map((_, i) => Math.hypot(endOf(one, i)[0] - endOf(two, i)[0], endOf(one, i)[1] - endOf(two, i)[1], endOf(one, i)[2] - endOf(two, i)[2]));
+    expect(apart.filter(d => d > 0.5).length).toBeGreaterThanOrEqual(6);
+    drawn.forEach((_, i) => expect(grown.skeleton.limbs[i]!.pts).toEqual(one.limbs[i]!.pts));
+    // every bough still starts in its parent's wood
+    drawn.forEach((g, i) => {
+        const parent = g.parent === -1 ? one.trunk : one.limbs[g.parent]!, foot = one.limbs[i]!.pts[0]!;
+        let best = Infinity, r = 0;
+        parent.pts.forEach((q, k) => { const d = Math.hypot(q[0] - foot[0], q[1] - foot[1], q[2] - foot[2]); if (d < best) { best = d; r = parent.radii[k]!; } });
+        expect(best).toBeLessThan(Math.max(r, 0.4));
     });
 });
 

@@ -101,6 +101,12 @@ export interface TreeParams {
     stemPath: V3[];
     /** Small bends between the traced branch landmarks, in metres. */
     guideWanderM: number;
+    /** Above 0, every tree gets a scaffold of its own out of the drawn one (spreadGuides): each bough off the stem
+     *  turned about it, leaning further out or less, ending higher or lower and leaving the stem a little higher or
+     *  lower; each bough off a bough carried along with its parent and then turned, stretched and moved along it in
+     *  its own right. 1 = the spread the park tree was tuned with, 0 = every tree the drawn scaffold. The numbers
+     *  come from a random stream of their own, so the rest of the tree keeps its own for a given seed. */
+    guideSpread: number;
     /** Above 0, a guided bough grows out of its parent instead of being stuck into it: it leaves along the
      *  parent's own direction at nearly the parent's girth, then bends out to its first point and thins to its own
      *  girth over this many of the parent's radii. The fork reads as one piece of wood, like a real crotch, without
@@ -113,6 +119,8 @@ export interface TreeParams {
         colliderTo?: number;
         /** Retained dead wood with bare lateral twigs, visible below an open crown. */
         bare?: boolean;
+        /** Where this bough's small bends (guideWanderM) start in their wave: set per tree by spreadGuides. */
+        wanderPhase?: number;
         /** X and Y in crown radii, Z in fractions of tree height, relative to the stem's foot. */
         points: V3[];
     }[];
@@ -330,7 +338,7 @@ export const DEFAULT_PARAMS: TreeParams = {
     heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stubs: 2, stemEndsAt: 1,
     flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0, rough: 0, irregular: 0, rootReach: 0, rootExposure: 0, fluting: 0 },
     foot: { lobes: 0, heightDbh: 0.9, amount: 0.5, swell: 0.12, toe: 0.35, uneven: 1, variation: 0, ribs: 0.04, sinkM: 0.3 },
-    crownForm: 'tiered', crownSlopeDeg: 0, barkTopV: 1, stemPath: [], guideWanderM: 0, boughWeld: 0, boughGuides: [],
+    crownForm: 'tiered', crownSlopeDeg: 0, barkTopV: 1, stemPath: [], guideWanderM: 0, guideSpread: 0, boughWeld: 0, boughGuides: [],
     limbs: {
         perNode: [1, 1, 1, 2], spacingBottomM: 1.45, spacingTopM: 0.75, spacingJitter: 0.35, topAt: 0.87,
         elevBottomDeg: 14, elevTopDeg: 50, elevJitterDeg: 7, sagBottom: 0.5, sagTop: 0.12, upturnBottom: 0.9, upturnTop: 0.4, crooked: 0.3, topLength: 0.28, taper: 2.5, minLengthM: 2.2, windBias: 0,
@@ -639,6 +647,50 @@ function guideShift(P: TreeParams): ((z: number) => number) | null {
     return z => z <= drawn ? z * base / drawn : base + (z - drawn) * (1 - base) / (1 - drawn);
 }
 
+/** The drawn scaffold as this tree has it (guideSpread). A bough off the stem turns about the stem (no two of them
+ *  closing more than 40 % of the gap they were drawn with), leans out more or less, ends higher or lower and leaves
+ *  the stem a little higher or lower; the leader off the stem's top stays there. A bough off a bough first goes
+ *  where its parent's change puts it, then turns about its own foot, stretches and moves along its parent. Every
+ *  point stays inside the crown the guides were drawn for. */
+export function spreadGuides(P: TreeParams, seed: number): TreeParams['boughGuides'] {
+    const s = P.guideSpread, guides = P.boughGuides;
+    if (!(s > 0) || !guides.length) return guides;
+    const rng = new TreeRng((Math.imul(seed | 0, 0x9e3779b1) ^ 0x5ca1ab1e) >>> 0);
+    const endAz = (i: number): number => { const e = guides[i]!.points[guides[i]!.points.length - 1]!; return Math.atan2(e[1], e[0]); };
+    const gap = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const mains = guides.flatMap((g, i) => g.parent === -1 ? [i] : []);
+    let turns = mains.map(() => 0);
+    for (let tries = 0; tries < 12; tries++) {
+        const drawn = mains.map(() => rad(26 * s) * rng.uniform(-1, 1));
+        if (mains.every((a, i) => mains.every((b, j) => j <= i || gap(endAz(a) + drawn[i]!, endAz(b) + drawn[j]!) >= 0.6 * gap(endAz(a), endAz(b))))) { turns = drawn; break; }
+    }
+    const maps: ((p: V3) => V3)[] = [], knots: V3[][] = [];
+    return guides.map((g, i) => {
+        const main = g.parent === -1, from = main ? (p: V3): V3 => p : maps[g.parent]!;
+        const at = main ? (g.at >= 0.98 ? g.at : Math.min(0.96, Math.max(0.5, g.at + 0.06 * s * rng.uniform(-1, 1))))
+            : Math.min(0.9, Math.max(0.3, g.at + 0.12 * s * rng.uniform(-1, 1)));
+        // its foot, near enough to turn and stretch about: on the stem's line, or along its parent's points
+        let foot: V3 = [0, 0, P.stemEndsAt * at];
+        if (!main) {
+            const pk = knots[g.parent]!, u = at * (pk.length - 1), k = Math.min(Math.floor(u), pk.length - 2);
+            foot = mix3(pk[k]!, pk[k + 1]!, u - k);
+        }
+        const turn = main ? turns[mains.indexOf(i)]! : rad(18 * s) * rng.uniform(-1, 1);
+        const reach = 1 + s * rng.uniform(-0.22, 0.28), rise = 1 + s * rng.uniform(-0.15, 0.15);
+        const c = Math.cos(turn), sn = Math.sin(turn);
+        const own = (p: V3): V3 => {
+            const q = from(p), x = (q[0] - foot[0]) * reach, y = (q[1] - foot[1]) * reach;
+            const o: V3 = [foot[0] + x * c - y * sn, foot[1] + x * sn + y * c, Math.min(0.9, foot[2] + (q[2] - foot[2]) * rise)];
+            const out = Math.hypot(o[0], o[1]);
+            return out > 0.88 ? [o[0] * 0.88 / out, o[1] * 0.88 / out, o[2]] : o;
+        };
+        maps.push(own);
+        const points = g.points.map(own);
+        knots.push([foot, ...points]);
+        return { ...g, at, points, wanderPhase: rng.uniform(0, 2 * Math.PI) };
+    });
+}
+
 /** Fit a smooth branch through the guide points. Children attach to the sampled wood, even at a bend.
  *  footAt (a moved crown base, guideShift): the height a bough off the stem leaves it at, from the height its `at`
  *  gives on this stem. */
@@ -676,7 +728,7 @@ function guidedCrown(P: TreeParams, rng: TreeRng, trunk: Branch, limbs: Branch[]
             const db = k === knots.length - 1 ? sub(b, a) : mul(sub(knots[k + 1]!, a), ab / (ab + length(sub(knots[k + 1]!, b))));
             const span = sub(b, a), count = Math.max(2, Math.ceil(length(span) / (0.022 * P.heightM)));
             const side = unit(cross(span, UP));
-            const phase = 1.7 * k + 2.4 * limbs.length;
+            const phase = 1.7 * k + 2.4 * limbs.length + (guide.wanderPhase ?? 0);
             for (let j = 1; j <= count; j++) {
                 const t = j / count, t2 = t * t, t3 = t2 * t;
                 let p = add(mix3(a, b, 3 * t2 - 2 * t3), add(mul(da, t3 - 2 * t2 + t), mul(db, t3 - t2)));
@@ -1045,6 +1097,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         boughGuides: P.boughGuides.map(g => ({ ...g, points: g.points.map(([x, y, z]): V3 => [x, y, shift(z)]) })),
         grown: { ...P.grown, base: shift(P.grown.base), middle: shift(P.grown.middle) },   // the grown crown's envelope with it
     };
+    if (P.guideSpread > 0) P = { ...P, boughGuides: spreadGuides(P, seed) };
     const rng = new TreeRng(seed);
     const H = P.heightM, R = P.trunkRadiusM, scale = H / 16;
     const segM = Math.max(0.4 * scale, 0.12);   // a branch's segment length; a bush does not get a tree's count of them
