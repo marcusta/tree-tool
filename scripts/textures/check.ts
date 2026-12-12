@@ -7,6 +7,7 @@
 
 import { writeFileSync } from 'node:fs';
 import type { BarkNumbers } from './bark';
+import { apart, type AtlasColour, type CrownColours, type FoliageColour, lab, words } from './colour';
 import { correlation, luminance, type Picture, type Plane, resizePlane } from './image';
 import { readingWords } from './maps';
 import type { LeafNumbers } from './leaf';
@@ -41,7 +42,7 @@ export interface Provenance {
 }
 
 export interface CheckReport {
-    kind: 'bark' | 'leaf' | 'leaf-atlas';
+    kind: 'bark' | 'leaf' | 'leaf-atlas' | 'crown';
     name: string;
     /** The worst verdict of the checks. */
     verdict: Verdict;
@@ -292,16 +293,70 @@ export function leafChecks(n: LeafNumbers, provenance: Provenance): CheckReport 
     ]);
 }
 
-export function atlasChecks(sprites: { id: string; leaves: number; cover: number }[], provenance: Provenance): CheckReport {
+/**
+ * An atlas' colour against the species' target. Without a target the one check warns: nothing then knows what colour
+ * the crown should be. `measured` is `atlasColour(albedo, target.albedo)`.
+ */
+export function colourChecks(measured: AtlasColour, target?: FoliageColour): Check[] {
+    if (!target) {
+        return [{
+            id: 'foliage-colour',
+            what: `the atlas' mean colour ${words(measured.mean)} against the species' target`,
+            value: 'no target',
+            limit: 'the species sheet states a colour target',
+            verdict: 'warn',
+            note: 'no colour is stated for this species (sheets.ts `colour`): nothing holds the crown to a colour. Measure the wanted crown in a picture and the albedo it is drawn with, and state both',
+        }];
+    }
+    return [
+        under('foliage-colour', `the atlas' mean colour ${words(measured.mean)} against the species' target ${words(target.albedo)} (L*a*b* distance)`, apart(measured.mean, target.albedo), 3, 6,
+            'the foliage is not the colour the species sheet states: a tuft atlas is graded to it when the species is given (`--request` or `--species`); a leaf atlas takes its colour from the leaf pictures, which then are the wrong colour'),
+        under('foliage-bluer', 'share of the coloured pixels more than 40 degrees to the blue side of the target\'s hue', measured.bluer ?? 0, 0.03, 0.1,
+            'pale blue tips or teal needles: parts of the foliage are another colour than the target, whatever the mean says'),
+    ];
+}
+
+export function atlasChecks(sprites: { id: string; leaves: number; cover: number }[], provenance: Provenance, colour?: { measured: AtlasColour; target?: FoliageColour }): CheckReport {
     const c: Check[] = [];
     for (const s of sprites) {
         c.push(over(`cover-${s.id}`, `${s.id}: share of its rectangle the leaves cover`, s.cover, 0.15, 0.08, 'a card that is mostly empty costs overdraw for little leaf: the rules give a thin spray (spacing, shoots)'));
     }
+    if (colour) c.push(...colourChecks(colour.measured, colour.target));
     c.push(provenanceCheck(provenance));
     return finish('leaf-atlas', provenance, c, [
         'does each spray look like this species\' twig: leaves in pairs or singly, crowded at the tip or evenly spaced, hanging or held flat?',
         'back-lit: are overlaps and veins darker than the single blade?',
     ]);
+}
+
+/**
+ * The crown as the tree lab renders it with the installed atlas, against the species' target (crown.ts). `black` is
+ * the same view with the atlas painted black: what the lab's leaf material adds whatever the atlas' colour.
+ */
+export function crownChecks(name: string, target: FoliageColour, crown: CrownColours, bough: CrownColours, black: CrownColours): CheckReport {
+    const sheen = 'the lab\'s leaf material adds this whatever the atlas\' colour: the sky mirrored in every card. It is not the atlas, not its roughness map, and not the species\' leafSheen (at 0 the black atlas rendered 45 where it renders 47 at 1, 2026-12-13): what is left is in the Tree Tool leaf shader (scripts/engine-unity.ts), most likely its reflection at a glancing angle';
+    const floor = lab(black.shaded)[0] - lab(target.crown.shaded)[0];
+    // most of the shade's light is there with a black atlas too: the shade is the lab's, not the atlas'
+    const veiled = lab(black.shaded)[0] > 0.6 * lab(crown.shaded)[0];
+    const c: Check[] = [
+        under('crown-lit', `the crown's lit part ${words(crown.lit)} against the target ${words(target.crown.lit)} (L*a*b* distance)`, apart(crown.lit, target.crown.lit), 8, 12,
+            'the lit crown is not the target\'s colour: see foliage-colour in the atlas\' own check first; if that passes, the lab\'s light or leaf material moved'),
+        under('crown-shaded', `the crown's shaded part ${words(crown.shaded)} against the target ${words(target.crown.shaded)} (L*a*b* distance)`, apart(crown.shaded, target.crown.shaded), 8, 12,
+            veiled
+                ? `the shade is lighter and greyer than the target, and an atlas painted black already renders ${words(black.shaded)} there: no atlas brings it down. ${sheen}`
+                : 'the shaded crown is not the target\'s colour: see foliage-colour in the atlas\' own check first'),
+        under('crown-bluer', 'share of the crown\'s coloured pixels more than 40 degrees to the blue side of the target\'s hue', crown.bluer, 0.05, 0.15, 'the crown reads blue-green or teal against the target'),
+        under('bough-bluer', 'the same on a bough from 4 m', bough.bluer, 0.05, 0.15, 'pale blue tips or teal needles close up'),
+        under('lab-adds', `an atlas painted black renders ${words(black.all)} (lit ${words(black.lit)}, shaded ${words(black.shaded)}): L* over the target's shade`, floor, 4, 1000, sheen),
+    ];
+    const verdict: Verdict = c.some((x) => x.verdict === 'fail') ? 'fail' : c.some((x) => x.verdict === 'warn') ? 'warn' : 'pass';
+    return {
+        kind: 'crown', name, verdict, checks: c,
+        judge: [
+            'beside the reference picture: would you call them the same tree by colour, in the lit part and in the shade?',
+            'the bough from 4 m: no pale blue tips, no teal; the light tip and the dark foot the same green',
+        ],
+    };
 }
 
 function finish(kind: CheckReport['kind'], p: Provenance, checks: Check[], judge: string[]): CheckReport {

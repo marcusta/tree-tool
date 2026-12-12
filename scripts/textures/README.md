@@ -14,6 +14,7 @@ bun scripts/textures/intake.ts bark  <colour> [--normal <file>] --picture-width 
 bun scripts/textures/intake.ts leaf  <picture> --length <m> --out <dir> [...]
 bun scripts/textures/intake.ts spray <leaf set dir>... --rules <oak|beech|maple|ash|pine|file.json> --out <dir> [...]
 bun scripts/textures/intake.ts install <species id> --atlas <atlas dir> --bark <bark set dir> --out <models dir> [...]
+bun scripts/textures/intake.ts crown <species id> --app <TreeLab.exe> [--reference <picture> --box x0,y0,x1,y1]
 bun scripts/textures/intake.ts stand-in <oak|ovate> --out <file>
 bun test scripts/textures
 ```
@@ -147,11 +148,45 @@ bun scripts/textures/intake.ts spray intake/pine/bundle-1 intake/pine/bundle-2 -
 - **A sprite is made for the card it is shown on**: every rectangle's height stands for 0.55 m (`cardM`), because the generator makes every card as tall as `needles.sizeM` times the tree's height over 16 m, whatever its rectangle, and the pines that read as pines carry cards of 0.5 m (`pine/young-open`) and 0.6 m (`windswept`); needles 5.5 cm long are then 5 and 6 cm. A sprite is a branch end: the leader's brush and none, one or two side brushes from the node on the bare wood under it, all in the card's plane (`flatten`), none from the nodes inside the needled length (`innerWhorl: 0`: those round a brush to a ball, and a ball is a disc from afar). The earlier atlas drew whole branchlets for a card of 0.9 m: on a 0.5 m card their needles were 3 cm and every tuft a round disc of one tone.
 - **The sprites are the generator's.** The six rectangles, feet and weights are those of `species.pine.materials.sprites` in `packages/trees/species.json`; `tuft.test.ts` holds the two lists together. Two pairs of the rectangles overlap: what falls in an overlap is left empty. No branch end is drawn wider than 0.9 of the card's height (`maxWide`): `tuft-wide`'s rectangle is 1.6 times as wide as high and a card that wide is a plate face-on, so its outer fifths are left empty.
 - **Each branch end is fitted to its rectangle by its bare stalk alone** (`oldWood`): the same seed with an ever longer stalk, and the longest at which the leading shoot stays half a needle clear of the sides. The brushes keep their size. A side shoot that would leave the rectangle or run through an overlap goes to the other side or is not grown, and needles that would cross a side are left off.
-- **Colour** (`needleGain`, `tone`): the bundle pictures are lit on white paper. The needles are drawn at 0.74, 0.97 and 1.3 of the pictures' red, green and blue (linear), which with the shade below gives the atlas the reference picture's mean (71, 93, 74). The tone falls without a step along a shoot, from 1.45 at the tip to 0.48 on the fourth year, and one bundle differs from the next by up to a fifth (`toneSpread`); the twigs are at 0.62 of the bark set's mean (`woodTone`).
+- **Colour** (`tone`, the species' colour target): the bundle pictures are lit on white paper and are not the tree's colour. With the species given (`--request pine/...` or `--species pine`) the needles are graded so that the atlas' mean is the species' stated albedo; see "The foliage's colour". The tone falls without a step along a shoot, from 1.45 at the tip to 0.48 on the fourth year, and one bundle differs from the next by up to a fifth (`toneSpread`); the twigs are at 0.62 of the bark set's mean (`woodTone`) and are not graded.
 - **Shade is in the colour, and it is made to outlast the small sizes** (`shade`, `through`). The lab shades a card as one flat face and an occlusion map dims only the sky's light, so what should show at 20 m must be in the albedo: light at the tip and dark at the foot along each brush (`tone`), the whole card falling to 0.52 at its foot (`shade.foot`: the foot is the side towards the limb), and 0.42 of the occlusion (`shade.bake`). Occlusion itself falls from 1 at the outermost needles to 0.36 on a brush's axis, over 3.5 cm. Light comes through only where needles stand alone within 1.2 cm (`-trans` 0.8 there, 0 in the mass).
 - **Needles are drawn 1.3 times wider than they are** (`widen`): a 1.6 mm needle is under two pixels of a 4096 px atlas.
 - `--wood <bark set>` takes the wood's colour from a bark set's mean (the twig bark). `--reference <picture>` puts the reference picture beside one shoot end built by the rules in `proof-shoot.png`. The atlas is 4096 px (`--size`).
 
+
+### The foliage's colour
+
+A species' sheet states what colour its foliage is (`colour` in `sheets.ts`), and the intake holds an atlas to it. Without it nothing in the tool knows what colour a pine is: the pine came out blue-green (atlas mean 75, 98, 80) because the needles were graded to a generated reference picture.
+
+| In the sheet | What it is | Where it is checked |
+|---|---|---|
+| `albedo` | the atlas' mean colour: its drawn pixels, in linear light, as sRGB | `spray` and `install`: `foliage-colour` (L\*a\*b\* distance, pass to 3, warn to 6) and `foliage-bluer` (share of coloured pixels more than 40 degrees to the blue side of the target's hue, pass to 0.03, warn to 0.1). **`install` writes nothing when one fails.** |
+| `crown.lit`, `crown.shaded` | the lightest and the darkest 30 % of the crown's foliage in a picture of the tree as it should look | `crown` |
+| `lab` | the preset and seed `crown` draws | |
+| `from` | where the numbers come from | |
+
+Pine's target is Marcus's picture of `pine/windswept` on Omberg in GSPro (2026-12-13) and the needle atlas that course draws it with, under the course's tint. A tuft atlas is graded to `albedo` (two rounds on a small atlas, then the rest multiplied in: the mean lands on the target). A leaf atlas takes its colour from the leaf pictures; off the target, the pictures are the wrong colour. A species with no `colour` gets one `foliage-colour` warn.
+
+A new target: measure a picture of the tree where it looks right (`crown --reference <picture> --box ...` prints its lit and shaded colours without changing anything else) and the atlas it is drawn with there, times every tint between that atlas and the screen, divided by the Tree Tool leaf shader's own tint (0.86, 0.86, 0.84).
+
+### `crown`: the colour as the lab draws it
+
+```
+bun scripts/lab-app/build.ts --refresh --out <your copy of the player>
+bun scripts/textures/intake.ts crown pine --app <your copy>/TreeLab.exe --reference <the target picture> --box 60,60,910,600
+```
+
+Starts that player on its own port, without a window, on a copy of the species' installed pictures (`--models`, default `../tree-tool-models/models`), draws the sheet's preset with the wind off, and takes two pictures: the crown from the ground with the sun behind the left shoulder, and a bough from 4 m. Then it paints its copy of the atlas black and takes both again. It writes `crown.png` (reference, crown, crown minus black, black, bough, bough minus black) and `crown-check.json` to `out/crown/<id>/`, and closes the player. Exit code 3 on a fail.
+
+| Check | Limit | A fail means |
+|---|---|---|
+| `crown-lit`, `crown-shaded` | L\*a\*b\* distance to the sheet's `crown`, pass to 8, warn to 12 | See `foliage-colour` first. If the atlas passes, the lab's light or leaf material moved. |
+| `crown-bluer`, `bough-bluer` | share of coloured pixels to the blue side, pass to 0.05, warn to 0.15 | Blue-green crown; pale blue tips close up. |
+| `lab-adds` | L\* of the black atlas' shade over the target's shade, pass to 4, else warn | What the lab's leaf material adds whatever the atlas: the atlas cannot remove it. |
+
+**The black atlas tells whose fault a grey shade is.** The lab draws a pine's shade at 38, 40, 36 against the target's 20, 19, 13, and an atlas painted black still renders 33, 33, 33 there: a neutral grey on every card (the sky mirrored). The atlas' roughness map and the species' `leafSheen` do not move it (black at 47 with `leafSheen` 1, 45 with 0); what is left is in the leaf shader (`scripts/engine-unity.ts`). Until that is lower, `crown-shaded` warns on a dark conifer and `lab-adds` says why.
+
+What the lab's light cannot reproduce of a game picture: the target's deep blue sky (the lab's is pale, so shade is filled greyer), its tone curve (the lab has none, fixed exposure), and the shade inside a crown of plates. Compare colours, not contrast.
 
 ### Cutting leaves out of a cluster: does not hold
 
@@ -179,7 +214,7 @@ Leaves: the atlas files into the species' leaf slots (`-trans` = 1 minus `thickn
 bun scripts/textures/intake.ts install pine --atlas intake/pine/atlas --bark intake/pine/bark-lower/laid --bark-upper intake/pine/bark-upper/laid --trunk 1.13x16 --out ../tree-tool-models/models
 ```
 
-Writes `<id>.png`, `-normal.png`, `-rough.png`, `-ao.png`, `-trans.png`, `-bark.jpg`, `-bark-normal.jpg`, `-bark-rough.png`, `-bark-ao.jpg`, `-bark-height.png` and `<id>.json` (where the pictures come from, and the sprites) into `<out>/<id>/`: the six the lab needs to draw a species and the four it takes when they are there (`scripts/lab-app/treegen.ts`). It overwrites what is there: run it when the person says the set should be the tree's.
+Writes `<id>.png`, `-normal.png`, `-rough.png`, `-ao.png`, `-trans.png`, `-bark.jpg`, `-bark-normal.jpg`, `-bark-rough.png`, `-bark-ao.jpg`, `-bark-height.png` and `<id>.json` (where the pictures come from, and the sprites) into `<out>/<id>/`: the six the lab needs to draw a species and the four it takes when they are there (`scripts/lab-app/treegen.ts`). It overwrites what is there: run it when the person says the set should be the tree's. It first holds the atlas' colour against the species' target ("The foliage's colour") and writes nothing when that fails; the measured colour and the target go into `<id>.json`. Then run `crown`.
 
 The bark slot is one picture. What goes into it follows how the species' settings lay bark on the stem:
 
@@ -210,3 +245,4 @@ The proof pictures are drawn by `render.ts`, a plain lit stem. Only the lab (Uni
 | `mask.ts`, `leaf.ts`, `standin.ts`, `spray.ts` | Foliage intake, drawn stand-ins, sprays and the atlas. |
 | `tuft.ts` | Needle tufts: branchlets of bundles, in the generator's own sprite rectangles. |
 | `install.ts` | A species' pictures as the lab reads them; the trunk picture. |
+| `colour.ts`, `crown.ts` | Colour measures (an atlas' mean, a crown's lit and shaded foliage in a picture, distance); the crown drawn and measured in the lab. |

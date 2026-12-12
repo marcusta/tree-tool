@@ -17,7 +17,8 @@ You take a source picture into a finished set and judge the result. The program 
 2. **Run the command** with `--request`, the scale the sheet gives, and for bark `--synth 2048 --proof`. Done when the set, `check.json` and `sheet.png` are written.
 3. **Read `check.json`.** For each `warn` and `fail`, read its `note`, find it in the faults table, and apply the fix or decide to send back. Run again after a fix. Done when no `fail` is left and each `warn` has a reason.
 4. **Look at `sheet.png`** (its cells are listed in `check.json`), then the proof pictures. What to look for is in the next section. Done when every `judge` line has an answer in your notes.
-5. **Report** (last section).
+5. **Foliage that is installed: run `crown`** (README, "`crown`: the colour as the lab draws it") in an up-to-date copy of the player, with the species' target picture as `--reference`. Done when no check fails, each warn has a reason, and you would call the crown and the reference the same tree by colour.
+6. **Report** (last section).
 
 ## What to look at
 
@@ -70,6 +71,8 @@ Atlas, `sheet.png`: each spray against the sheet's "leaves on the twig" line; ov
 | A cluster where one leaf was asked for | `one-shape` fail, or `whole`, `tilt`, `stalk`, `midrib` together | Send back. A cut with `--crop` and `--seed` is for a look only: touching leaves do not separate. |
 | Stalk not found | `stalk` warn | `--petiole bottom` (or where it is). Stalk hidden or cut: send back. |
 | A bundle or shoot stood on its points | the cell shows the sheath or cut end at the top | `--petiole top` (or where the foot is in the source). |
+| Foliage the wrong colour | `foliage-colour`, `foliage-bluer` fail; `install` writes nothing | A tuft atlas: build it with `--request` or `--species`, which grades it to the sheet's `colour`. A leaf atlas: the leaf pictures are the wrong colour, send back. No `colour` in the sheet: state one first (README, "The foliage's colour"). |
+| The crown grey or light in the shade though the atlas passes | `crown-shaded` and `lab-adds` warn, the black render in `crown.png` is grey | The lab's leaf material, not the set: report it with `crown.png`; do not lighten or darken the atlas to hide it. |
 | Wrong species | your look against the sheet's features | Send back, naming the feature that failed. |
 
 ## Send back

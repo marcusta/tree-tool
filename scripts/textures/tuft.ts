@@ -12,6 +12,7 @@
 // foot in the atlas (packages/trees TreeSprite). The generator makes every card as tall as its setting says whatever
 // the rectangle's size, so every rectangle's height stands for the same length, `cardM`.
 
+import { atlasColour, gainTo, type RGB, toLinear, toSrgb, words } from './colour';
 import type { LeafSet } from './leaf';
 import { blur, type Plane, plane } from './image';
 import { mulberry32 } from './synth';
@@ -75,11 +76,6 @@ export interface TuftRules {
      * 4096 px atlas whose rectangles stand for 0.8 m, and gone from the first mip. Wider, it survives the alpha test.
      */
     widen: number;
-    /**
-     * The needles' colour against the bundle pictures': a multiplier for red, green and blue (linear). A bundle on
-     * white paper is photographed far lighter than a crown is: the needles of a tree shade each other.
-     */
-    needleGain: [number, number, number];
     /** How much one bundle's colour differs from the next (a part of it): in a mass of like needles this is what still shows them. */
     toneSpread: number;
     /** The twigs' colour against the wood's own (the bark set's mean, or the rules'): in a crown the twigs stand in shade. */
@@ -111,7 +107,7 @@ export const TUFTS: Record<string, TuftRules> = {
     pine: {
         name: 'pine', cardM: 0.55, perM: 2100, spiral: 137.5, years: 4, keep: [1, 0.95, 0.75, 0.3], tone: [1.45, 1.05, 0.72, 0.48],
         growthM: 0.08, innerWhorl: 0, maxWide: 0.9, oldWood: 0.4, growthSpread: 0.15, angle: [38, 66], angleSpread: 9, sizeSpread: 0.14, widen: 1.3, upturn: 0.6, flatten: 0.85,
-        needleGain: [0.74, 0.97, 1.3], toneSpread: 0.22, woodTone: 0.62, shade: { inner: 0.36, radiusM: 0.035, bake: 0.42, foot: 0.52 }, through: { radiusM: 0.012, most: 0.8 },
+        toneSpread: 0.22, woodTone: 0.62, shade: { inner: 0.36, radiusM: 0.035, bake: 0.42, foot: 0.52 }, through: { radiusM: 0.012, most: 0.8 },
         twig: { colour: [112, 92, 70], newColour: [128, 118, 74], radius: 0.0019, wander: 0.1 },
         bud: { colour: [150, 92, 58], lengthM: 0.016, radiusM: 0.0042, side: 3 },
         sprites: [
@@ -397,13 +393,16 @@ function toned(rules: TuftRules): TuftRules {
     return { ...rules, twig: { ...rules.twig, colour: t(rules.twig.colour), newColour: t(rules.twig.newColour) } };
 }
 
-/** The bundle sets with the rules' colour: the same pictures, darker and bluer. */
-function graded(sets: LeafSet[], rules: TuftRules): LeafSet[] {
-    const lin = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-    const srgb = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+/**
+ * The bundle sets with their colour multiplied (red, green, blue, in linear light). A bundle on white paper has the
+ * needle's form and markings and the studio's colour: the crown's colour is the species' target (sheets.ts `colour`),
+ * and `tuftAtlas` finds the gain that brings the drawn atlas to it.
+ */
+function graded(sets: LeafSet[], gain: RGB): LeafSet[] {
+    if (gain.every((g) => g === 1)) return sets;
     const grade = (pic: LeafSet['albedo']): LeafSet['albedo'] => ({
         ...pic,
-        ch: pic.ch.map((c, k) => (k < 3 ? { w: c.w, h: c.h, d: c.d.map((v) => srgb(lin(v) * rules.needleGain[k]!)) } : c)),
+        ch: pic.ch.map((c, k) => (k < 3 ? { w: c.w, h: c.h, d: c.d.map((v) => toSrgb(toLinear(v) * gain[k]!)) } : c)),
     });
     return sets.map((s) => ({ ...s, albedo: grade(s.albedo), albedoBack: grade(s.albedoBack) }));
 }
@@ -436,11 +435,41 @@ function shadeMass(sp: Sprite, rules: TuftRules, pxPerM: number): void {
     }
 }
 
-/** The sprites of a tuft rule set in one square atlas, each in the rectangle the rules name. */
-export function tuftAtlas(bundles: LeafSet[], given: TuftRules, opt: { size?: number; seed?: number } = {}): SprayAtlas {
+/**
+ * The sprites of a tuft rule set in one square atlas, each in the rectangle the rules name. `colour` is the species'
+ * target for the atlas' mean (sRGB 0 to 255, sheets.ts `colour.albedo`): the needles are graded until the drawn
+ * atlas has it. Without it the needles keep the bundle pictures' colour, and `gain` is 1.
+ */
+export function tuftAtlas(bundles: LeafSet[], given: TuftRules, opt: { size?: number; seed?: number; colour?: RGB } = {}): SprayAtlas & { gain: RGB } {
     const rules = toned(given);
-    const sets = graded(bundles, rules);
     const size = opt.size ?? 4096;
+    const seed = opt.seed ?? 1;
+    let gain: RGB = [1, 1, 1];
+    if (!opt.colour) return { ...drawAtlas(bundles, rules, size, seed), gain };
+    // The wood keeps its own colour, so the needles' gain is not one division: found on a small atlas in two rounds.
+    for (let round = 0; round < 2; round++) {
+        const k = gainTo(opt.colour, atlasColour(drawAtlas(graded(bundles, gain), rules, Math.min(size, 1024), seed).albedo).mean);
+        gain = [gain[0] * k[0], gain[1] * k[1], gain[2] * k[2]];
+    }
+    const atlas = drawAtlas(graded(bundles, gain), rules, size, seed);
+    // what the larger picture still differs by (its needles are drawn finer) is taken out of the whole albedo
+    const before = atlasColour(atlas.albedo).mean;
+    const rest = gainTo(opt.colour, before);
+    for (let k = 0; k < 3; k++) {
+        const d = atlas.albedo.ch[k]!.d;
+        for (let i = 0; i < d.length; i++) if (d[i]! > 0) d[i] = toSrgb(toLinear(d[i]!) * rest[k]!);
+        for (const part of atlas.parts) {
+            const pd = part.albedo.ch[k]!.d;
+            for (let i = 0; i < pd.length; i++) if (pd[i]! > 0) pd[i] = toSrgb(toLinear(pd[i]!) * rest[k]!);
+        }
+    }
+    atlas.report.push(
+        `colour: the needles graded to the species' target ${words(opt.colour)} (the atlas' mean in linear light): the bundle pictures' colour times ${gain.map((g) => g.toFixed(2)).join(', ')} (red, green, blue), then the whole albedo times ${rest.map((g) => g.toFixed(3)).join(', ')}; mean now ${words(atlasColour(atlas.albedo).mean)}`,
+    );
+    return { ...atlas, gain: [gain[0] * rest[0], gain[1] * rest[1], gain[2] * rest[2]] };
+}
+
+function drawAtlas(sets: LeafSet[], rules: TuftRules, size: number, seed: number): SprayAtlas {
     const full = (fill = 0): Plane => plane(size, size, fill);
     const albedo = [full(), full(), full(), full()];
     const normal = [full(0.5), full(0.5), full(1)];
@@ -457,7 +486,7 @@ export function tuftAtlas(bundles: LeafSet[], given: TuftRules, opt: { size?: nu
         const oy = Math.round((1 - v1) * size); // rows from the top of the picture
         const w = Math.round(u1 * size) - ox;
         const h = Math.round((1 - v0) * size) - oy;
-        const { geo, vigour } = fitTuft(sets, rules, rules.sprites, i, (opt.seed ?? 1) * 1000 + i);
+        const { geo, vigour } = fitTuft(sets, rules, rules.sprites, i, seed * 1000 + i);
         const sp = drawSpray(geo, sets, rules, spec, w, h, { foot: [(spec.base[0] - u0) / (u1 - u0), (spec.base[1] - v0) / (v1 - v0)], metresHigh: rules.cardM });
         shadeMass(sp, rules, h / rules.cardM);
         // what lies in another sprite's rectangle is left empty
@@ -528,10 +557,10 @@ export function tuftAtlas(bundles: LeafSet[], given: TuftRules, opt: { size?: nu
     return { size, albedo: { w: size, h: size, ch: albedo }, normal: { w: size, h: size, ch: normal }, depth, thickness, ao, roughness, sprites, rules, report, parts };
 }
 
-/** One shoot end by the rules, alone and as large as the sprite takes: what a reference picture of a shoot is held against. */
-export function shootEnd(bundles: LeafSet[], given: TuftRules, w: number, h: number, seed = 1): Sprite {
+/** One shoot end by the rules, alone and as large as the sprite takes: what a reference picture of a shoot is held against. `gain`: the atlas' (tuftAtlas). */
+export function shootEnd(bundles: LeafSet[], given: TuftRules, w: number, h: number, seed = 1, gain: RGB = [1, 1, 1]): Sprite {
     const rules = toned(given);
-    const sets = graded(bundles, rules);
+    const sets = graded(bundles, gain);
     const geo = buildTuft(sets, rules, { lean: 0, age: 2, whorl: 0, fork: 0, side: 0, bare: 0.035 }, seed, 0.5);
     return drawSpray(geo, sets, rules, { id: 'shoot-end', weight: 0 }, w, h);
 }

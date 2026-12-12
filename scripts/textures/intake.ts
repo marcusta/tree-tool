@@ -4,13 +4,17 @@
 //   bun scripts/textures/intake.ts bark  <colour> [--normal <file>] --plate-width <m> | --picture-width <m> --out <dir> [...]
 //   bun scripts/textures/intake.ts leaf  <picture> --length <m> --out <dir> [...]
 //   bun scripts/textures/intake.ts spray <leaf set dir>... --rules <name|file> --out <dir> [...]
+//   bun scripts/textures/intake.ts install <species> --atlas <dir> --bark <dir> --out <models folder> [...]
+//   bun scripts/textures/intake.ts crown <species> --app <TreeLab.exe> [--models <folder>] [--out <dir>] [--reference <picture> [--box x0,y0,x1,y1]]
 //   bun scripts/textures/intake.ts stand-in <oak|ovate> --out <file>
 
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { ageSeries } from './ages';
 import { barkIntake, type BarkSet, writeBarkSet } from './bark';
-import { atlasChecks, barkChecks, type CheckReport, checkLines, greyCopy, leafChecks, normalColour, type Provenance, writeCheck } from './check';
+import { atlasChecks, barkChecks, type CheckReport, checkLines, colourChecks, greyCopy, leafChecks, normalColour, type Provenance, writeCheck } from './check';
+import { atlasColour, words } from './colour';
+import { crownInLab } from './crown';
 import { contactSheet, cropPlane, type Picture, type Plane, readPicture, resizePicture, writePng } from './image';
 import { readingWords } from './maps';
 import { leafIntake, type LeafUnit, readLeafSet, writeLeafSet } from './leaf';
@@ -252,6 +256,8 @@ function spray(a: Args): boolean {
     const leaves = dirs.map((d) => readLeafSet(resolve(d)));
     const dir = resolve(a.flags.out);
     mkdirSync(dir, { recursive: true });
+    // the species' colour target, when its sheet states one: a tuft atlas is graded to it, every atlas is checked against it
+    const target = SHEETS.find((s) => s.id === p.species?.id)?.colour;
     let atlas: SprayAtlas;
     if (name in TUFTS) {
         // needle tufts: branchlets built out of bundles (tuft.ts)
@@ -262,9 +268,10 @@ function spray(a: Args): boolean {
             const mean = (p: Plane): number => Math.round((p.d.reduce((s, v) => s + v, 0) / p.d.length) * 255);
             rules.twig.colour = [mean(bark.ch[0]!), mean(bark.ch[1]!), mean(bark.ch[2]!)];
         }
-        atlas = tuftAtlas(leaves, rules, { size: num(a, 'size', 4096), seed: num(a, 'seed', 1) });
+        const tufts = tuftAtlas(leaves, rules, { size: num(a, 'size', 4096), seed: num(a, 'seed', 1), colour: target?.albedo });
+        atlas = tufts;
         // one shoot end alone, beside the reference picture when there is one: the tuft's form to hold against it
-        const end = previewSprite(shootEnd(leaves, rules, 720, 900, num(a, 'seed', 1)));
+        const end = previewSprite(shootEnd(leaves, rules, 720, 900, num(a, 'seed', 1), tufts.gain));
         const cells = a.flags.reference ? [readPicture(a.flags.reference), end] : [end];
         writePng(join(dir, 'proof-shoot.png'), strip(cells.map((p) => resizePicture(p, Math.round((p.w / p.h) * 900), 900))));
         console.log(`wrote ${join(dir, 'proof-shoot.png')}`);
@@ -280,7 +287,7 @@ function spray(a: Args): boolean {
     console.log(atlas.report.join('\n'));
     const grey = (pl: Plane): Picture => ({ w: pl.w, h: pl.h, ch: [pl] });
     writePng(join(dir, 'sheet.png'), contactSheet([atlas.albedo, atlas.normal, grey(atlas.depth), grey(atlas.thickness), grey(atlas.ao), ...atlas.parts.map(previewSprite)], 320, 5));
-    const r = atlasChecks(atlas.sprites, p);
+    const r = atlasChecks(atlas.sprites, p, { measured: atlasColour(atlas.albedo, target?.albedo), target });
     r.sheet = { file: 'sheet.png', cells: ['albedo', 'normal', 'depth', 'thickness', 'ao', ...atlas.sprites.map((s) => `${s.id}: lit from the front, lit from behind`)] };
     return report(dir, r, 'atlas');
 }
@@ -290,12 +297,19 @@ function install(a: Args): void {
     const id = a._[1];
     if (!id || !a.flags.atlas || !a.flags.bark || !a.flags.out) throw new Error('install <species id> --atlas <atlas folder> --bark <bark set> --out <models folder> [--trunk <across>x<up> [--bark-upper <bark set>]]');
     const lower = readBarkSet(resolve(a.flags.bark));
+    // the gate: an atlas off the species' colour target is not installed; a species without a target is, with a warning
+    const target = SHEETS.find((s) => s.id === id)?.colour;
+    const measured = atlasColour(readPicture(join(resolve(a.flags.atlas), 'albedo.png')), target?.albedo);
+    const colour = colourChecks(measured, target);
+    for (const k of colour) console.log(`${k.verdict.toUpperCase().padEnd(4)} ${k.what}: ${k.value} (${k.limit})${k.note ? `\n     ${k.note}` : ''}`);
+    if (colour.some((k) => k.verdict === 'fail')) throw new Error(`${id} is not installed: its atlas' colour (${words(measured.mean)}) is off the species' target (${words(target!.albedo)}). Build the atlas again with the species given (--request ${id}/... or --species ${id})`);
     const atlasJson = JSON.parse(readFileSync(join(resolve(a.flags.atlas), 'atlas.json'), 'utf8')) as { name?: string; rules?: unknown; source?: unknown };
     const about: Record<string, unknown> = {
         name: id,
         license: 'CC0-1.0',
         madeBy: 'scripts/textures/intake.ts install',
         leaves: { atlas: atlasJson.name, rules: atlasJson.rules, source: atlasJson.source },
+        colour: { mean: measured.mean, ...(target ? { target: target.albedo, crown: target.crown, from: target.from } : { target: null }), checks: colour.map((k) => ({ id: k.id, value: k.value, verdict: k.verdict })) },
         bark: { set: lower.json.name, source: lower.json.source },
     };
     let bark = lower as ReturnType<typeof readBarkSet> | ReturnType<typeof trunkPicture>;
@@ -321,6 +335,28 @@ function install(a: Args): void {
     }
     const files = installLab(resolve(a.flags.out), { id, atlas: resolve(a.flags.atlas), bark, about });
     console.log(`wrote ${files.length} files to ${join(resolve(a.flags.out), id)}: ${files.join(', ')}`);
+    if (target) console.log(`next: the crown in the tree lab, which is what a person sees: bun scripts/textures/intake.ts crown ${id} --app <TreeLab.exe of an up-to-date build>`);
+}
+
+/** The installed pictures drawn by the tree lab and held against the species' crown colour (crown.ts). Fails loudly: this is the gate. */
+async function crown(a: Args): Promise<boolean> {
+    const id = a._[1];
+    if (!id || !a.flags.app) throw new Error('crown <species id> --app <TreeLab.exe> [--models <folder>] [--out <dir>] [--port <n>] [--reference <picture> [--box x0,y0,x1,y1]]');
+    const target = SHEETS.find((s) => s.id === id)?.colour;
+    if (!target) throw new Error(`the ${id} sheet states no colour (sheets.ts \`colour\`): there is nothing to hold its crown against`);
+    const models = resolve(a.flags.models ?? join(import.meta.dir, '..', '..', '..', 'tree-tool-models', 'models'));
+    const out = resolve(a.flags.out ?? join(import.meta.dir, '..', '..', 'out', 'crown', id));
+    const box = a.flags.box?.split(',').map(Number) as [number, number, number, number] | undefined;
+    const res = await crownInLab({
+        species: id, target, app: resolve(a.flags.app), models, out,
+        ...(a.flags.port ? { port: num(a, 'port') } : {}),
+        ...(a.flags.reference ? { reference: { file: resolve(a.flags.reference), box } } : {}),
+    });
+    console.log(`crown, lit / shaded: the lab ${words(res.crown.lit)} / ${words(res.crown.shaded)}; the target ${words(target.crown.lit)} / ${words(target.crown.shaded)}${res.reference ? `; the reference picture measured now ${words(res.reference.lit)} / ${words(res.reference.shaded)}` : ''}`);
+    console.log(`the atlas' own colour in the lab's light (the black render taken away): ${words(res.own.lit)} / ${words(res.own.shaded)}; an atlas painted black: ${words(res.black.lit)} / ${words(res.black.shaded)}`);
+    console.log(`\ncrown: ${res.report.verdict.toUpperCase()}  (${join(out, 'crown-check.json')}; look at ${join(out, 'crown.png')})`);
+    console.log(checkLines(res.report).join('\n'));
+    return res.report.verdict === 'fail';
 }
 
 function request(a: Args): void {
@@ -361,10 +397,14 @@ if (import.meta.main) {
         else if (cmd === 'leaf') failed = leaf(a);
         else if (cmd === 'spray') failed = spray(a);
         else if (cmd === 'install') install(a);
+        else if (cmd === 'crown') {
+            // the gate on what comes out of the lab: a fail is an exit code whether or not --strict is given
+            if (await crown(a)) process.exit(3);
+        }
         else if (cmd === 'request') request(a);
         else if (cmd === 'stand-in') standIn(a);
         else {
-            console.log('usage: bun scripts/textures/intake.ts request|bark|leaf|spray|install|stand-in ...  (see scripts/textures/README.md)');
+            console.log('usage: bun scripts/textures/intake.ts request|bark|leaf|spray|install|crown|stand-in ...  (see scripts/textures/README.md)');
             process.exit(cmd ? 2 : 0);
         }
         // a failed check is a finding, not a crash: the set is written either way; --strict makes it an exit code
