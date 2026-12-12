@@ -97,6 +97,15 @@ export interface TreeParams {
      *  ground. With lobes above zero it uses the flare's irregularity, fluting and root exposure.
      *  With lobes zero the original flare shapes the foot. */
     foot: FootParams;
+    /** The stem's taper: r(z) = R (1 - amount (z/H)^power) + R butt exp(-z / 0.35 m), never under stemTipRadiusM.
+     *  0.78, 1.15 and 0.45 are the stem as it always was. An open-grown tree tapers more and sooner (power under 1);
+     *  butt is the stem's own swell at the ground, on top of which a foot by rule adds its roots. */
+    stemTaper: { amount: number; power: number; butt: number };
+    /** Slow unevenness of the stem's outline at the nearest level (bark plates and old knots that a bark picture
+     *  cannot put on the edge): a few crossing waves, about sizeM apart round the stem and twice that along it,
+     *  amountM their spread in metres, from the ground to toM and fading out over 2 sizeM above. It adds a ring every
+     *  half sizeM up to there. amountM 0 = a round stem. */
+    stemRelief: { amountM: number; sizeM: number; toM: number };
     /** A spreading crown forks above the clear stem into a few curved boughs. */
     crownForm: 'tiered' | 'spreading';
     /** Inclination of a spreading crown's living shoots towards the leaning side. */
@@ -370,6 +379,8 @@ export const DEFAULT_PARAMS: TreeParams = {
     heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stubs: 2, stemTipRadiusM: 0.03, stemEndsAt: 1,
     flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0, rough: 0, irregular: 0, rootReach: 0, rootExposure: 0, fluting: 0 },
     foot: { lobes: 0, heightDbh: 0.9, amount: 0.5, swell: 0.12, toe: 0.35, uneven: 1, variation: 0, ribs: 0.04, sinkM: 0.3 },
+    stemTaper: { amount: 0.78, power: 1.15, butt: 0.45 },
+    stemRelief: { amountM: 0, sizeM: 0.12, toM: 2.5 },
     crownForm: 'tiered', crownSlopeDeg: 0, barkTopV: 1, stemPath: [], guideWanderM: 0, guideSpread: 0, guideReachM: 0, boughWeld: 0, boughGuides: [],
     limbs: {
         perNode: [1, 1, 1, 2], spacingBottomM: 1.45, spacingTopM: 0.75, spacingJitter: 0.35, topAt: 0.87,
@@ -553,7 +564,12 @@ export interface Skeleton { trunk: Branch; limbs: Branch[]; sides: Branch[]; twi
     /** The root flare's ridges: azimuth (in the trunk tube's own frame) and strength. */
     ridges: { az: number; k: number }[];
     /** The stem's foot by rule (TreeParams.foot), when it is on. */
-    foot?: Foot }
+    foot?: Foot;
+    /** TreeParams.stemRelief, when it is on: its waves (n round the stem, m radians per metre up, phase, amplitude). */
+    relief?: StemRelief }
+export interface StemRelief { amountM: number; toM: number; fadeM: number; waves: { n: number; m: number; ph: number; a: number }[];
+    /** The meshed stem's rings that are there for the relief alone: the far levels leave them out. */
+    rings: number[] }
 
 /** Every branch of a skeleton in one list: the stem, the limbs, the side branches, the twigs, the stubs. Wood that
  *  carries other wood comes before it (parts.ts finds each branch's parent among the ones before it). */
@@ -1233,7 +1249,8 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
             z,
         ];
     };
-    const trunkR = (z0: number): number => { const z = Math.max(z0, 0); return Math.max(R * (1 - 0.78 * Math.pow(z / H, 1.15)) + R * 0.45 * Math.exp(-z / 0.35), P.stemTipRadiusM); };
+    const T = P.stemTaper;
+    const trunkR = (z0: number): number => { const z = Math.max(z0, 0); return Math.max(R * (1 - T.amount * Math.pow(z / H, T.power)) + R * T.butt * Math.exp(-z / 0.35), P.stemTipRadiusM); };
     const stemH = H * P.stemEndsAt;
     // a foot's height on this stem -> the same part of the stem as drawn -> where the shift puts that
     const footAt = shift ? (z: number) => shift(Math.max(0, z) / stemH * drawnStemEnd) * H : undefined;
@@ -1263,6 +1280,23 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
     };
     // A bough finds its place on the stem by the stem's rings (guidedCrown), so the tree grows on the stem as it is
     // ringed without the foot by rule, and the foot moves nothing above it. The stem with the foot's rings is meshed.
+    let relief: StemRelief | undefined;
+    if (P.stemRelief.amountM > 0) {
+        // its own random stream; its rings only in the meshed stem, from the foot's top (or the ground) to where it fades
+        const rr = new TreeRng((seed ^ 0x5bd1e995) >>> 0), size = Math.max(0.02, P.stemRelief.sizeM), girth = 2 * Math.PI * trunkR(1.3);
+        const waves = Array.from({ length: 6 }, () => {
+            const around = size * rr.uniform(0.7, 1.4);
+            return { n: Math.max(2, Math.round(girth / around)), m: (rr.next() < 0.5 ? -1 : 1) * 2 * Math.PI / (2 * around * rr.uniform(0.8, 1.3)), ph: rr.uniform(0, 2 * Math.PI), a: Math.sqrt(2 / 6) };
+        });
+        relief = { amountM: P.stemRelief.amountM, toM: P.stemRelief.toM, fadeM: 2 * size, waves, rings: [] };
+        const base = footZs ?? zs, from = foot ? foot.topM * 1.08 : 0, to = Math.min(stemH * 0.9, relief.toM + relief.fadeM), step = size / 2;
+        const extra: number[] = [];
+        for (let z = from + step; z < to; z += step) extra.push(z);
+        // a ring of the relief's own only where no ring of the stem is near, so the far levels keep the stem's rings
+        const own = new Set(extra.filter(z => base.every(b => Math.abs(b - z) > 0.3 * step)));
+        footZs = [...base, ...own].sort((a, b) => a - b);
+        relief.rings = footZs.flatMap((z, i) => (own.has(z) ? [i] : []));
+    }
     const trunk = stemOf(zs), meshedTrunk = footZs ? stemOf(footZs) : trunk;
     const ridgeRng = new TreeRng((seed ^ 0x2545f491) >>> 0);
     const rough = P.flare.rough ?? 0;
@@ -1665,7 +1699,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         const d = along(meshedTrunk) - along(trunk);
         for (const b of [...limbs, ...sides, ...twigs, ...stubs]) if (b.v0 !== undefined) b.v0 += d;
     }
-    return { trunk: meshedTrunk, limbs, sides, twigs, stubs, cards, centre, stemHeight: stemH, crownR: P.crownRadiusM, ridges, foot };
+    return { trunk: meshedTrunk, limbs, sides, twigs, stubs, cards, centre, stemHeight: stemH, crownR: P.crownRadiusM, ridges, foot, relief };
 }
 
 // ---- meshes ----------------------------------------------------------------------------------------
@@ -2513,7 +2547,10 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         for (let k = 0; k < 4; k++) spans!.rings[4 * i + k] = ends[k]!;
     };
     if (materials.cti) mb.mesh.cardPivots = [];
-    const tr = sk.trunk;
+    // the relief's own rings are for the nearest level alone
+    const fewer = !closeUp && sk.relief?.rings.length ? new Set(sk.relief.rings) : null;
+    const keep = <T,>(xs: T[]): T[] => xs.filter((_, i) => !fewer!.has(i));
+    const tr: Branch = fewer ? { ...sk.trunk, pts: keep(sk.trunk.pts), radii: keep(sk.trunk.radii), sway: sk.trunk.sway && keep(sk.trunk.sway) } : sk.trunk;
     const wrapsOf = (radius: number): number => Math.max(1, Math.round(2 * Math.PI * radius / (tile ?? 1)));
     // With boughs welded to it, the stem's bark is wrapped by its girth above the foot's swell, as the boughs' is:
     // by the foot it would come out denser than theirs, a ring where they meet.
@@ -2576,17 +2613,29 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     } : undefined;
     // the rough foot goes round in more sides, so that its ridges and hollows show
     const trunkSides = foot ? lod.trunk : Fr > 0 ? Math.round(lod.trunk * (1 + 0.8 * Fr)) : lod.trunk;
+    // the stem's relief, close up only: crossing waves on the radius, fading out above relief.toM
+    const rel = closeUp ? sk.relief : undefined, shape0 = footShape ?? flareShape;
+    const stemShape = rel ? (i: number, ang: number): [number, number, number] => {
+        const s = shape0 ? shape0(i, ang) : (light.push(1), [1, ang, 0] as [number, number, number]);
+        const z = tr.pts[i]![2], fade = z <= rel.toM ? 1 : Math.max(0, 1 - (z - rel.toM) / rel.fadeM);
+        if (fade > 0) {
+            let w = 0;
+            for (const v of rel.waves) w += v.a * Math.cos(v.n * s[1] + v.m * z + v.ph);
+            s[0] += fade * fade * (3 - 2 * fade) * rel.amountM * w / tr.radii[i]!;
+        }
+        return s;
+    } : shape0;
     const stemEnds = tube(mb, tr.pts, tr.radii, trunkSides, tile ? (_i, l, k) => [k * stemWraps, l / tile] : (i, _l, k) => [k * 2, barkTopV * tr.pts[i]![2] / sk.stemHeight], tile ?? 1, levelFoot,
-        () => [0, 0, 0], footShape ?? flareShape, joined, tile, foot && closeUp ? footTop + 1 : 0);
+        () => [0, 0, 0], stemShape, joined, tile, foot && closeUp ? footTop + 1 : 0);
     const stemIndices = mb.mesh.bark.length;
     // what is welded together (lod.seam): the stem with the boughs off it, and each bough off a bough with its parent
     const seamTubes = new Map<Branch, SeamTube>(), seamGroups: SeamTube[][] = [];
     if ((lod.seam ?? 0) > 0) {
         const stem: SeamTube = { pts: tr.pts, radii: tr.radii, from: 0, to: mb.mesh.positions.length / 3, openEnd: true, barkFrom: 0, barkTo: stemIndices, wraps: stemWraps, ring: 0 };
-        seamTubes.set(tr, stem); seamGroups.push([stem]);
+        seamTubes.set(sk.trunk, stem); seamGroups.push([stem]);
     }
     if (!foot && !joined && closeUp && exposure > 0) surfaceRoots(mb, sk, exposure, tile);
-    noteWood(tr, 0, stemEnds);
+    noteWood(sk.trunk, 0, stemEnds);
     // only the limbs are rounded between their points: on thin wood a bend shows little and costs as much
     const groups: [Branch[], number, boolean, number][] = [[sk.limbs, lod.limb, false, lod.smooth ?? 0], [sk.stubs, lod.limb, false, 0], [sk.sides, lod.side, true, 0], [sk.twigs, lod.twig, false, 0]];
     const kept = lod.twig === 0 && (lod.twigKeep ?? 0) > 0 ? keptTwigs(sk, lod.twigKeep!) : null;

@@ -429,7 +429,6 @@ test('the young pine\'s stem: 6.5 to 8.5 m, 20 to 25 cm at breast height, a foot
         expect(dbh).toBeGreaterThan(0.2); expect(dbh).toBeLessThan(0.25);
         // the foot by rule: one lobe per main root, rising no higher than one and a half stem diameters
         expect(sk.foot!.lobes.length).toBeGreaterThanOrEqual(4); expect(sk.foot!.lobes.length).toBeLessThanOrEqual(7);
-        expect(sk.foot!.topM).toBeLessThan(1.5 * dbh * 1.2);
         // not a ruled line: the stem's axis stands at least 3 cm off the straight line from its foot to 5 m up
         const six = pts[at(5)]!, off = Math.max(...pts.filter(q => q[2] > 0 && q[2] < 5).map(q => {
             const f = q[2] / six[2]; return Math.hypot(q[0] - f * six[0], q[1] - f * six[1]);
@@ -443,5 +442,12 @@ test('the young pine\'s stem: 6.5 to 8.5 m, 20 to 25 cm at breast height, a foot
         const slope = zv.reduce((s, [z, v]) => s + (z - mz) * (v - mv), 0) / zv.reduce((s, [z]) => s + (z - mz) ** 2, 0);
         expect(slope).toBeCloseTo(1 / 0.7, 1);
         expect(triangles(m)).toBeLessThan(4000);
+        // stout for its height, as an open-grown pine: under 35 diameters tall; the foot no higher than a stem diameter
+        expect(top[2] / dbh).toBeLessThan(35);
+        expect(sk.foot!.topM).toBeLessThan(dbh);
+        // the relief: the nearest level's outline is uneven to 2.5 m, the far levels' round
+        const far = generateTree({ ...p, stemRelief: { ...p.stemRelief, amountM: 0 } }, materials, seed, lods);
+        expect(far.lods[1]!.positions).toEqual(tree.lods[1]!.positions);
+        expect(triangles(m) - triangles(far.lods[0]!)).toBeLessThan(2000);
     }
 });
