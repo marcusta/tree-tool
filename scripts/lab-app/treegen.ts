@@ -1,0 +1,208 @@
+// The tree lab app's generator: the tree generator, the control list and the lab's views as one program, with no
+// browser and no repo beside it. Built into one file by scripts/lab-app/build.ts (bun build --compile); run from the
+// repo it is `bun scripts/lab-app/treegen.ts`.
+//
+//   treegen serve [--textures <folder of species folders>]
+//       The app (scripts/unity-lab-app) starts this and speaks to it over stdin and stdout. One request per line, as
+//       JSON; one answer per request: its byte length (u32, little-endian), then the bytes. An answer is JSON, or for
+//       `tree` the mesh buffers scripts/lab-link/tree.ts packs ("TLL2": header JSON, then the meshes).
+//         { "cmd": "controls" }                        species with presets, the slider groups, the lab's views
+//         { "cmd": "values", "recipe": {..} }          the recipe's value for every slider
+//         { "cmd": "sets", "views": [..], "maxPx"?, "still"? }   views as shot sets
+//         { "cmd": "tree", "recipe": {..}, "views"?: [..], "maxPx"?, "still"? }
+//             the tree; the header holds its numbers, what its materials are made from (the pictures' paths and the
+//             values scripts/engine.ts writes to tree.json) and the views as shot sets
+//         { "cmd": "export", "recipe": {..}, "out": "<folder>", "name"?: "<file name>" }
+//             the tree as scripts/engine.ts exports it for Unity 6 (FBX, tree.json, pictures, shader graphs), with
+//             recipe.json beside it
+//   treegen <species>/<preset> ...        the agent's command: see scripts/lab-app/client.ts
+//
+// A recipe is { species, preset, seed, set } (scripts/lab-link/tree.ts).
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+// @ts-expect-error the export script's own text, not the module: its shadow level is read from it (tree.ts)
+import engineText from '../engine.ts' with { type: 'text' };
+import labSetsJson from '../lab-sets.json';
+// @ts-expect-error the builder and the wind component as text: an export carries them, as scripts/engine.ts' does
+import builderText from '../unity/Editor/TreeToolBuilder.cs' with { type: 'text' };
+// @ts-expect-error
+import windText from '../unity/Runtime/TreeToolWind.cs' with { type: 'text' };
+import { checkRecipe, controlList, makeTree, packTree, recipeValues, useEngineText, type LinkTree, type Recipe } from '../lab-link/tree';
+import { setsFor, useLabSets, viewList } from '../lab-link/link';
+import { species } from '../../packages/trees/species';
+import { presetParams } from '../../packages/trees/species';
+import { treeFbx, type ShaderChannels } from '../../packages/trees/export/fbx';
+import type { TreeMesh } from '../../packages/trees/generator';
+import { barkGraph, leavesGraph } from '../engine-unity';
+import { client } from './client';
+
+useEngineText(engineText as string);
+useLabSets(labSetsJson);
+
+const args = process.argv.slice(2);
+const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
+
+/** The folder of species folders (park-broadleaf/park-broadleaf.png ...): --textures, `models` beside the program,
+ *  or the models repo beside this one. */
+function modelsDir(): string {
+    const given = flag('textures') ?? process.env.TREE_LAB_TEXTURES;
+    if (given) return path.resolve(given);
+    const beside = path.join(path.dirname(process.execPath), 'models');
+    if (existsSync(beside)) return beside;
+    return path.resolve(import.meta.dir, '..', '..', '..', 'tree-tool-models', 'models');
+}
+
+// ---- what the tree's materials are made from: scripts/engine.ts' tree.json, with the pictures where they lie ----
+
+const REQUIRED = { leaf: '.png', leafNormal: '-normal.png', leafRough: '-rough.png', bark: '-bark.jpg', barkNormal: '-bark-normal.jpg', barkRough: '-bark-rough.png' };
+const OPTIONAL = { leafAo: '-ao.png', leafTrans: '-trans.png', barkAo: '-bark-ao.jpg', barkHeight: '-bark-height.png' };
+
+function pictures(speciesId: string): Record<keyof typeof REQUIRED, string> & Partial<Record<keyof typeof OPTIONAL, string>> {
+    const dir = path.join(modelsDir(), speciesId), out: Record<string, string> = {};
+    for (const [key, tail] of Object.entries({ ...REQUIRED, ...OPTIONAL })) {
+        const file = path.join(dir, speciesId + tail);
+        if (existsSync(file)) out[key] = file.replace(/\\/g, '/');
+        else if (key in REQUIRED) throw Error(`No ${file}: the species' pictures are missing (--textures names the folder of species folders)`);
+    }
+    return out as ReturnType<typeof pictures>;
+}
+
+/** As engine.ts' `config` (tree.json), the pictures by full path. */
+function materialConfig(tree: LinkTree) {
+    const sp = species(tree.recipe.species), f = pictures(tree.recipe.species);
+    const params = presetParams(tree.recipe.species, tree.recipe.preset);
+    for (const [key, v] of Object.entries(tree.recipe.set)) { const keys = key.split('.'), last = keys.pop()!; (keys.reduce<any>((o, k) => o[k], params))[last] = v; }
+    const { normalScale, parallax } = params.bark;
+    return {
+        name: tree.name, heightM: tree.heightM, trunkRadiusM: tree.trunkRadiusM, lodEndM: tree.lodEndM,
+        leaves: { albedo: f.leaf, normal: f.leafNormal, rough: f.leafRough, ao: f.leafAo ?? '', trans: f.leafTrans ?? '',
+            ...(sp.leafTint ? { tint: sp.leafTint } : {}), sheen: sp.leafSheen ?? -1, backFaceView: -1, crownShade: -1 },
+        bark: { albedo: f.bark, normal: f.barkNormal, rough: f.barkRough, ao: f.barkAo ?? '', height: f.barkHeight ?? '',
+            look: { ...sp.barkLook, normalScale, parallax, overrideRelief: true } },
+    };
+}
+
+// ---- the commands ----
+
+type Request = { cmd: string; recipe?: unknown; views?: string[]; maxPx?: number; still?: boolean; out?: string; name?: string };
+
+function controls() {
+    const list = controlList();
+    return {
+        species: Object.entries(list.species).map(([id, s]) => ({ id, name: s.name, presets: s.presets })),
+        groups: list.groups,
+        views: viewList().map(v => { const shot = setsFor([v.view])[0]!.shots[0]!; return { ...v, from: shot.from, at: shot.at }; }),
+    };
+}
+
+function values(recipe: Recipe) {
+    const v = recipeValues(recipe);
+    return { recipe, controls: Object.entries(v.controls).map(([path, value]) => ({ path, value })) };
+}
+
+function tree(req: Request): Uint8Array {
+    const recipe = checkRecipe(req.recipe), t0 = performance.now();
+    const made = makeTree(recipe, path.join(modelsDir(), recipe.species));
+    const ms: { tangents?: number } = {};
+    const header = {
+        name: made.name, recipe, recipeText: JSON.stringify(recipe), heightM: made.heightM, trunkRadiusM: made.trunkRadiusM, lodEndM: made.lodEndM,
+        triangles: made.triangles, levels: Object.entries(made.triangles).map(([name, t]) => ({ name, ...t })), counts: made.counts,
+        config: materialConfig(made), sets: req.views?.length ? setsFor(req.views, { maxPx: req.maxPx || undefined, still: req.still }) : [],
+        ms: { generator: made.ms.generator, tangents: 9999999, pack: 9999999 },
+    };
+    // the times are part of the header, and the buffers are laid out after it: packed with room for them, then
+    // written again with the times in
+    const packed = packTree(made, header, ms);
+    const room = new DataView(packed.buffer).getUint32(4, true);
+    const { meshes } = JSON.parse(new TextDecoder().decode(packed.subarray(8, 8 + room))) as { meshes: unknown };
+    header.ms.tangents = ms.tangents ?? 0;
+    header.ms.pack = Math.max(0, Math.round(performance.now() - t0) - made.ms.generator - header.ms.tangents);
+    const text = new TextEncoder().encode(JSON.stringify({ ...header, meshes }));
+    packed.fill(0x20, 8, 8 + room);
+    packed.set(text, 8);
+    return packed;
+}
+
+/** The wind data as vertex colours, as engine.ts windChannels. */
+function windChannels(mesh: TreeMesh): ShaderChannels {
+    const n = mesh.positions.length / 3, rgba = new Float32Array(n * 4), w = mesh.wind;
+    for (let i = 0; i < n; i++) {
+        const flutter = w[3 * i]!, sway = w[3 * i + 1]!;
+        rgba.set([flutter, sway, flutter || sway ? w[3 * i + 2]! : 0, mesh.shade?.[i] ?? 1], 4 * i);
+    }
+    return { uv2: null, uv3: null, rgba };
+}
+
+/** The Unity 6 part of scripts/engine.ts' export, written by the generator's own writers: <out>/TreeTool/Trees/<name>
+ *  (FBX, tree.json, pictures) and <out>/TreeTool/Shaders, to copy into a project's Assets and build there. */
+function exportTree(req: Request) {
+    const recipe = checkRecipe(req.recipe);
+    if (!req.out) throw Error('export needs out: the folder to write to');
+    const made = makeTree(recipe, path.join(modelsDir(), recipe.species)), sp = species(recipe.species), cfg = materialConfig(made);
+    const name = req.name?.replace(/[^A-Za-z0-9_]+/g, '_') || made.name;
+    const root = path.join(req.out, 'TreeTool'), dir = path.join(root, 'Trees', name);
+    mkdirSync(path.join(dir, 'textures', 'source~'), { recursive: true });
+    for (const d of ['Shaders', 'Editor', 'Runtime']) mkdirSync(path.join(root, d), { recursive: true });
+    writeFileSync(path.join(root, 'Editor', 'TreeToolBuilder.cs'), builderText as string);
+    writeFileSync(path.join(root, 'Runtime', 'TreeToolWind.cs'), windText as string);
+    const lods = made.levels.slice(0, -1).map(l => l.mesh), shadow = made.levels[made.levels.length - 1]!.mesh;
+    const fbx = treeFbx({
+        id: name, build: { lods, heightM: made.heightM, counts: made.counts, stem: [] }, materials: sp.materials, channels: windChannels, stems: false,
+        extra: [{ name: `${name}_Shadow`, mesh: shadow, channels: windChannels(shadow) }],
+    });
+    writeFileSync(path.join(dir, `${name}.fbx`), fbx);
+    const place = (file: string, packed: boolean) => {
+        if (!file) return undefined;
+        const rel = `${packed ? 'textures/source~' : 'textures'}/${path.basename(file)}`;
+        copyFileSync(file, path.join(dir, rel));
+        return rel;
+    };
+    const config = {
+        name, fbx: `${name}.fbx`, heightM: made.heightM, trunkRadiusM: made.trunkRadiusM, lodEndM: made.lodEndM,
+        leaves: { ...cfg.leaves, albedo: place(cfg.leaves.albedo, false), normal: place(cfg.leaves.normal, false), rough: place(cfg.leaves.rough, true), ao: place(cfg.leaves.ao, true), trans: place(cfg.leaves.trans, true) },
+        bark: { ...cfg.bark, albedo: place(cfg.bark.albedo, false), normal: place(cfg.bark.normal, false), rough: place(cfg.bark.rough, true), ao: place(cfg.bark.ao, true), height: place(cfg.bark.height, true) },
+        ...(Object.keys(recipe.set).length ? { paramOverrides: recipe.set } : {}),
+    };
+    for (const k of ['sheen', 'backFaceView', 'crownShade'] as const) if (config.leaves[k] === -1) delete (config.leaves as Record<string, unknown>)[k];
+    writeFileSync(path.join(dir, `${name}.tree.json`), JSON.stringify(config, null, 2) + '\n');
+    writeFileSync(path.join(dir, 'recipe.json'), JSON.stringify(recipe, null, 1) + '\n');
+    writeFileSync(path.join(root, 'Shaders', 'TreeToolLeaves.shadergraph'), leavesGraph(made.heightM));
+    writeFileSync(path.join(root, 'Shaders', 'TreeToolBark.shadergraph'), barkGraph(made.heightM));
+    return { ok: true, name, folder: dir.replace(/\\/g, '/'), fbxBytes: fbx.length, triangles: made.triangles, heightM: made.heightM, recipe };
+}
+
+function answer(req: Request): Uint8Array | object {
+    switch (req.cmd) {
+        case 'controls': return controls();
+        case 'values': return values(checkRecipe(req.recipe));
+        case 'sets': return { sets: setsFor(req.views ?? [], { maxPx: req.maxPx || undefined, still: req.still }) };
+        case 'tree': return tree(req);
+        case 'export': return exportTree(req);
+        default: throw Error(`No command '${req.cmd}' (controls, values, sets, tree, export)`);
+    }
+}
+
+async function serve() {
+    const out = Bun.stdout.writer();
+    const send = (bytes: Uint8Array) => {
+        const head = new Uint8Array(4);
+        new DataView(head.buffer).setUint32(0, bytes.length, true);
+        out.write(head); out.write(bytes);
+        return out.flush();
+    };
+    for await (const line of console) {
+        if (!line.trim()) continue;
+        let reply: Uint8Array | object;
+        try { reply = answer(JSON.parse(line) as Request); }
+        catch (e) { reply = { ok: false, error: (e as Error).message }; }
+        await send(reply instanceof Uint8Array ? reply : new TextEncoder().encode(JSON.stringify(reply)));
+    }
+}
+
+if (args[0] === 'serve') await serve();
+else if (args[0] === 'once') {
+    // one request from the command line, the answer to stdout (JSON) or to --to <file> (a tree's buffers)
+    const reply = answer(JSON.parse(args[1] ?? '{}') as Request);
+    if (reply instanceof Uint8Array) { const to = flag('to'); if (to) writeFileSync(to, reply); console.log(JSON.stringify({ ok: true, bytes: reply.length, to })); }
+    else console.log(JSON.stringify(reply, null, 1));
+} else process.exit(await client(args));

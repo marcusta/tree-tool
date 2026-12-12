@@ -34,9 +34,13 @@ interface LabSet { empty?: boolean; woodOnly?: boolean; lod?: number; sunScale?:
 export interface SendSet { name: string; woodOnly: boolean; lod: number; sunScale: number; skyScale: number; sunShadows: boolean; near: number; hideGround: boolean; still: boolean;
     leafProps: { name: string; value?: number; vector?: number[] }[]; shots: Required<Shot>[] }
 
+let labSetsGiven: { shotSets: Record<string, LabSet> } | null = null;
+/** lab-sets.json handed in by a program built into one file (scripts/lab-app), which has no repo to read it from. */
+export const useLabSets = (json: unknown) => { labSetsGiven = json as { shotSets: Record<string, LabSet> }; };
+
 /** lab-sets.json's shot sets that hold fixed cameras for a whole tree, read as the file is now. */
 export function labSets(): Record<string, LabSet & { shots: Shot[] }> {
-    const all = JSON.parse(readFileSync(path.join(repo, 'scripts', 'lab-sets.json'), 'utf8')).shotSets as Record<string, LabSet>;
+    const all = (labSetsGiven ?? JSON.parse(readFileSync(path.join(repo, 'scripts', 'lab-sets.json'), 'utf8'))).shotSets as Record<string, LabSet>;
     return Object.fromEntries(Object.entries(all).filter(([, s]) => !s.empty && s.shots?.length)) as Record<string, LabSet & { shots: Shot[] }>;
 }
 

@@ -1,0 +1,117 @@
+# Tree lab app: the lab as a program of its own
+
+The tree lab scene (Unity 6 HDRP: the lab's light, ground and views) built as a Windows program, with the tree
+generator beside it as a second program. Nothing else is needed to run it: no Unity editor, no browser, no Bun.
+
+```
+TreeLab/
+  TreeLab.exe          the lab scene and the panel (a Unity player)
+  treegen.exe          the generator, the control list, the lab's views, the export writers; also the command line
+  models/<species>/    the species' pictures (leaf atlas, bark, normal, roughness ...)
+```
+
+- **A person** starts `TreeLab.exe`: the tree stands in the lab's light, the panel on the right has species, preset,
+  seed and every slider of `packages/trees/controls.ts`. A change is sent when the pointer is let go. Drag in the view
+  turns it, shift-drag lifts it, the wheel moves nearer. **Save tree** writes the tree as `scripts/engine.ts` exports
+  it for Unity 6 (FBX, tree.json, pictures, shader graphs, the builder script) with `recipe.json` beside it.
+- **An agent** uses `treegen.exe`: `treegen show park-broadleaf/park --seed 3 --set crownRadiusM=6 --views form-front`
+  prints one JSON object with the pictures' files, the triangles per level and the times. When no app is running it
+  starts one (`--headless`: without a window; `--exit`: and closes it afterwards).
+- Both go through the app's **HTTP API** on 127.0.0.1 (port 5194): the panel calls the same commands.
+
+## Build it
+
+```
+bun scripts/lab-app/build.ts --player
+```
+
+needs Bun, a Unity 6 editor and a tree lab project (a Unity 6 HDRP project with `Assets/TreeToolLab/TreeLab.unity`
+and the Tree Tool shader graphs; default `C:/gspro_courses/TreeLabLink`, or `--project`), which must not be open in
+Unity. It
+
+1. builds `treegen.exe` from `scripts/lab-app/treegen.ts` (`bun build --compile`),
+2. copies the app's Unity scripts (`scripts/unity-lab-app`) into the project's `Assets/TreeToolLabApp`,
+3. has Unity make the app's scene and the player: `<project>/Builds/TreeLab/TreeLab.exe`,
+4. puts `treegen.exe` and the pictures (`--models`, default `../tree-tool-models/models`) beside it.
+
+Without `--player` it does 1, 2 and 4 only; with the project open, build the player there
+(**Tools > Tree Tool > Lab app > Build Windows player**) and run `build.ts` once more to put the generator beside it.
+In the editor the app also runs in play mode in `Assets/TreeToolLabApp/TreeLabApp.unity`.
+
+The folder `Builds/TreeLab` is the whole program: copy or zip it.
+
+## The agent's command
+
+```
+treegen show <species>/<preset> [--seed n] [--set path=value]... [--views a,b] [--out folder] [--max-px n] [--still]
+treegen save <species>/<preset> [--seed n] [--set path=value]... --out <folder> [--name <file name>]
+treegen values <species>/<preset> [--seed n] [--set path=value]...
+treegen status | controls | views | quit
+        [--port n] [--app <TreeLab.exe>] [--headless] [--exit]
+```
+
+`--set` takes what `scripts/engine.ts --set` takes. Views are `<set>-<shot>` of `scripts/lab-sets.json` (every set with
+fixed shots), as built into the program: `treegen views` lists them.
+
+## The API
+
+`GET /status`, `GET /controls`, `GET /print`; `POST /values`, `/show`, `/shoot`, `/screenshot`, `/save`, `/prefab`,
+`/quit` with a JSON object as body and the header `X-Tree-Lab` (any value). The list with every field is at the top of
+`scripts/unity-lab-app/Runtime/TreeLabApp.cs`.
+
+```
+curl -X POST -H "X-Tree-Lab: 1" http://127.0.0.1:5194/show -d '{"recipe":{"species":"park-broadleaf","preset":"park","seed":1,"set":{}},"views":["form-front"],"outDir":"C:/tmp/pictures"}'
+```
+
+An MCP server would be a thin adapter on this API (not built): tools `show_tree` (recipe and views in; the pictures
+as images and the numbers out), `list_controls`, `list_views`, `save_tree`, `status`, each one call; it starts the app
+without a window when none answers, as `treegen show --headless` does.
+
+## How it is put together
+
+- **The generator runs as its own program**, started by the app and spoken to over stdin and stdout (a JSON line in;
+  a length and the bytes out). It is the repo's TypeScript as it is (`packages/trees`, the export writers, the lab's
+  views, `scripts/lab-link/tree.ts` for the mesh buffers and tangents) compiled by Bun into one file. The app needs
+  Unity's Mono scripting backend for it (IL2CPP cannot start a program).
+- **The app has no editor code** (`scripts/unity-lab-app/Runtime`): `TreeLabCore.cs` builds the meshes from the
+  buffers, places them as `TreeToolBuilder.SavePrefab` sets up a prefab and shoots as `TreeLab.Shoot` does;
+  `TreeLabMaterials.cs` is the run-time twin of `TreeToolBuilder.Build`'s textures and materials (pictures read from
+  disk, mask maps packed, mip levels made as the importer makes them); `TreeLabApp.cs` holds the generator, the API and
+  the view; `TreeLabPanel.cs` is the panel (run-time UI Toolkit), built from the generator's control list.
+- **The editor is needed once**, to build (`scripts/unity-lab-app/Editor/TreeLabAppBuild.cs`): the app's scene is the
+  lab scene with the app's object in it, two material templates made from the Tree Tool shader graphs, so that
+  the player holds the shaders with the right keywords, and an event system with the Input System package's module
+  (without it the panel gets no pointer in a player).
+- **`TreeLabMaterials.cs` follows `TreeToolBuilder.Build` by hand**: when the builder sets a new value, the twin must
+  too. `GET /print` for the shown tree and for the built prefab (`POST /prefab`) shows a value that differs.
+- **Save** is the generator's own writers: the same files `scripts/engine.ts` writes under `unity/TreeTool`, byte for
+  byte (checked for one recipe), plus `recipe.json`. Making the prefab from them still takes a Unity 6 HDRP project:
+  copy `TreeTool` into its `Assets`, then Tools > Tree Tool > Build trees.
+
+## Measured (2026-12-12, one machine: Windows 11, RTX 5070 Ti, Unity 6000.3.10f1, HDRP 17.3)
+
+| | |
+|---|---|
+| The program's folder | 303 MB (Unity player 185, `treegen.exe` 94, park-broadleaf's pictures 23); 138 MB zipped |
+| Player build | 175 s the first time, 5 to 13 s after a script change |
+| Start | the API answers 2.4 to 3.6 s after the program is started; the first tree is drawn about 1.5 s later (the pictures are read once, 0.7 s) |
+| A slider let go, until the new tree is drawn | 445 to 511 ms: generator 360 to 425, tangents 40 to 55, packing 15, pipe 5, meshes 4, the frame 10 to 15 |
+| Without a window (`--headless --exit`) | HDRP renders in `-batchmode`; start, one tree, four pictures and exit took 13 s |
+| Run-time tree against the built prefab, four views | mean difference 0.2 to 1.2 of 255 a pixel; the same sky and leaf share to 0.4 % |
+| The player against the editor, the same run-time tree | mean difference 0.04 to 0.08 of 255 |
+| Save from the player | every file the same as the generator program's export; that export the same as `scripts/engine.ts`'s for one recipe |
+
+The run-time tree and the prefab differ where a leaf's edge crosses a pixel: the app's atlas is not compressed and the
+prefab's is BC7. Material values, LOD group, mesh bounds and counts print the same (`GET /print`).
+
+Checked with a pointer driven from a script, not by a person: the seed button and a slider drag send a tree when let
+go, the view turns and the wheel moves it. One of two slider drags did not take and the panel scrolled once: try it by
+hand.
+
+## What is not the same as a built prefab
+
+- Textures are not compressed in the app (the importer makes BC7 and BC5): about four times the texture memory.
+- A prefab in a player has its normals, tangents and UVs packed to 16 bits (the player's vertex compression); the
+  run-time tree keeps 32.
+- Pictures over 2048 px are not scaled down.
+- `scripts/engine.ts` flags that are not part of a recipe (`--leaf-back-face-view` and the like) are not passed on.

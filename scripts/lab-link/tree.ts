@@ -83,12 +83,18 @@ export function checkRecipe(input: unknown): Recipe {
 /** The recipe as engine.ts arguments (after the target): what Save and a later rebuild pass on. */
 export const engineArgs = (r: Recipe): string[] => ['--seed', String(r.seed), ...Object.entries(r.set).flatMap(([k, v]) => ['--set', `${k}=${v}`])];
 
+let engineText: string | null = null;
+/** engine.ts' text handed in by a program built into one file (scripts/lab-app), which has no repo to read it from. */
+export const useEngineText = (text: string) => { engineText = text; };
+
 /** engine.ts' shadow level, read from its text: importing the file would run the export. */
 function shadowLod(): TreeLodSpec {
-    const text = readFileSync(path.join(repo, 'scripts', 'engine.ts'), 'utf8');
+    const text = engineText ?? readFileSync(path.join(repo, 'scripts', 'engine.ts'), 'utf8');
     const m = /export const SHADOW_LOD: TreeLodSpec = (\{[^}]*\});/.exec(text);
     if (!m) throw Error('scripts/engine.ts no longer holds SHADOW_LOD as one object literal: scripts/lab-link/tree.ts reads it from there');
-    return new Function(`return (${m[1]});`)() as TreeLodSpec;
+    const spec: Record<string, number> = {};
+    for (const [, key, value] of m[1]!.matchAll(/(\w+)\s*:\s*(-?[\d.]+)/g)) spec[key!] = Number(value);
+    return spec as unknown as TreeLodSpec;
 }
 
 /** Where the species' pictures for the engine export are: the models repo beside this one, as scripts/lab.ts has it. */

@@ -1,0 +1,92 @@
+// The agent's command for the tree lab app: a thin client of the app's own HTTP API (the same commands its panel
+// uses). Part of the generator program (treegen.ts), so one file is both.
+//
+//   treegen show <species>/<preset> [--seed <n>] [--set <path>=<value>]... [--views <view>,...] [--out <folder>]
+//           [--max-px <n>] [--still]
+//       The tree shown in the app and shot from the lab's views: one JSON object with the pictures' files, the
+//       triangles per level and the times.
+//   treegen save <species>/<preset> [--seed ..] [--set ..]... --out <folder> [--name <file name>]
+//       The tree exported for Unity 6 (FBX, tree.json, pictures, shader graphs; recipe.json beside them).
+//   treegen status | controls | views | quit
+//   treegen values <species>/<preset> [--seed ..] [--set ..]...
+//
+//   --port <n>        the app's port (default 5194, or TREE_LAB_PORT)
+//   --app <exe>       start the app when none answers (default: TreeLab.exe beside this program)
+//   --headless        when starting it: no window (-batchmode); with --exit it is closed again after the command
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import type { Recipe } from '../lab-link/tree';
+
+export async function client(args: string[]): Promise<number> {
+    const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
+    const port = Number(flag('port') ?? process.env.TREE_LAB_PORT ?? 5194), base = `http://127.0.0.1:${port}`;
+    const command = args[0];
+    if (!command || command === '--help' || command === 'help') {
+        console.log('treegen show|save|values <species>/<preset> [--seed n] [--set path=value]... [--views a,b] [--out folder] [--max-px n] [--still]\ntreegen status|controls|views|quit   [--port n] [--app TreeLab.exe] [--headless] [--exit]');
+        return command ? 0 : 1;
+    }
+    const call = async (route: string, body?: unknown, timeoutS = 300): Promise<any> => {
+        const r = await fetch(`${base}/${route}`, body === undefined ? { signal: AbortSignal.timeout(5000) }
+            : { method: 'POST', body: JSON.stringify(body), headers: { 'X-Tree-Lab': '1', 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(timeoutS * 1000) });
+        return r.json();
+    };
+    const up = async () => { try { return (await call('status')).ok === true; } catch { return false; } };
+
+    let started: ReturnType<typeof Bun.spawn> | null = null, startMs = 0;
+    if (!(await up())) {
+        const exe = flag('app') ?? path.join(path.dirname(process.execPath), 'TreeLab.exe');
+        if (command === 'quit') { console.log(JSON.stringify({ ok: true, running: false })); return 0; }
+        if (!existsSync(exe)) { console.error(`No tree lab app answers on port ${port}, and there is no ${exe} to start (--app names it).`); return 1; }
+        const t0 = performance.now();
+        started = Bun.spawn([exe, ...(args.includes('--headless') ? ['-batchmode'] : []), '-treelab-port', String(port), '-logFile', path.join(path.dirname(exe), 'TreeLab.log'), ...(args.includes('--headless') ? [] : ['-screen-width', '1600', '-screen-height', '900', '-screen-fullscreen', '0'])], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', windowsHide: false, detached: true } as never);
+        started.unref();   // the app stays when this command ends
+        while (!(await up())) {
+            if (started.exitCode !== null) { console.error(`${exe} ended (exit ${started.exitCode}) before it answered: see TreeLab.log beside it.`); return 1; }
+            if (performance.now() - t0 > 180_000) { console.error(`${exe} did not answer on port ${port} within 3 minutes.`); return 1; }
+            await Bun.sleep(100);
+        }
+        startMs = Math.round(performance.now() - t0);
+    }
+
+    const recipe = (): Recipe => {
+        const target = args.slice(1).find(a => !a.startsWith('--') && a.includes('/'));
+        if (!target) throw Error(`${command} takes <species>/<preset>`);
+        const [species, preset] = target.split('/') as [string, string];
+        const set: Record<string, number | boolean> = {};
+        args.forEach((a, i) => {
+            if (a !== '--set') return;
+            const raw = args[i + 1] ?? '', eq = raw.indexOf('=');
+            if (eq <= 0) throw Error(`--set takes <path>=<value>, not '${raw}'`);
+            const text = raw.slice(eq + 1).trim();
+            set[raw.slice(0, eq).trim()] = text === 'true' ? true : text === 'false' ? false : Number(text);
+        });
+        return { species, preset, seed: Number(flag('seed') ?? 1), set };
+    };
+
+    let reply: any;
+    try {
+        if (command === 'status' || command === 'controls') reply = await call(command);
+        else if (command === 'views') reply = (await call('controls')).views;
+        else if (command === 'quit') reply = await call('quit', {});
+        else if (command === 'values') reply = await call('values', { recipe: recipe() });
+        else if (command === 'show') reply = await call('show', {
+            recipe: recipe(), views: (flag('views') ?? 'form-front').split(',').filter(Boolean), maxPx: flag('max-px') ? Number(flag('max-px')) : 0, still: args.includes('--still'),
+            outDir: path.resolve(flag('out') ?? 'treelab-pictures').replace(/\\/g, '/'),
+        });
+        else if (command === 'save') {
+            if (!flag('out')) throw Error('save needs --out <folder>');
+            reply = await call('save', { recipe: recipe(), out: path.resolve(flag('out')!).replace(/\\/g, '/'), name: flag('name') ?? '' });
+        } else throw Error(`No command '${command}' (show, save, values, status, controls, views, quit)`);
+    } catch (e) {
+        reply = { ok: false, error: (e as Error).message };
+    }
+    if (started) {
+        reply = { ...reply, app: { started: true, headless: args.includes('--headless'), startMs } };
+        if (args.includes('--exit')) {
+            try { await call('quit', {}); } catch { /* it is gone */ }
+            for (let i = 0; i < 100 && await up(); i++) await Bun.sleep(100);   // until it no longer answers
+        }
+    }
+    console.log(JSON.stringify(reply, null, 1));
+    return reply?.ok === false ? 1 : 0;
+}
