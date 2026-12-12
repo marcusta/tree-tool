@@ -17,6 +17,13 @@
 //       level lines and the numbers), the wood alone, no wind, one detail level forced. Without flags: the look as
 //       it is. The views `scale` and `scale-bare` of show are the lab's scale pictures of the tree.
 //
+//   treegen view [--from <side>] [--turn 45|-45] [--height low|level|high|top] [--distance <m>]
+//       Where the window's camera stands round the tree, turned to its middle: the side (front, front-right, right,
+//       back-right, back, back-left, left, front-left; front: where the scale's reader stands), or a turn of so
+//       many degrees round the tree to the right (to the next whole step), the height (low: a person's eye, 1.7 m up; level: the middle's height; high: 35 degrees
+//       above; top: straight over) and the metres to the tree's middle. What is left out stays. Without flags:
+//       where it stands now, also in words (name: "front-right, low, 30.0 m").
+//
 //   treegen seeds <species>/<preset> [--from <seed>] [--count 12] [--seeds 3,9,40] [--max-px 260] [--out <dir>]
 //       The recipe at many seeds (the size and --set flags as for show): a small picture of each, seed-<n>.png, and
 //       all of them on one sheet, seeds.png, each with its seed in its corner. The last seed stays shown.
@@ -45,7 +52,7 @@ export async function client(args: string[]): Promise<number> {
     const port = Number(flag('port') ?? process.env.TREE_LAB_PORT ?? 5194), base = `http://127.0.0.1:${port}`;
     const command = args[0];
     if (!command || command === '--help' || command === 'help') {
-        console.log('treegen show|save|values <species>/<preset> [--seed n] [--set path=value]... [--height m] [--width m] [--branches-from m] [--views a,b] [--out folder] [--max-px n] [--still]\ntreegen fit <species>/<preset> --height m [--width m] [--branches-from m] [--seed n] [--set path=value]...   (no app needed)\ntreegen seeds <species>/<preset> [--from n] [--count 12] [--seeds a,b,c] [--max-px 260] [--out dir]\ntreegen keep [--name label] | keep --drop\ntreegen compare [--out file] [--max-px 1600]\ntreegen look [--scale on|off] [--leaves on|off] [--wind on|off] [--lod n|auto]\ntreegen status|controls|views|quit   [--port n] [--app TreeLab.exe] [--headless] [--exit]');
+        console.log('treegen show|save|values <species>/<preset> [--seed n] [--set path=value]... [--height m] [--width m] [--branches-from m] [--views a,b] [--out folder] [--max-px n] [--still]\ntreegen fit <species>/<preset> --height m [--width m] [--branches-from m] [--seed n] [--set path=value]...   (no app needed)\ntreegen seeds <species>/<preset> [--from n] [--count 12] [--seeds a,b,c] [--max-px 260] [--out dir]\ntreegen keep [--name label] | keep --drop\ntreegen compare [--out file] [--max-px 1600]\ntreegen view [--from front|front-right|right|...] [--turn 45|-45] [--height low|level|high|top] [--distance m]\ntreegen look [--scale on|off] [--leaves on|off] [--wind on|off] [--lod n|auto]\ntreegen status|controls|views|quit   [--port n] [--app TreeLab.exe] [--headless] [--exit]');
         return command ? 0 : 1;
     }
     const call = async (route: string, body?: unknown, timeoutS = 300): Promise<any> => {
@@ -128,6 +135,22 @@ export async function client(args: string[]): Promise<number> {
                 look.lod = lod === 'auto' ? -1 : Number(lod);
             }
             reply = await call('look', look);
+        }
+        else if (command === 'view') {
+            const view: Record<string, string | number> = {};
+            if (flag('from') !== undefined) view.from = flag('from')!;
+            if (flag('height') !== undefined) view.height = flag('height')!;
+            const turn = flag('turn');
+            if (turn !== undefined) {
+                if (!Number(turn)) throw Error(`--turn takes degrees (45, -45), not '${turn}'`);
+                view.turn = Number(turn);
+            }
+            const far = flag('distance');
+            if (far !== undefined) {
+                if (!(Number(far) > 0)) throw Error(`--distance takes metres, not '${far}'`);
+                view.distance = Number(far);
+            }
+            reply = await call('view', view);
         }
         else if (command === 'seeds') {
             const list = flag('seeds')?.split(',').filter(Boolean).map(Number);

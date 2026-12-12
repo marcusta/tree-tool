@@ -7,7 +7,7 @@
 //     (treegen show ...) and anything else use alike.
 // No UnityEditor: runs in the editor's play mode and in a built player.
 //
-//   GET  /status      what is shown, the last times
+//   GET  /status      what is shown, the last times, where the window's camera stands (view)
 //   GET  /controls    species with presets, slider groups, views (the generator's, as data)
 //   POST /values      { recipe }: the recipe's value for every slider
 //   POST /show        { recipe, size?, views?: [..], maxPx?, still?, outDir?, frame? }: the tree shown; with views, shot to
@@ -30,7 +30,19 @@
 //                     are shown, and wears the same look. { drop: true } takes it away. One at a time.
 //   POST /compare     { file, maxPx? }: the kept tree and the shown one side by side in one picture, no perspective.
 //   POST /panel       { name }: one of the panel's buttons pressed (another, gallery, gallery-next,
-//                     gallery-earlier, gallery-close, keep, swap, drop): the window set up for the person at it, without a mouse.
+//                     gallery-earlier, gallery-close, keep, swap, drop, frame): the window set up for the person at it, without a mouse.
+//   POST /view        { from?, turn?, height?: low|level|high|top, distance? }: the window's camera stood round the
+//                     tree and turned to its middle. from: the side it stands on, one of eight 45 degrees apart
+//                     (front, front-right, right, back-right, back, back-left, left, front-left; front: where the
+//                     scale's reader stands); turn: degrees round the tree to the right (45, -45), to the next whole
+//                     step of that size; height: low = a person's eye, 1.7 m over the ground, level = the
+//                     middle's height, high = 35 degrees above it, top = straight over it; distance: metres from the
+//                     camera to the tree's middle. What is left out stays as it is. {}: nothing moved. The answer
+//                     tells where the camera stands, and in words (name: "front-right, low, 30.0 m").
+//   POST /input       { x?, y?, dx?, dy?, wheel?, left?, right?, middle?, keys?: ["W", "LeftShift"] }: a mouse and a
+//                     keyboard state handed to the app's own input (window pixels from the bottom left), as if the
+//                     person held them, until the next one; nothing of the machine's own pointer is touched. For
+//                     checking the view's handling without a hand on the mouse.
 //   POST /screenshot  { file }: the window as it is, panel and all, as a PNG
 //   POST /shoot       { views, maxPx?, still?, outDir }: pictures of what stands in the lab now
 //   POST /prefab      {}: the built prefab the app was given to compare with, in the shown tree's place
@@ -64,7 +76,7 @@ namespace TreeTool.LabApp
         /// <summary>With a size asked: asked against built, row by row (null rows: no size was asked). And the tree's measures.</summary>
         public Fit fit; public Built built;
     }
-    [Serializable] class ApiRequest { public string[] views; public int maxPx; public bool still, frame, drop; public string outDir, @out, name, file; }
+    [Serializable] class ApiRequest { public string[] views; public int maxPx; public bool still, frame, drop; public string outDir, @out, name, file, from, height; public float distance, turn; }
     [Serializable] class GalleryRequest { public int[] seeds; public int count = 12, from = 1, px = 260, columns = 6; public string dir; }
     [Serializable] class ShowReply { public ShowResult result; }
     /// <summary>One seed of the gallery: its picture and what the tree measured.</summary>
@@ -76,7 +88,8 @@ namespace TreeTool.LabApp
     /// <summary>How the tree is shown: what stands beside it for scale, its leaves, the wind, one level forced (-1: the
     /// level its distance gives).</summary>
     [Serializable] public class Look { public bool scale; public bool leaves = true; public bool wind = true; public int lod = -1; }
-    [Serializable] class StatusReply { public bool ok = true; public string app = "tree lab", unity, tree, recipe, generator; public bool batchMode, focused; public int pointerDowns; public float startMs; public ShowMs last; public Level[] levels; public Fit fit; public Built built; public Look look; public KeptInfo kept; }
+    [Serializable] class StatusReply { public bool ok = true; public string app = "tree lab", unity, tree, recipe, generator; public bool batchMode, focused; public int pointerDowns; public float startMs; public ShowMs last; public Level[] levels; public Fit fit; public Built built; public Look look; public KeptInfo kept; public ViewNow view; }
+    [Serializable] class ViewNow { public string name, side, height; public Vector3 from, at; public float yaw, pitch, distance, treeDistance, heightM; public bool aimed, flying; }
 
     public class TreeLabApp : MonoBehaviour
     {
@@ -284,6 +297,142 @@ namespace TreeTool.LabApp
             view.transform.position = viewAt - rot * Vector3.forward * viewDistance;
             view.transform.rotation = rot;
         }
+
+        Vector3 ViewFrom => viewAt - Quaternion.Euler(viewPitch, viewYaw, 0f) * Vector3.forward * viewDistance;
+
+        /// <summary>The camera turned where it stands (degrees): the point it orbits swings with it.</summary>
+        public void TurnInPlace(float yaw, float pitch)
+        {
+            var from = ViewFrom;
+            viewYaw += yaw; viewPitch = Mathf.Clamp(viewPitch + pitch, -89f, 89f);
+            viewAt = from + Quaternion.Euler(viewPitch, viewYaw, 0f) * Vector3.forward * viewDistance;
+        }
+
+        /// <summary>The camera moved, metres: x to its right, z the way it looks, y straight up. It stays over the ground.</summary>
+        public void Fly(Vector3 by)
+        {
+            var d = Quaternion.Euler(viewPitch, viewYaw, 0f) * new Vector3(by.x, 0f, by.z) + Vector3.up * by.y;
+            d.y = Mathf.Max(d.y, 0.05f - ViewFrom.y);
+            viewAt += d;
+        }
+
+        /// <summary>The view slid in its own plane, as shares of the distance to the point it orbits.</summary>
+        public void Pan(float right, float up)
+        {
+            var rot = Quaternion.Euler(viewPitch, viewYaw, 0f);
+            viewAt += (rot * Vector3.right * right + rot * Vector3.up * up) * viewDistance;
+        }
+
+        /// <summary>After flying: the point the view orbits put at the tree's depth along the line of sight, so a
+        /// drag turns round what is looked at.</summary>
+        public void OrbitAtTree()
+        {
+            if (!TreeLabCore.TreeBox(out var box)) return;
+            Vector3 from = ViewFrom, middle = box.center;
+            var forward = Quaternion.Euler(viewPitch, viewYaw, 0f) * Vector3.forward;
+            viewDistance = Mathf.Clamp(Vector3.Dot(middle - from, forward), 1f, 400f);
+            viewAt = from + forward * viewDistance;
+        }
+
+        /// <summary>The middle of the shown tree (of its box); the point the view orbits with no tree.</summary>
+        public Vector3 TreeMiddle => TreeLabCore.TreeBox(out var box) ? box.center : viewAt;
+        /// <summary>Metres from the window's camera to the tree's middle.</summary>
+        public float TreeDistance => (ViewFrom - TreeMiddle).magnitude;
+        /// <summary>The window's camera over the ground, metres.</summary>
+        public float ViewHeight => ViewFrom.y;
+
+        public const float EyeHeight = 1.7f;
+        /// <summary>The eight sides to stand on, 45 degrees apart, the way a turn to the right goes.</summary>
+        public static readonly string[] Sides = { "front", "front-right", "right", "back-right", "back", "back-left", "left", "front-left" };
+        public static readonly string[] Heights = { "low", "level", "high", "top" };
+
+        // the compass angle of the front: where the scale's reader stands, seen from the tree
+        static float FrontAz { get { var f = TreeLabCore.Forward; return Mathf.Atan2(-f.x, -f.z) * Mathf.Rad2Deg; } }
+
+        /// <summary>Where the camera stands, seen from the tree's middle: degrees round it from the front (90: the
+        /// right side), degrees over the middle, metres off.</summary>
+        void Standing(out float sideDeg, out float over, out float d)
+        {
+            var off = ViewFrom - TreeMiddle;
+            d = off.magnitude;
+            var az = new Vector2(off.x, off.z).magnitude > 0.01f * Mathf.Max(1f, d) ? Mathf.Atan2(off.x, off.z) * Mathf.Rad2Deg : FrontAz;
+            sideDeg = Mathf.Repeat(FrontAz - az, 360f);
+            over = Mathf.Asin(Mathf.Clamp(off.y / Mathf.Max(d, 0.001f), -1f, 1f)) * Mathf.Rad2Deg;
+        }
+
+        // the angle over the middle that puts the camera at a person's eye
+        float LowOver(float d) => Mathf.Asin(Mathf.Clamp((EyeHeight - TreeMiddle.y) / d, -0.98f, 0.98f)) * Mathf.Rad2Deg;
+
+        /// <summary>The camera stood round the tree and turned to its middle. side: one of Sides, as the scale's
+        /// reader sees the tree; height: low (a person's eye), level (the middle's height), high (35 degrees above
+        /// the middle) or top; distance: metres to the middle; turn: degrees round the tree to the right (minus: to
+        /// the left), to the next whole step of that size. Empty or 0: as it stands now.</summary>
+        public void StandAround(string side, string height, float distance, float turn = 0f)
+        {
+            if (!string.IsNullOrEmpty(side) && Array.IndexOf(Sides, side) < 0) throw new Exception($"no side '{side}' ({string.Join(", ", Sides)})");
+            if (!string.IsNullOrEmpty(height) && Array.IndexOf(Heights, height) < 0) throw new Exception($"no height '{height}' ({string.Join(", ", Heights)})");
+            Standing(out var sideDeg, out var over, out var was);
+            var middle = TreeMiddle;
+            var d = Mathf.Clamp(distance > 0f ? distance : was, 0.5f, 400f);
+            if (!string.IsNullOrEmpty(side)) sideDeg = 45f * Array.IndexOf(Sides, side);
+            if (turn != 0f)
+            {
+                // from between two steps, to the one ahead
+                float step = Mathf.Abs(turn), at = sideDeg / step;
+                sideDeg = step * (Mathf.Abs(at - Mathf.Round(at)) < 0.02f ? Mathf.Round(at) + Mathf.Sign(turn) : turn > 0f ? Mathf.Ceil(at) : Mathf.Floor(at));
+            }
+            switch (height)
+            {
+                case "low": over = LowOver(d); break;
+                case "level": over = 0f; break;
+                case "high": over = 35f; break;
+                case "top": over = 89f; break;
+            }
+            // no nearer the ground than a hand's width: the angle over the middle gives way, the distance stays
+            over = Mathf.Max(over, Mathf.Asin(Mathf.Clamp((0.05f - middle.y) / d, -1f, 1f)) * Mathf.Rad2Deg);
+            LookFrom(middle + Quaternion.Euler(-over, FrontAz - sideDeg, 0f) * Vector3.forward * d, middle, viewFov);
+            viewBeforeScale = null;
+        }
+
+        /// <summary>One height up or down (low, level, high, top); from between two, to the next that way.</summary>
+        public void StepHeight(int dir)
+        {
+            var now = Array.IndexOf(Heights, HeightNow);
+            if (now >= 0) { var to = Mathf.Clamp(now + dir, 0, Heights.Length - 1); if (to != now) StandAround(null, Heights[to], 0f); return; }
+            Standing(out _, out var over, out var d);
+            var overs = new[] { LowOver(d), 0f, 35f, 89f };
+            if (dir > 0) { for (var i = 0; i < overs.Length; i++) if (overs[i] > over + 0.5f) { StandAround(null, Heights[i], 0f); return; } }
+            else for (var i = overs.Length - 1; i >= 0; i--) if (overs[i] < over - 0.5f) { StandAround(null, Heights[i], 0f); return; }
+        }
+
+        /// <summary>The camera looks at the tree's middle (within two degrees): the names below say what is seen.</summary>
+        public bool Aimed { get { var to = TreeMiddle - ViewFrom; return to.sqrMagnitude < 1e-4f || Vector3.Angle(Quaternion.Euler(viewPitch, viewYaw, 0f) * Vector3.forward, to) < 2f; } }
+        /// <summary>The side the camera stands on when it is one of the eight (within a degree and a half), else "".</summary>
+        public string SideNow { get { Standing(out var s, out var over, out _); var k = Mathf.RoundToInt(s / 45f); return over < 87f && Mathf.Abs(s - k * 45f) < 1.5f ? Sides[k % 8] : ""; } }
+        /// <summary>The height the camera stands at when it is one of the four, else "".</summary>
+        public string HeightNow { get { Standing(out _, out var over, out _); return over > 87f ? "top" : Mathf.Abs(ViewFrom.y - EyeHeight) < 0.06f ? "low" : Mathf.Abs(over) < 1f ? "level" : Mathf.Abs(over - 35f) < 1f ? "high" : ""; } }
+
+        /// <summary>Where the camera stands, in words: "front-right, low, 30.0 m"; off a step, the nearest side and
+        /// the degrees past it ("front +12°") and the degrees over or under the middle; "free" in front when it
+        /// does not look at the tree.</summary>
+        public string ViewName()
+        {
+            Standing(out var s, out var over, out var d);
+            var k = Mathf.RoundToInt(s / 45f); var past = s - k * 45f;
+            var side = over > 87f ? "" : Sides[k % 8] + (Mathf.Abs(past) < 1.5f ? "" : (past > 0f ? " +" : " \u2212") + Mathf.Abs(past).ToString("0") + "\u00b0") + ", ";
+            var height = HeightNow;
+            if (height == "") height = Mathf.Abs(over).ToString("0") + "\u00b0 " + (over >= 0f ? "above" : "below");
+            return (Aimed ? "" : "free, ") + side + height + ", " + d.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m";
+        }
+
+        string ViewJson() => JsonUtility.ToJson(NowView());
+        ViewNow NowView() => new ViewNow { name = ViewName(), side = SideNow, height = HeightNow, aimed = Aimed, from = ViewFrom, at = viewAt, yaw = viewYaw, pitch = viewPitch, distance = viewDistance, treeDistance = TreeDistance, heightM = ViewHeight, flying = Flying };
+
+        /// <summary>The window's camera back square on to all that stands in the lab.</summary>
+        public void FrameView() { viewBeforeScale = null; FrameAll(false); }
+
+        /// <summary>The window is being flown (the panel says so; /status tells it on).</summary>
+        public bool Flying;
 
         /// <summary>The view put where a lab shot's camera stands.</summary>
         public void LookFrom(Vector3 from, Vector3 at, float fov)
@@ -529,6 +678,7 @@ namespace TreeTool.LabApp
                     unity = Application.unityVersion, batchMode = Application.isBatchMode, focused = Application.isFocused, pointerDowns = TreeLabPanel.PointerDowns, startMs = startMs, generator = genPath.Replace('\\', '/'),
                     tree = GameObject.Find(TreeLabCore.TreeRoot) is GameObject root && root.transform.childCount > 0 ? root.transform.GetChild(0).name : "",
                     recipe = ShownRecipe, last = Last?.ms, levels = Last?.levels, fit = Last?.fit, built = Last?.built, look = Look, kept = Kept,
+                    view = NowView(),
                 }));
                 case "controls": return Encoding.UTF8.GetString(Ask("{\"cmd\":\"controls\"}"));
                 case "values": return Encoding.UTF8.GetString(Ask(WithCmd("values", body)));
@@ -543,6 +693,17 @@ namespace TreeTool.LabApp
                     if (string.IsNullOrEmpty(press) || !PanelButtons.TryGetValue(press, out var act)) throw new Exception($"no panel button '{press}' ({string.Join(", ", PanelButtons.Keys)})");
                     act();
                     return "{\"ok\":true,\"pressed\":" + Quote(press) + "}";
+                });
+                case "view": return OnMain(() =>
+                {
+                    var req = JsonUtility.FromJson<ApiRequest>(body);
+                    if (!string.IsNullOrEmpty(req.from) || !string.IsNullOrEmpty(req.height) || req.distance > 0f || req.turn != 0f) StandAround(req.from, req.height, req.distance, req.turn);
+                    return "{\"ok\":true,\"view\":" + ViewJson() + "}";
+                });
+                case "input": return OnMain(() =>
+                {
+                    if (PanelButtons.Count == 0) throw new Exception("this app runs without its panel");
+                    return "{\"ok\":true,\"fed\":" + Quote(TreeLabInput.Feed(body)) + "}";
                 });
                 case "keep": return OnMain(() =>
                 {
@@ -582,7 +743,7 @@ namespace TreeTool.LabApp
                     return "{\"ok\":true,\"file\":" + Quote(file.Replace('\\', '/')) + "}";
                 }
                 case "quit": return "{\"ok\":true}";
-                default: throw new Exception($"no /{path} here (status, controls, values, show, shoot, look, gallery, keep, compare, panel, screenshot, prefab, print, save, quit)");
+                default: throw new Exception($"no /{path} here (status, controls, values, show, shoot, look, gallery, keep, compare, panel, view, input, screenshot, prefab, print, save, quit)");
             }
         }
 

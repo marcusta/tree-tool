@@ -14,8 +14,13 @@
 // that seed. Keep: the shown tree stays standing beside the ones to come; Swap puts the kept one back on the sliders
 // and keeps the one that was shown; Drop takes it away.
 // A change is sent when the pointer is let go, never while a slider is dragged; the newest change wins.
-// The rest of the window is the lab's view: drag turns it, shift-drag or right-drag lifts it, the wheel moves it
-// nearer.
+// The rest of the window is the lab's view. Drag turns it round the tree, the wheel moves it nearer, shift-drag lifts
+// it, middle-drag slides it. With the right button held it is flown as an editor's scene view is: the mouse turns the
+// camera where it stands, W A S D move it, Q and E sink and lift it, Shift is fast, the wheel sets the speed. F puts
+// all of it back in view. In the view's corner: the sides and heights to stand at (From, Height; the one stood at is
+// lit), a step of 45 degrees round the tree either way (the left and right arrow keys; up and down: one height), and
+// Distance, the metres from the camera to the tree's middle, which also takes a distance to stand at. Under them
+// where the camera stands in words.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -80,6 +85,16 @@ namespace TreeTool.LabApp
         readonly HashSet<string> touched = new HashSet<string>();
         bool built, dirty, loading;
 
+        // the view: flying, the places to stand, the distance
+        VisualElement viewArea;
+        FloatField distanceField;
+        Label heightLabel;
+        readonly Dictionary<string, Button> placeButtons = new Dictionary<string, Button>();
+        bool flying, flyLocked;
+        Vector2 flyFrom;
+        float flySpeed, nextViewCheck;
+        const string FlySpeedKey = "treelab.flySpeed";
+
         public void Open(TreeLabApp app, PanelSettings settings)
         {
             this.app = app;
@@ -99,6 +114,63 @@ namespace TreeTool.LabApp
                 var drawn = app.ViewLevel;
                 for (var i = 0; i < meterNames.Count; i++) meterNames[i].style.unityFontStyleAndWeight = i == drawn ? FontStyle.Bold : FontStyle.Normal;
             }
+            if (!built) return;
+            if (flying) FlyStep();
+            else if (TreeLabInput.FramePressed && !Typing()) app.FrameView();
+            else if (TreeLabInput.Arrows is var arrows && arrows != Vector2.zero && (Focused == null || Focused == viewArea))
+            {
+                // the arrows are a slider's while it has the keys
+                if (arrows.x != 0f) app.StandAround(null, null, 0f, 45f * arrows.x);
+                if (arrows.y != 0f) app.StepHeight((int)arrows.y);
+            }
+            if (Time.unscaledTime > nextViewCheck)
+            {
+                nextViewCheck = Time.unscaledTime + 0.1f;
+                if (!Within(distanceField)) distanceField.SetValueWithoutNotify(Mathf.Round(app.TreeDistance * 10f) / 10f);
+                var name = app.ViewName();
+                heightLabel.text = char.ToUpperInvariant(name[0]) + name.Substring(1) + "\ncamera " + app.ViewHeight.ToString("0.0", CI) + " m over the ground" + (flying ? "   flying " + flySpeed.ToString("0.#", CI) + " m/s" : "");
+                string side = app.Aimed ? app.SideNow : "", height = app.Aimed ? app.HeightNow : "";
+                foreach (var kv in placeButtons)
+                {
+                    var lit = kv.Key == side || kv.Key == height;
+                    kv.Value.style.backgroundColor = lit ? new Color(0.22f, 0.5f, 0.86f) : new StyleColor(StyleKeyword.Null);
+                    kv.Value.style.color = lit ? Color.white : new StyleColor(StyleKeyword.Null);
+                }
+            }
+        }
+
+        // ---- the view flown: the right button held ----
+
+        VisualElement Focused => doc.rootVisualElement.focusController?.focusedElement as VisualElement;
+        bool Within(VisualElement e) { for (var f = Focused; f != null; f = f.parent) if (f == e) return true; return false; }
+        /// <summary>A text field has the keys.</summary>
+        bool Typing() { for (var f = Focused; f != null; f = f.parent) if (f.ClassListContains("unity-base-text-field")) return true; return false; }
+
+        void StartFly()
+        {
+            flying = app.Flying = true;
+            // the pointer stays where it was pressed (not for a state handed in over /input)
+            flyLocked = !TreeLabInput.Fed;
+            if (flyLocked) { flyFrom = TreeLabInput.Position; UnityEngine.Cursor.lockState = CursorLockMode.Locked; UnityEngine.Cursor.visible = false; }
+        }
+
+        void StopFly()
+        {
+            flying = app.Flying = false;
+            if (flyLocked) { UnityEngine.Cursor.lockState = CursorLockMode.None; UnityEngine.Cursor.visible = true; TreeLabInput.Warp(flyFrom); }
+            PlayerPrefs.SetFloat(FlySpeedKey, flySpeed);
+            app.OrbitAtTree();
+        }
+
+        void FlyStep()
+        {
+            if (!TreeLabInput.Right) { StopFly(); return; }
+            var turn = TreeLabInput.Delta * 0.12f;
+            app.TurnInPlace(turn.x, -turn.y);
+            var wheel = TreeLabInput.Wheel;
+            if (wheel != 0f) flySpeed = Mathf.Clamp(flySpeed * (wheel > 0f ? 1.25f : 0.8f), 0.5f, 100f);
+            var move = TreeLabInput.Move;
+            if (move != Vector3.zero) app.Fly(move.normalized * flySpeed * (TreeLabInput.Fast ? 4f : 1f) * Time.unscaledDeltaTime);
         }
 
         // ---- keep and compare ----
@@ -304,23 +376,86 @@ namespace TreeTool.LabApp
             root.RegisterCallback<PointerDownEvent>(_ => PointerDowns++, TrickleDown.TrickleDown);
 
             // the lab's view: the window behind the panel
-            var viewArea = new VisualElement { name = "view" };
+            viewArea = new VisualElement { name = "view" };
             viewArea.style.flexGrow = 1;
             viewArea.pickingMode = PickingMode.Position;
             viewArea.style.backgroundColor = new Color(0f, 0f, 0f, 0.004f);   // something to hit: the event system passes over what draws nothing
             Vector2 last = default; var turning = false;
-            viewArea.RegisterCallback<PointerDownEvent>(e => { turning = true; last = e.position; viewArea.CapturePointer(e.pointerId); });
-            viewArea.RegisterCallback<PointerUpEvent>(e => { turning = false; viewArea.ReleasePointer(e.pointerId); });
+            // a press in the view takes the keys from the panel's fields: W A S D are the view's then
+            viewArea.focusable = true;
+            flySpeed = Mathf.Clamp(PlayerPrefs.GetFloat(FlySpeedKey, 6f), 0.5f, 100f);
+            viewArea.RegisterCallback<PointerDownEvent>(e =>
+            {
+                viewArea.Focus();
+                if (e.button == 1) { if (!flying) StartFly(); return; }
+                if (flying) return;
+                turning = true; last = e.position; viewArea.CapturePointer(e.pointerId);
+            });
+            viewArea.RegisterCallback<PointerUpEvent>(e => { if (e.button == 1) return; turning = false; viewArea.ReleasePointer(e.pointerId); });
             viewArea.RegisterCallback<PointerMoveEvent>(e =>
             {
-                if (!turning) return;
+                if (!turning || flying) return;
                 Vector2 now = e.position, d = now - last;
                 last = now;
-                if (e.shiftKey || e.pressedButtons == 2) app.viewAt += Vector3.up * d.y * app.viewDistance * 0.0015f;
+                if ((e.pressedButtons & 4) != 0) app.Pan(-d.x * 0.0015f, d.y * 0.0015f);
+                else if (e.shiftKey) app.viewAt += Vector3.up * d.y * app.viewDistance * 0.0015f;
                 else { app.viewYaw += d.x * 0.3f; app.viewPitch = Mathf.Clamp(app.viewPitch + d.y * 0.3f, -89f, 89f); }
             });
-            viewArea.RegisterCallback<WheelEvent>(e => app.viewDistance = Mathf.Clamp(app.viewDistance * (1f + e.delta.y * 0.08f), 0.3f, 400f));
+            viewArea.RegisterCallback<WheelEvent>(e => { if (!flying) app.viewDistance = Mathf.Clamp(app.viewDistance * (1f + e.delta.y * 0.08f), 0.3f, 400f); });
+            // the fly keys are not the panel's arrows: they move no focus and no slider
+            root.RegisterCallback<NavigationMoveEvent>(e => { if (flying || Focused == viewArea) { e.StopPropagation(); root.focusController.IgnoreEvent(e); } }, TrickleDown.TrickleDown);
             root.Add(viewArea);
+
+            // the view's corner: where to stand, how far off
+            var hud = new VisualElement { name = "view-places" };
+            hud.style.position = Position.Absolute; hud.style.left = 8; hud.style.top = 8;
+            hud.style.backgroundColor = new Color(0.1f, 0.11f, 0.13f, 0.8f);
+            hud.style.paddingLeft = hud.style.paddingRight = 6; hud.style.paddingTop = hud.style.paddingBottom = 4;
+            hud.RegisterCallback<PointerDownEvent>(e => e.StopPropagation());
+            hud.RegisterCallback<WheelEvent>(e => e.StopPropagation());
+            var pale = new Color(0.86f, 0.88f, 0.9f);
+            VisualElement Row(string title)
+            {
+                var row = new VisualElement();
+                row.style.flexDirection = FlexDirection.Row; row.style.alignItems = Align.Center;
+                var l = new Label(title);
+                l.style.width = 62; l.style.fontSize = 12; l.style.color = pale;
+                row.Add(l);
+                hud.Add(row);
+                return row;
+            }
+            Button Place(VisualElement row, string text, string hint, Action act)
+            {
+                var b = new Button(act) { text = text, tooltip = hint };
+                b.style.fontSize = 12; b.style.marginLeft = 0; b.style.marginRight = 3; b.style.paddingLeft = b.style.paddingRight = 6;
+                row.Add(b);
+                return b;
+            }
+            string Cap(string t) => char.ToUpperInvariant(t[0]) + t.Substring(1);
+            var sides = Row("From");
+            Place(sides, "< 45\u00b0", "45 degrees round the tree to the left (left arrow)", () => app.StandAround(null, null, 0f, -45f));
+            foreach (var side in new[] { "front", "right", "back", "left" }) placeButtons[side] = Place(sides, Cap(side), "The camera on that side of the tree, turned to its middle (front: where the scale's reader stands)", () => app.StandAround(side, null, 0f));
+            Place(sides, "45\u00b0 >", "45 degrees round the tree to the right (right arrow)", () => app.StandAround(null, null, 0f, 45f));
+            var heights = Row("Height");
+            var heightHints = new[] { "A person's eye: 1.7 m over the ground, looking up at the tree's middle", "As high as the tree's middle", "From 35 degrees above the tree's middle", "Straight down on the tree" };
+            for (var i = 0; i < TreeLabApp.Heights.Length; i++) { var height = TreeLabApp.Heights[i]; placeButtons[height] = Place(heights, Cap(height), heightHints[i], () => app.StandAround(null, height, 0f)); }
+            var far = Row("Distance");
+            distanceField = new FloatField { isDelayed = true, tooltip = "Metres from the camera to the middle of the tree. Type a distance and press Enter to stand that far off." };
+            distanceField.style.width = 64; distanceField.style.marginLeft = 0;
+            distanceField.RegisterValueChangedCallback(e => { if (e.newValue > 0f) app.StandAround(null, null, e.newValue); viewArea.Focus(); });
+            far.Add(distanceField);
+            var metres = new Label("m");
+            metres.style.fontSize = 12; metres.style.color = pale; metres.style.marginRight = 8;
+            far.Add(metres);
+            Place(far, "Frame (F)", "All that stands in the lab back in view", () => app.FrameView());
+            heightLabel = new Label("");
+            heightLabel.style.fontSize = 11; heightLabel.style.color = pale; heightLabel.style.marginTop = 2;
+            hud.Add(heightLabel);
+            var keys = new Label("Drag: turn    Wheel: nearer    Middle drag: slide\nArrow keys: 45\u00b0 round the tree, a height up or down\nRight button held: fly with W A S D, Q E down and up,\nShift fast, wheel sets the speed");
+            keys.style.fontSize = 11; keys.style.color = new Color(0.62f, 0.65f, 0.7f); keys.style.marginTop = 2;
+            hud.Add(keys);
+            viewArea.Add(hud);
+            app.PanelButtons["frame"] = () => app.FrameView();
 
             var panel = new ScrollView(ScrollViewMode.Vertical) { name = "panel" };
             panel.style.width = Width; panel.style.flexShrink = 0;

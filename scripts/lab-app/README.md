@@ -11,8 +11,8 @@ TreeLab/
 ```
 
 - **A person** starts `TreeLab.exe`: the tree stands in the lab's light, the panel on the right has species, preset,
-  seed, the size questions (below) and every slider of `packages/trees/controls.ts`. A change is sent when the pointer is let go. Drag in the view
-  turns it, shift-drag lifts it, the wheel moves nearer. **Save tree** writes the tree as `scripts/engine.ts` exports
+  seed, the size questions (below) and every slider of `packages/trees/controls.ts`. A change is sent when the pointer is let go. The view is
+  turned, flown and stood at fixed places (Moving in the view, below). **Save tree** writes the tree as `scripts/engine.ts` exports
   it for Unity 6 (FBX, tree.json, pictures, shader graphs, the builder script) with `recipe.json` beside it.
 - **An agent** uses `treegen.exe`: `treegen show park-broadleaf/park --seed 3 --set crownRadiusM=6 --views form-front`
   prints one JSON object with the pictures' files, the triangles per level and the times. When no app is running it
@@ -98,7 +98,7 @@ For agents: `treegen keep` (POST `/keep`), `treegen keep --drop`, and `treegen c
 `/status` carries `kept` (its recipe; an empty one: none kept). Swap is the panel's own; an agent has the recipes.
 
 `treegen press <button>` (POST `/panel`) presses one of the panel's buttons in the window: `another`, `gallery`,
-`gallery-next`, `gallery-earlier`, `gallery-close`, `keep`, `swap`, `drop`. It sets the window up for the person
+`gallery-next`, `gallery-earlier`, `gallery-close`, `keep`, `swap`, `drop`, `frame`. It sets the window up for the person
 at it, and tests the panel without a mouse.
 
 ```
@@ -106,6 +106,38 @@ treegen look --scale on --leaves off        the wood alone beside the staff
 treegen look --lod 2                         the third level forced
 treegen look --scale off --leaves on --lod auto
 ```
+
+## Moving in the view
+
+| | |
+|---|---|
+| Drag | turns the view round the tree |
+| Wheel | nearer and farther |
+| Middle drag | slides the view (shift-drag: lifts it) |
+| Right button held | flies, as an editor's scene view does: the mouse turns the camera where it stands, `W` `A` `S` `D` move it, `Q` and `E` sink and lift it, `Shift` is four times as fast, the wheel sets the speed (6 m/s at first, kept between runs). The pointer is hidden and comes back where it was pressed. The camera stays over the ground. Let go, and a drag turns round the point looked at, at the tree's depth |
+| `F` | all that stands in the lab back in view |
+| Left and right arrow | 45 degrees round the tree, to the next of the eight sides |
+| Up and down arrow | one height up or down |
+
+In the view's corner:
+
+- **From** `Front` `Right` `Back` `Left`: the side of the tree the camera stands on, turned to the tree's middle
+  (front: where the scale's reader stands). `< 45°` and `45° >` step round the tree to the next of the eight sides
+  (front, front-right, right ...). The height and the distance stay.
+- **Height** `Low` (a person's eye, 1.7 m over the ground, looking up at the middle), `Level` (the middle's height),
+  `High` (35 degrees above the middle), `Top` (straight over it). The side and the distance stay.
+- **Distance**: the metres from the camera to the tree's middle, as it is flown and turned; a number typed in (Enter)
+  stands the camera that far off on the same line.
+- Under them **where the camera stands, in words**: `Front-right, low, 30.0 m`; off a step `Front +12°, 8° above,
+  24.3 m`; `Free, ...` when it does not look at the tree's middle (after flying). The side and the height stood at
+  are lit among the buttons. Then the camera's height over the ground.
+
+For an agent `treegen view --from front-right --height low --distance 40` or `treegen view --turn 45` (POST `/view`)
+does the same, and without flags tells where the camera stands, also in words (`name`); `/status` carries it as
+`view`. POST `/input` hands the app a mouse and a keyboard
+state (`{ x, y, right: true, dx, dy, keys: ["W", "LeftShift"] }`, window pixels from the bottom left) as if a person
+held them, until the next one: the view's handling checked from a script, the machine's own pointer left alone. A
+window in front also hears the real mouse, which takes the state back: hand states to a window that is not in front.
 
 ## Build it
 
@@ -122,7 +154,8 @@ Unity. It
 3. has Unity make the app's scene and the player: `<project>/Builds/TreeLab/TreeLab.exe`,
 4. puts `treegen.exe` and the pictures (`--models`, default `../tree-tool-models/models`) beside it.
 
-Without `--player` it does 1, 2 and 4 only; with the project open, build the player there
+`--out <folder>` builds the player there instead: a running app holds its own files, so the next one is built beside
+it. Without `--player` it does 1, 2 and 4 only; with the project open, build the player there
 (**Tools > Tree Tool > Lab app > Build Windows player**) and run `build.ts` once more to put the generator beside it.
 In the editor the app also runs in play mode in `Assets/TreeToolLabApp/TreeLabApp.unity`.
 
@@ -136,6 +169,7 @@ treegen save <species>/<preset> [--seed n] [--set path=value]... --out <folder> 
 treegen values <species>/<preset> [--seed n] [--set path=value]...
 treegen fit <species>/<preset> --height m [--width m] [--branches-from m] [--seed n] [--set path=value]...
 treegen look [--scale on|off] [--leaves on|off] [--wind on|off] [--lod n|auto]
+treegen view [--from front|front-right|right|...] [--turn 45|-45] [--height low|level|high|top] [--distance m]
 treegen seeds <species>/<preset> [--from n] [--count 12] [--seeds a,b,c] [--max-px 260] [--out dir]
 treegen keep [--name label] | keep --drop
 treegen compare [--out file] [--max-px 1600]
@@ -149,7 +183,7 @@ fixed shots), as built into the program: `treegen views` lists them.
 
 ## The API
 
-`GET /status`, `GET /controls`, `GET /print`; `POST /values`, `/show`, `/shoot`, `/look`, `/gallery`, `/keep`, `/compare`, `/screenshot`, `/save`, `/prefab`,
+`GET /status`, `GET /controls`, `GET /print`; `POST /values`, `/show`, `/shoot`, `/look`, `/gallery`, `/keep`, `/compare`, `/panel`, `/view`, `/input`, `/screenshot`, `/save`, `/prefab`,
 `/quit` with a JSON object as body and the header `X-Tree-Lab` (any value). The list with every field is at the top of
 `scripts/unity-lab-app/Runtime/TreeLabApp.cs`.
 

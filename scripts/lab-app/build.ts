@@ -1,6 +1,6 @@
 // Builds the tree lab app's parts and puts them where they run.
 //
-//   bun scripts/lab-app/build.ts [--project <lab project>] [--player] [--compare <Assets/.../tree.prefab>] [--models <folder>]
+//   bun scripts/lab-app/build.ts [--project <lab project>] [--player] [--out <folder>] [--compare <Assets/.../tree.prefab>] [--models <folder>]
 //
 // Always:
 //   1. the generator program: scripts/lab-app/treegen.ts as one file, out/lab-app/treegen.exe (bun build --compile)
@@ -9,6 +9,8 @@
 // With --player (the project must not be open in Unity): the Windows player, <project>/Builds/TreeLab/TreeLab.exe,
 // through TreeLabAppBuild.BuildFromCommandLine; --compare puts a built tree into it to compare a shown tree with.
 // Whenever <project>/Builds/TreeLab/TreeLab.exe exists, treegen.exe and the pictures are put beside it.
+// --out: another folder for the player than <project>/Builds/TreeLab (a running app holds its own files: build the
+// next one beside it).
 //
 // The lab project is a Unity 6 HDRP project with the tree lab in it (Assets/TreeToolLab/TreeLab.unity, the Tree Tool
 // shader graphs in Assets/TreeTool/Shaders): default C:/gspro_courses/TreeLabLink or TREE_LAB_LINK_PROJECT.
@@ -68,7 +70,7 @@ beside(path.join(project, 'TreeLabApp'));
 if (flag('compare')) writeFileSync(path.join(project, 'TreeLabApp', 'compare.txt'), flag('compare')! + '\n');
 
 // the player
-const playerDir = path.join(project, 'Builds', 'TreeLab');
+const playerDir = flag('out') ? path.resolve(flag('out')!) : path.join(project, 'Builds', 'TreeLab');
 if (args.includes('--player')) {
     if (existsSync(path.join(project, 'Temp', 'UnityLockfile'))) {
         console.error(`${project} is open in Unity: close it, or build there with Tools > Tree Tool > Lab app > Build Windows player and run this again without --player.`);
@@ -81,7 +83,7 @@ if (args.includes('--player')) {
     say(`building the player with ${unity} (log: ${log}) ...`);
     const t0 = performance.now();
     const r = Bun.spawnSync([unity, '-batchmode', '-quit', '-projectPath', project, '-logFile', log,
-        '-executeMethod', 'TreeTool.LabApp.EditorTools.TreeLabAppBuild.BuildFromCommandLine', ...(flag('compare') ? ['-treelab-compare', flag('compare')!] : [])], { stdout: 'inherit', stderr: 'inherit' });
+        '-executeMethod', 'TreeTool.LabApp.EditorTools.TreeLabAppBuild.BuildFromCommandLine', ...(flag('out') ? ['-treelab-out', playerDir] : []), ...(flag('compare') ? ['-treelab-compare', flag('compare')!] : [])], { stdout: 'inherit', stderr: 'inherit' });
     say(`Unity ended with ${r.exitCode} after ${((performance.now() - t0) / 1000).toFixed(0)} s`);
     if (r.exitCode !== 0) {
         // a batch run that ends on compile errors leaves its lock behind: the project would look open the next time

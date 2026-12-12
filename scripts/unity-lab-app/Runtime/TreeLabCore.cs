@@ -362,6 +362,9 @@ namespace TreeTool.LabApp
             return true;
         }
 
+        /// <summary>The shown tree's box; false with no tree.</summary>
+        public static bool TreeBox(out Bounds box) { box = default; var root = GameObject.Find(TreeRoot); return root != null && BoxOf(root, out box); }
+
         /// <summary>The shown tree and the kept one side by side in one picture without perspective, to `file`.</summary>
         public static ShotOut ComparePicture(string file, int maxPx)
         {
