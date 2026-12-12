@@ -218,11 +218,15 @@ test('bark intake: a sheet in, a set by role out, with its scale and numbers', (
 
     const dir = mkdtempSync(join(tmpdir(), 'bark-set-'));
     try {
-        writeBarkSet(dir, res.tile, { name: 'test', source: { colour: 'a/b/colour.jpg' }, origin: 'drawn for the test', license: 'own work' });
+        writeBarkSet(dir, res.tile, { name: 'test', pictures: { colour: 'a/b/colour.jpg' }, provenance: { by: 'drawn for the test', license: 'CC0 1.0', species: { latin: 'Quercus robur', common: 'Pedunculate oak' } } });
         for (const f of ['albedo.png', 'normal.png', 'height.png', 'ao.png', 'roughness.png', 'set.json']) expect(existsSync(join(dir, f))).toBe(true);
         const json = JSON.parse(readFileSync(join(dir, 'set.json'), 'utf8'));
         expect(json.tile.metres[0]).toBeCloseTo(0.16, 4);
-        expect(json.source.colour).toBe('colour.jpg');
+        expect(json.source.pictures.colour).toBe('colour.jpg');
+        expect(json.source.by).toBe('drawn for the test');
+        expect(json.source.prompt).toBeNull();
+        expect(json.species.latin).toBe('Quercus robur');
+        expect(json.license).toBe('CC0 1.0');
         expect(json.maps.height.whiteMetres).toBeGreaterThan(json.maps.height.blackMetres);
         const heightBack = readPicture(join(dir, 'height.png'));
         expect(heightBack.ch.length).toBe(1);

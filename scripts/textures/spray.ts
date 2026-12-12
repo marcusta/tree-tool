@@ -7,6 +7,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { type Provenance, provenanceJson } from './check';
 import { linearToSrgb, type Picture, type Plane, plane, resizePlane, srgbToLinear, writePng } from './image';
 import type { LeafSet } from './leaf';
 import { occlusion } from './maps';
@@ -83,6 +84,19 @@ export const RULES: Record<string, SprayRules> = {
         name: 'maple', arrangement: 'opposite', spiral: 90, flatten: 0.6, spacing: 0.05, tipCrowding: 0.6, tipLeaves: 2,
         angle: 60, angleSpread: 10, hang: 22, hangSpread: 12, roll: 14, droop: 18, sizeSpread: 0.2, tipSize: 0.7, underShare: 0.05, fork: 50,
         twig: { colour: [104, 86, 66], radius: 0.002, wander: 0.12 }, sprays: sprays4,
+    },
+    // Ash: the "leaves" are leaflets and a shoot is one compound leaf: pairs of leaflets in one plane along a green
+    // middle stalk, one leaflet at its end. A branchlet is several such leaves off a twig.
+    ash: {
+        name: 'ash', arrangement: 'opposite', spiral: 180, flatten: 1, spacing: 0.045, tipCrowding: 0.9, tipLeaves: 1,
+        angle: 58, angleSpread: 6, hang: 6, hangSpread: 6, roll: 8, droop: 8, sizeSpread: 0.1, tipSize: 0.9, underShare: 0.03, fork: 55,
+        twig: { colour: [98, 112, 62], radius: 0.0013, wander: 0.08 },
+        sprays: [
+            { id: 'leaf', weight: 2, shoots: 1, length: 0.26 },
+            { id: 'branchlet', weight: 3, shoots: 3, length: 0.36 },
+            { id: 'bough', weight: 4, shoots: 7, length: 0.62 },
+            { id: 'branchlet-b', weight: 3, shoots: 4, length: 0.42 },
+        ],
     },
 };
 
@@ -724,7 +738,7 @@ export function previewSprite(sp: Sprite): Picture {
 
 const unitVec = (v: Vec): Vec => unit(v);
 
-export function writeSprayAtlas(dir: string, atlas: SprayAtlas, info: { name: string; origin: string; license: string; author?: string }): void {
+export function writeSprayAtlas(dir: string, atlas: SprayAtlas, info: { name: string; provenance: Provenance; pictures: Record<string, string> }): void {
     mkdirSync(dir, { recursive: true });
     const grey = (p: Plane): Picture => ({ w: p.w, h: p.h, ch: [p] });
     writePng(join(dir, 'albedo.png'), atlas.albedo);
@@ -737,9 +751,7 @@ export function writeSprayAtlas(dir: string, atlas: SprayAtlas, info: { name: st
     const json = {
         kind: 'leaf-atlas',
         name: info.name,
-        origin: info.origin,
-        license: info.license,
-        ...(info.author ? { author: info.author } : {}),
+        ...provenanceJson(info.provenance, info.pictures),
         px: atlas.size,
         maps: {
             albedo: { file: 'albedo.png', colourSpace: 'sRGB', alpha: 'cut-out; colour is drawn out under the edge' },

@@ -135,7 +135,7 @@ test('a cut-out with its own alpha goes through the same steps', () => {
 test('a leaf set is written by role and read back', () => {
     const dir = mkdtempSync(join(tmpdir(), 'leaf-set-'));
     try {
-        writeLeafSet(dir, set, { name: 'test', source: { picture: 'x/stand-in.png' }, origin: 'drawn for the test', license: 'own work' });
+        writeLeafSet(dir, set, { name: 'test', pictures: { picture: 'x/stand-in.png' }, provenance: { by: 'drawn for the test', license: 'CC0 1.0' } });
         for (const f of ['albedo.png', 'normal.png', 'thickness.png', 'albedo-back.png', 'normal-back.png', 'leaf.json']) expect(existsSync(join(dir, f))).toBe(true);
         const json = JSON.parse(readFileSync(join(dir, 'leaf.json'), 'utf8'));
         expect(json.lengthMetres).toBe(0.11);

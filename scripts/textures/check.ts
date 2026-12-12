@@ -1,0 +1,316 @@
+// The check report: what the intake measured on a set, each number with its limit and a verdict, for an agent or a
+// person to judge from. It measures the pictures. It does not measure the species, whether a picture reads as bark or
+// as a leaf, or whether the scale is right: those are in `judge`, for a look against the species sheet.
+//
+// The limits come from the sets taken in so far (one generated bark, drawn stand-in leaves, one failed cut from a
+// cluster). Move one when a set that looks right fails it, and say so in the commit.
+
+import { writeFileSync } from 'node:fs';
+import type { BarkNumbers } from './bark';
+import { correlation, luminance, type Picture, type Plane, resizePlane } from './image';
+import type { LeafNumbers } from './leaf';
+
+export type Verdict = 'pass' | 'warn' | 'fail';
+
+export interface Check {
+    id: string;
+    what: string;
+    value: number | string | null;
+    /** The limit in words: what passes, what warns. */
+    limit: string;
+    verdict: Verdict;
+    /** What a warn or a fail means, and what to do about it. */
+    note?: string;
+}
+
+/** Where a set came from and what it may be used for. */
+export interface Provenance {
+    species?: { id?: string; latin: string; common: string };
+    /** Who made the source picture and with what, in words. */
+    by: string;
+    model?: string;
+    /** ISO date the source picture was made; `dateFrom` says whether it was given or read off the file. */
+    date?: string;
+    dateFrom?: 'given' | 'file time';
+    /** The words given to the image generator. */
+    prompt?: string;
+    /** The species sheet's piece the picture answers, `oak/bark-trunk`. */
+    request?: string;
+    license: string;
+}
+
+export interface CheckReport {
+    kind: 'bark' | 'leaf' | 'leaf-atlas';
+    name: string;
+    /** The worst verdict of the checks. */
+    verdict: Verdict;
+    checks: Check[];
+    /** What no number here decides: look, and compare with the species sheet. */
+    judge: string[];
+    /** The contact sheet beside this file: its cells left to right, top to bottom. */
+    sheet?: { file: string; cells: string[] };
+}
+
+const round = (v: number, d = 3): number => Number(v.toFixed(d));
+
+/** Lower is better. */
+const under = (id: string, what: string, value: number, pass: number, warn: number, note: string, unit = ''): Check => ({
+    id,
+    what,
+    value: round(value),
+    limit: `pass up to ${pass}${unit}, warn up to ${warn}${unit}`,
+    verdict: value <= pass ? 'pass' : value <= warn ? 'warn' : 'fail',
+    ...(value <= pass ? {} : { note }),
+});
+
+/** Higher is better. */
+const over = (id: string, what: string, value: number, pass: number, warn: number, note: string, unit = ''): Check => ({
+    id,
+    what,
+    value: round(value),
+    limit: `pass from ${pass}${unit}, warn from ${warn}${unit}`,
+    verdict: value >= pass ? 'pass' : value >= warn ? 'warn' : 'fail',
+    ...(value >= pass ? {} : { note }),
+});
+
+const yes = (id: string, what: string, ok: boolean, bad: Verdict, value: string, limit: string, note: string): Check => ({
+    id,
+    what,
+    value,
+    limit,
+    verdict: ok ? 'pass' : bad,
+    ...(ok ? {} : { note }),
+});
+
+export function provenanceCheck(p: Provenance): Check {
+    const missing: string[] = [];
+    if (!p.species) missing.push('species');
+    if (!p.model) missing.push('model');
+    if (!p.date || p.dateFrom === 'file time') missing.push(p.date ? 'date (taken from the file\'s time)' : 'date');
+    if (!p.prompt) missing.push('prompt');
+    return yes(
+        'provenance',
+        'species, generator model, date and prompt are written in the set',
+        missing.length === 0,
+        'warn',
+        missing.length ? `missing: ${missing.join(', ')}` : 'all there',
+        'all four for a set that ships in the library',
+        'give --request <species>/<piece> (or --species), --model, --date and --prompt or --prompt-file',
+    );
+}
+
+export function provenanceJson(p: Provenance, pictures: Record<string, string>): Record<string, unknown> {
+    return {
+        species: p.species ?? null,
+        source: {
+            by: p.by,
+            model: p.model ?? null,
+            date: p.date ?? null,
+            ...(p.dateFrom === 'file time' ? { dateFrom: 'the picture file\'s time, not given' } : {}),
+            request: p.request ?? null,
+            prompt: p.prompt ?? null,
+            pictures,
+        },
+        license: p.license,
+    };
+}
+
+/** How close a grey map is to the colour picture in grey: the correlation of the two, sign set aside. */
+export function greyCopy(map: Picture, colour: Picture): number {
+    const size = 256;
+    const a = resizePlane(luminance(map.ch.length >= 3 ? map : { w: map.w, h: map.h, ch: [map.ch[0]!, map.ch[0]!, map.ch[0]!] }), size, size);
+    const b = resizePlane(luminance(colour), size, size);
+    return Math.abs(correlation(a, b));
+}
+
+/** How far a picture given as a normal map is from grey: the mean distance of blue from red and green. A normal map is mostly blue. */
+export function normalColour(pic: Picture): number {
+    if (pic.ch.length < 3) return 0;
+    const [r, g, b] = pic.ch as [Plane, Plane, Plane];
+    let sum = 0;
+    for (let i = 0; i < r.d.length; i++) sum += b.d[i]! - (r.d[i]! + g.d[i]!) / 2;
+    return sum / r.d.length;
+}
+
+export interface BarkFacts {
+    numbers: BarkNumbers;
+    /** Which of the written tiles this report is for. */
+    which: 'tile' | 'laid';
+    tilePx: number;
+    tileMetres: number;
+    plateWidthMetres: number;
+    albedoRange: [number, number];
+    /** Given as a normal map: how blue it is (see normalColour). */
+    normalColour: number | null;
+    /** Grey maps that came with the source, each with its likeness to the colour picture. */
+    greyMaps: { name: string; likeness: number }[];
+    provenance: Provenance;
+}
+
+export function barkChecks(f: BarkFacts): CheckReport {
+    const n = f.numbers;
+    const c: Check[] = [];
+    const px = n.tileSourcePx[0];
+    c.push({
+        id: 'repeat-in-source',
+        what: 'the pattern repeats inside the source picture',
+        value: n.period.x.period || n.period.y.period ? `every ${n.period.x.period ?? 'no repeat'} px across, ${n.period.y.period ?? 'no repeat'} px down` : 'no repeat found',
+        limit: 'either is fine: one period is cut out',
+        verdict: 'pass',
+        ...(n.period.x.period || n.period.y.period ? { note: `the picture holds its pattern more than once: the unique tile is ${n.tileSourcePx.join(' x ')} px of it` } : {}),
+    });
+    c.push(over('source-detail', 'source px across the unique tile, against the px it is written at', px / f.tilePx, 1, 0.5, 'the unique tile is smaller than the set: it was enlarged and will look soft; ask for a larger picture or write a smaller set (--size)', ' x'));
+    c.push(under('seam-across', 'difference across the cut seam, left to right', n.seam.across.cut, 0.2, 0.35, 'the seam may show: look at the tile repeated; a picture that does not tile at all cannot be repaired by a seam'));
+    c.push(under('seam-down', 'difference across the cut seam, top to bottom', n.seam.down.cut, 0.25, 0.4, 'the seam may show: look at the tile repeated'));
+    if (f.normalColour !== null) {
+        c.push(over('normal-is-a-normal-map', 'the normal picture is mostly blue, as a normal map is', f.normalColour, 0.25, 0.1, 'the picture given as a normal map is grey or a colour picture: leave --normal out (the height then comes from the colour\'s cracks) or have it made again'));
+    }
+    if (n.normal.unitErrorBefore !== null) {
+        c.push({
+            id: 'normal-unit-source',
+            what: 'the source normal\'s vectors, mean distance from unit length',
+            value: round(n.normal.unitErrorBefore),
+            limit: 'any: the normal is rebuilt from the height',
+            verdict: 'pass',
+            ...(n.normal.unitErrorBefore > 0.03 ? { note: 'not unit length, as generated normal maps are: nothing to do, the written normal is rebuilt' } : {}),
+        });
+    }
+    if (n.normal.integrableBefore !== null) {
+        c.push(over('normal-is-a-surface', 'share of the source normal\'s slopes that a surface can have', n.normal.integrableBefore, 0.6, 0.35, 'much of the normal picture is not the slope of any surface: the height leans on the colour\'s cracks instead; under 0.35 leave --normal out or have it made again'));
+    }
+    if (n.normal.colourSlopes) {
+        const s = n.normal.colourSlopes;
+        const turned = s.y < -0.1 && s.x > 0.1;
+        const inside = s.y < -0.1 && s.x < -0.1;
+        c.push({
+            id: 'normal-green',
+            what: 'the normal leans the way the colour\'s cracks do, across (red) and down (green)',
+            value: `across ${round(s.x, 2)}, down ${round(s.y, 2)}`,
+            limit: 'both above -0.1',
+            verdict: turned ? 'fail' : inside ? 'warn' : 'pass',
+            ...(turned
+                ? { note: 'the green channel points down the picture (DirectX convention): run again with --flip-green' }
+                : inside
+                  ? { note: 'the normal map\'s relief is inside out against the colour (its cracks stand up), or this bark\'s cracks are lighter than its plates: look at the normal and height cells' }
+                  : {}),
+        });
+    }
+    if (n.normal.keptFromSource) {
+        c.push(over('normal-kept', 'the written normal against the source normal (the weaker direction)', Math.min(n.normal.keptFromSource.x, n.normal.keptFromSource.y), 0.7, 0.5, 'the written relief is not the source normal\'s: compare the two normal cells on the sheet'));
+        c.push(over('normal-fits-colour', 'the normal\'s own height against the colour\'s cracks', n.normal.crackAgreement, 0.4, 0.15, 'the normal map and the colour picture do not show the same bark (or cracks are light in this bark): look at both; made apart, they must be made again together'));
+    }
+    c.push(under('normal-unit', 'the written normal, mean distance from unit length', n.normal.unitErrorAfter, 0.01, 0.03, 'the written normal is not unit length: a fault in the intake'));
+    c.push(over('normal-fits-height', 'the written normal against the written height (the weaker direction)', Math.min(n.normal.agreementAfter.x, n.normal.agreementAfter.y), 0.95, 0.85, 'normal and height disagree: a fault in the intake, or a relief too deep for 8 bits'));
+    const ratio = n.reliefMetres / f.plateWidthMetres;
+    c.push({
+        id: 'relief',
+        what: 'depth of the relief against the width of a plate',
+        value: round(ratio),
+        limit: 'pass 0.05 to 0.45',
+        verdict: ratio >= 0.05 && ratio <= 0.45 ? 'pass' : 'warn',
+        ...(ratio >= 0.05 && ratio <= 0.45 ? {} : { note: `${(n.reliefMetres * 1000).toFixed(1)} mm deep on ${(f.plateWidthMetres * 1000).toFixed(0)} mm plates: set --relief in mm, or the scale is wrong` }),
+    });
+    const plates = f.tilePx / n.plateSpacingPx;
+    c.push(over('plates-across', 'plates (or the bark\'s main marks) across the unique tile', plates, 6, 3, 'few plates in a tile: every one of them is seen again each tile; ask for a picture that shows a wider area', ''));
+    const source = n.luminance.before.mean;
+    c.push(yes(
+        'albedo-level', 'mean of the source colour, linear, against the range the albedo is kept in', source >= f.albedoRange[0] * 0.9 && source <= f.albedoRange[1] * 1.1, 'warn',
+        `${round(source)} (written ${round(n.luminance.after.mean)})`, `${f.albedoRange[0]} to ${f.albedoRange[1]}`,
+        'the source was outside the range and the albedo was moved into it: right for a picture made too dark or too light, wrong for a bark that is white or black: then set --albedo-range (the species sheet gives one)',
+    ));
+    c.push(under('shadow-in-colour', 'how much darker the source colour is in its cracks than their occlusion explains (power; 1 = no more than occlusion)', n.shadow.occlusionPower, 1.6, 3.2, 'the source colour carries crack shadow (or its cracks are a darker material): occlusion to the power 1 is taken out, the rest stays as colour; look at the cylinder in the sheet: cracks must not be black'));
+    const tilt = Math.hypot(n.shadow.bakedLight.x, n.shadow.bakedLight.y);
+    c.push(under('light-in-colour', 'light from one side baked into the source colour (brightness against the normal\'s lean)', tilt, 0.4, 1.2, 'the source picture was lit from a side: that tilt is taken out; over 1.2 the picture has cast shadows and should be made again under even light'));
+    c.push(over('albedo-darkest', 'the albedo\'s 5th percentile, linear', n.luminance.after.p5, 0.02, 0.01, 'the cracks are still near black in the albedo: shadow that could not be told from colour'));
+    const repeat = f.which === 'laid' && n.repeat.laid !== null ? n.repeat.laid : n.repeat.tile;
+    c.push(under('repeat', `likeness of the ${f.which === 'laid' ? 'laid' : 'unique'} tile to itself moved by more than two plates`, repeat, 0.25, 0.4, 'a feature comes back inside the tile: look at the tile repeated; another --seed lays it differently'));
+    if (f.which === 'tile' && n.repeat.laid === null) {
+        c.push({ id: 'laid', what: 'a larger tile laid by example', value: 'none', limit: 'wanted for a trunk', verdict: 'warn', note: `the unique tile repeats every ${f.tileMetres.toFixed(2)} m: add --synth 2048` });
+    }
+    for (const g of f.greyMaps) {
+        c.push({
+            id: `grey-map-${g.name}`,
+            what: `the ${g.name} map that came with the source, likeness to the colour picture in grey`,
+            value: round(g.likeness, 2),
+            limit: 'under 0.85 to be a map of its own',
+            verdict: g.likeness < 0.85 ? 'pass' : 'warn',
+            ...(g.likeness < 0.85 ? {} : { note: 'this map is the colour picture in grey, not a measurement: do not use it; the set\'s own map is computed from the height' }),
+        });
+    }
+    c.push(provenanceCheck(f.provenance));
+    return finish('bark', f.provenance, c, [
+        'the species: hold the albedo against the species sheet\'s bark features (`request <species>`)',
+        'the scale: on the cylinder, are the plates the size they are on this tree at this thickness?',
+        `the plate count: ${plates.toFixed(1)} across the unique tile was counted from the cracks; count them on the albedo (--plates-across when it is wrong)`,
+        'does it read as bark under both suns, or as a photograph wrapped on a pipe?',
+    ]);
+}
+
+export function leafChecks(n: LeafNumbers, provenance: Provenance): CheckReport {
+    const c: Check[] = [];
+    const blade = n.unit === 'leaf' || n.unit === 'leaflet';
+    c.push(yes('one-shape', 'one shape in the picture', n.otherParts === 0, 'fail', `${n.otherParts} other shape${n.otherParts === 1 ? '' : 's'} at least a tenth of the kept one`, 'none',
+        'several leaves, or a cluster: the request was for one. Have it made again; to take one out of this picture anyway, --crop and --seed'));
+    c.push(yes('whole', 'the shape is clear of the picture\'s edge', n.touchesBorder === 0, 'fail', `${n.touchesBorder} px on the edge`, 'none',
+        'the shape is cut by the picture\'s edge, or the background was taken for the leaf: have it made again with room around it'));
+    c.push(under('specks', 'loose specks removed', n.specks, 12, 60, 'the background is not plain: look at the alpha; many specks mean a textured or shadowed background', ''));
+    if (n.lightRange !== null) c.push(under('light-even', 'brightness of the background, lightest against darkest', n.lightRange, 0.3, 0.7, 'the light falls off across the picture: it is divided out; over 0.7 have it made again under even light'));
+    c.push(under('tilt', 'brightness across the shape, lightest side against darkest', n.tilt, 0.4, 0.9, 'one side of the shape is much lighter: lit from a side, a shadow on it, or two leaves of different colour; over 0.9 it is not one flat evenly lit leaf'));
+    if (blade) {
+        c.push(yes('stalk', 'the stalk is found as the thin end', n.stalkFound, 'warn', n.stalkFound ? 'found' : 'not found', 'found',
+            'no thin end: the stalk is hidden, cut off or missing; the lower end of the picture is taken (--petiole says which end)'));
+        c.push(over('midrib', 'share of the length where the midrib is seen', n.midribSeen, 0.6, 0.3, 'the midrib is hardly seen: a blurred or painted leaf, a back side, or not one leaf; the centre line of the shape is used'));
+    }
+    c.push(over('source-detail', 'source px along the shape, against the px it is written at', n.sourceLengthPx / n.setLengthPx, 1, 0.5, 'the leaf is smaller in the source than in the set: enlarged, soft; ask for the leaf to fill the picture, or write a smaller set (--size)', ' x'));
+    c.push(under('rim-source', 'the source\'s rim against the colour just inside it (1 = the same; over 1 = a pale halo)', n.sourceRim, 1.15, 1.4, 'a pale halo of background round the shape: colour is drawn out from further inside with --rim 4 (source px)'));
+    c.push({
+        id: 'colour-under-edge',
+        what: 'colour just outside the alpha edge against just inside (1 = no fringe)',
+        value: round(n.edgeLum),
+        limit: 'pass 0.9 to 1.1, warn 0.8 to 1.25',
+        verdict: n.edgeLum >= 0.9 && n.edgeLum <= 1.1 ? 'pass' : n.edgeLum >= 0.8 && n.edgeLum <= 1.25 ? 'warn' : 'fail',
+        ...(n.edgeLum >= 0.9 && n.edgeLum <= 1.1 ? {} : { note: 'pale or dark colour under the transparent edge will show as a fringe at a distance: raise --rim' }),
+    });
+    c.push(provenanceCheck(provenance));
+    return finish('leaf', provenance, c, [
+        'the species: hold the albedo against the species sheet\'s foliage features (`request <species>`)',
+        'is it one flat piece seen straight on, the side that was asked for?',
+        'the length in metres given with --length',
+        blade ? 'the veins in the normal: do they follow the veins in the colour?' : 'the open gaps between the needles or shoots in the alpha: are they kept?',
+    ]);
+}
+
+export function atlasChecks(sprites: { id: string; leaves: number; cover: number }[], provenance: Provenance): CheckReport {
+    const c: Check[] = [];
+    for (const s of sprites) {
+        c.push(over(`cover-${s.id}`, `${s.id}: share of its rectangle the leaves cover`, s.cover, 0.15, 0.08, 'a card that is mostly empty costs overdraw for little leaf: the rules give a thin spray (spacing, shoots)'));
+    }
+    c.push(provenanceCheck(provenance));
+    return finish('leaf-atlas', provenance, c, [
+        'does each spray look like this species\' twig: leaves in pairs or singly, crowded at the tip or evenly spaced, hanging or held flat?',
+        'back-lit: are overlaps and veins darker than the single blade?',
+    ]);
+}
+
+function finish(kind: CheckReport['kind'], p: Provenance, checks: Check[], judge: string[]): CheckReport {
+    const verdict: Verdict = checks.some((x) => x.verdict === 'fail') ? 'fail' : checks.some((x) => x.verdict === 'warn') ? 'warn' : 'pass';
+    return { kind, name: p.species ? `${p.species.common} (${p.species.latin})` : 'species not given', verdict, checks, judge };
+}
+
+/** The report as lines of text: every warn and fail with what to do, then the count and what is left to judge by eye. */
+export function checkLines(r: CheckReport, all = false): string[] {
+    const out: string[] = [];
+    for (const k of r.checks) {
+        if (k.verdict === 'pass' && !all && !k.note) continue;
+        out.push(`${k.verdict.toUpperCase().padEnd(4)} ${k.what}: ${k.value} (${k.limit})${k.note ? `\n     ${k.note}` : ''}`);
+    }
+    const count = (v: Verdict): number => r.checks.filter((k) => k.verdict === v).length;
+    out.push(`checks: ${count('pass')} pass, ${count('warn')} warn, ${count('fail')} fail`);
+    out.push('to judge by eye (nothing measures these):');
+    for (const j of r.judge) out.push(`  - ${j}`);
+    return out;
+}
+
+export function writeCheck(path: string, r: CheckReport): void {
+    writeFileSync(path, JSON.stringify(r, null, 2) + '\n');
+}

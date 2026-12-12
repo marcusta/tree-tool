@@ -4,8 +4,9 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { type Provenance, provenanceJson } from './check';
 import { isPowerOfTwo } from './fft';
-import { blur, luminance, type Picture, type Plane, percentile, plane, resizePlane, stats, writePng } from './image';
+import { blur, correlation, luminance, type Picture, type Plane, percentile, plane, resizePlane, stats, writePng } from './image';
 import {
     barkRoughness,
     crackPrior,
@@ -27,8 +28,14 @@ import { quilt } from './synth';
 import { cutTile, findPeriod, type Period, repeatScore } from './tile';
 
 export interface BarkOptions {
-    /** Metres from one crack to the next across the trunk, for the species at this age. */
-    plateWidth: number;
+    /**
+     * The scale, one of two. `plateWidth`: metres from one crack to the next across the trunk, for a bark of plates.
+     * `pictureWidth`: metres the whole source picture shows across, for a smooth bark or a picture asked for at a width.
+     */
+    plateWidth?: number;
+    pictureWidth?: number;
+    /** The normal picture's green channel points down the picture (DirectX convention): turn it. */
+    flipGreen?: boolean;
     /** Side of the unique tile in px, a power of two. */
     size?: number;
     /** Side in px of a larger tile laid out of the source by example, to break the repeat; 0 for none. */
@@ -53,6 +60,11 @@ export interface BarkNumbers {
         unitErrorAfter: number;
         /** Share of the source normal map's slopes that any surface can have. */
         integrableBefore: number | null;
+        /**
+         * Correlation of the source normal's slopes with the slopes of the colour's crack structure, across and down,
+         * at the scale of a plate. Down negative while across is positive: the green channel points the other way.
+         */
+        colourSlopes: { x: number; y: number } | null;
         /** Correlation of the source normal's slopes with the slopes of the best height it allows (x, y). */
         agreementBefore: { x: number; y: number } | null;
         /** Correlation of the written normal picture's slopes with the written height's (x, y). */
@@ -63,6 +75,8 @@ export interface BarkNumbers {
         crackAgreement: number;
     };
     reliefMetres: number;
+    /** Metres from crack to crack: given, or the counted spacing at the picture's scale. */
+    plateWidthMetres: number;
     luminance: { before: Spread; after: Spread };
     shadow: { occlusionPower: number; removedPower: number; bakedLight: { x: number; y: number } };
     /** Highest correlation of the tile with itself at a shift beyond two plates: the source, the unique tile, the laid tile. */
@@ -103,6 +117,8 @@ interface Surface {
     set: BarkSet;
     spacing: number;
     integrable: number | null;
+    colourSlopes: { x: number; y: number } | null;
+    metresPerPx: number;
     agreementBefore: { x: number; y: number } | null;
     kept: { x: number; y: number } | null;
     crackAgreement: number;
@@ -115,22 +131,29 @@ interface Surface {
  * The maps of one tile: colour planes (sRGB) and, when there is one, the normal's planes, all tiling.
  * `metresPerPx` unknown yet when `spacing` is not given: it is measured here and the plate width sets the scale.
  */
-function surface(rgb: Plane[], normal: [Plane, Plane, Plane] | undefined, opt: BarkOptions, fixedSpacing?: number): Surface {
+function surface(rgb: Plane[], normal: [Plane, Plane, Plane] | undefined, opt: BarkOptions, fixed: { spacing?: number; metresPerPx?: number } = {}): Surface {
     const w = rgb[0]!.w;
     const h = rgb[0]!.h;
     const colour: Picture = { w, h, ch: rgb };
     const lum = luminance(colour);
     // The plates' spacing, from the colour's cracks at a first guess of their scale.
-    const spacing = fixedSpacing ?? (opt.platesAcross ? w / opt.platesAcross : plateSpacing(blur(crackPrior(lum, w / 24), 2, true)));
+    const spacing = fixed.spacing ?? (opt.platesAcross ? w / opt.platesAcross : plateSpacing(blur(crackPrior(lum, w / 24), 2, true)));
     const prior = crackPrior(lum, spacing / 2);
-    const metresPerPx = opt.plateWidth / spacing;
+    const metresPerPx = fixed.metresPerPx ?? opt.plateWidth! / spacing;
     let slopes: Slopes;
     if (normal) slopes = slopesFromNormal(...normal);
     else slopes = { gx: plane(w, h), gy: plane(w, h) };
     const solved = solveHeight(slopes, prior, spacing);
     const height = solved.height;
     let agreementBefore: Surface['agreementBefore'] = null;
+    let colourSlopes: Surface['colourSlopes'] = null;
     if (normal) {
+        const fromColour = slopesFromHeight(prior);
+        const soft = Math.max(1, spacing / 8);
+        colourSlopes = {
+            x: correlation(blur(slopes.gx, soft, true), blur(fromColour.gx, soft, true)),
+            y: correlation(blur(slopes.gy, soft, true), blur(fromColour.gy, soft, true)),
+        };
         // the best height the normal map allows on its own, for the "before" number
         const own = solveHeight(slopes, plane(w, h), 1e9).height;
         agreementBefore = slopeAgreement(slopes, slopesFromHeight(own));
@@ -140,7 +163,7 @@ function surface(rgb: Plane[], normal: [Plane, Plane, Plane] | undefined, opt: B
     // The relief's strength. Told: that depth. With a normal map: its own strength, the mean slope of the height
     // brought back up to the normal map's (the solve drops the slopes no surface can have, which the eye had read
     // as relief). No normal map: the prior has no scale; a crack as deep as 15 % of the plate's width.
-    let wanted = opt.relief ?? (normal ? depth : 0.15 * opt.plateWidth);
+    let wanted = opt.relief ?? (normal ? depth : 0.15 * spacing * metresPerPx);
     if (normal && opt.relief === undefined) {
         const steep = (s: Slopes): number => {
             let sum = 0;
@@ -163,6 +186,8 @@ function surface(rgb: Plane[], normal: [Plane, Plane, Plane] | undefined, opt: B
         set: { px: [w, h], metres: [w * metresPerPx, h * metresPerPx], albedo: shade.albedo, normal: normalPicture(out), height: metres, ao, roughness },
         spacing,
         integrable: normal ? solved.integrable : null,
+        colourSlopes,
+        metresPerPx,
         agreementBefore,
         kept: normal ? slopeAgreement(slopes, out) : null,
         crackAgreement: solved.priorAgreement,
@@ -174,6 +199,7 @@ function surface(rgb: Plane[], normal: [Plane, Plane, Plane] | undefined, opt: B
 
 export function barkIntake(colour: Picture, normalPic: Picture | undefined, opt: BarkOptions): BarkResult {
     const size = opt.size ?? 1024;
+    if ((opt.plateWidth === undefined) === (opt.pictureWidth === undefined)) throw new Error('give the scale one way: --plate-width or --picture-width, in metres');
     if (!isPowerOfTwo(size)) throw new Error('--size must be a power of two');
     if (opt.synth && !isPowerOfTwo(opt.synth)) throw new Error('--synth must be a power of two');
     const rgb = colour.ch.slice(0, 3);
@@ -189,6 +215,7 @@ export function barkIntake(colour: Picture, normalPic: Picture | undefined, opt:
                 : { w: colour.w, h: colour.h, ch: normalPic.ch.map((c) => resizePlane(c, colour.w, colour.h)) };
         const dec = decodeNormal(sized);
         unitBefore = dec.unitError;
+        if (opt.flipGreen) for (let i = 0; i < dec.ny.d.length; i++) dec.ny.d[i] = -dec.ny.d[i]!;
         nrm = [dec.nx, dec.ny, dec.nz];
     }
     const guides = nrm ? [...rgb, nrm[0], nrm[1]] : rgb;
@@ -198,7 +225,9 @@ export function barkIntake(colour: Picture, normalPic: Picture | undefined, opt:
     const tileRgb = sized.slice(0, 3);
     const tileNrm = nrm ? (sized.slice(3, 6) as [Plane, Plane, Plane]) : undefined;
     if (tileNrm) renormalise(...tileNrm);
-    const tile = surface(tileRgb, tileNrm, opt);
+    // a picture given by its width: a tile px is that many source px, and a source px that many metres
+    const pictureScale = opt.pictureWidth !== undefined ? { metresPerPx: (opt.pictureWidth / colour.w) * (cut.w / size) } : {};
+    const tile = surface(tileRgb, tileNrm, opt, pictureScale);
     const scale = size / cut.w; // tile px per source px
     const minLag = 2 * tile.spacing;
     const repeatSource = repeatScore(lum, minLag / scale).score;
@@ -222,7 +251,7 @@ export function barkIntake(colour: Picture, normalPic: Picture | undefined, opt:
         const laidRgb = laidPlanes.slice(0, 3);
         const laidNrm = nrm ? (laidPlanes.slice(3, 6) as [Plane, Plane, Plane]) : undefined;
         if (laidNrm) renormalise(...laidNrm);
-        laid = surface(laidRgb, laidNrm, opt, tile.spacing);
+        laid = surface(laidRgb, laidNrm, opt, { spacing: tile.spacing, metresPerPx: tile.metresPerPx });
         repeatLaid = repeatScore(luminance({ w: opt.synth, h: opt.synth, ch: laidRgb }), minLag).score;
     }
 
@@ -246,12 +275,14 @@ export function barkIntake(colour: Picture, normalPic: Picture | undefined, opt:
                 unitErrorBefore: unitBefore,
                 unitErrorAfter: written.unitError,
                 integrableBefore: tile.integrable,
+                colourSlopes: tile.colourSlopes,
                 agreementBefore: tile.agreementBefore,
                 agreementAfter,
                 keptFromSource: tile.kept,
                 crackAgreement: tile.crackAgreement,
             },
             reliefMetres: tile.relief,
+            plateWidthMetres: tile.spacing * tile.metresPerPx,
             luminance: { before: luminanceSpread(lum), after: tile.spreadAfter },
             shadow: tile.shadow,
             repeat: { source: repeatSource, tile: repeatTile, laid: repeatLaid },
@@ -274,10 +305,9 @@ function quantiseHeight(height: Plane): Plane {
 
 export interface SetInfo {
     name: string;
-    source: Record<string, string>;
-    origin: string;
-    license: string;
-    author?: string;
+    /** The source pictures by role (colour, normal). */
+    pictures: Record<string, string>;
+    provenance: Provenance;
     extra?: Record<string, unknown>;
 }
 
@@ -296,10 +326,7 @@ export function writeBarkSet(dir: string, set: BarkSet, info: SetInfo): void {
     const json = {
         kind: 'bark',
         name: info.name,
-        origin: info.origin,
-        license: info.license,
-        ...(info.author ? { author: info.author } : {}),
-        source: Object.fromEntries(Object.entries(info.source).map(([k, v]) => [k, basename(v)])),
+        ...provenanceJson(info.provenance, Object.fromEntries(Object.entries(info.pictures).map(([k, v]) => [k, basename(v)]))),
         tile: {
             px: set.px,
             metres: set.metres.map((m) => round(m)),

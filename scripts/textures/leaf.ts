@@ -6,8 +6,17 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { blur, cropPlane, linearToSrgb, type Picture, type Plane, percentile, plane, readPicture, sampleBilinear, srgbToLinear, writePng } from './image';
+import { type Provenance, provenanceJson } from './check';
 import { normalPicture } from './maps';
-import { bleed, cleanMask, distanceInside, maskPlane } from './mask';
+import { bleed, cleanMask, distanceInside, maskPlane, parts } from './mask';
+
+/**
+ * What the picture shows. A `leaf` or a `leaflet` is a blade: holes are closed, the midrib and the veins are looked
+ * for and shape the normal. A `needle-shoot`, a `needle-bundle` or a `scale-spray` is many thin parts: the gaps
+ * between them stay open, and the normal rounds each part across its width.
+ */
+export type LeafUnit = 'leaf' | 'leaflet' | 'needle-shoot' | 'needle-bundle' | 'scale-spray';
+const isBlade = (u: LeafUnit): boolean => u === 'leaf' || u === 'leaflet';
 
 export interface LeafOptions {
     /** The leaf's length in metres, stalk end to tip. */
@@ -20,6 +29,36 @@ export interface LeafOptions {
     crop?: [number, number, number, number];
     /** A point on the leaf (in the cropped picture), when the largest shape is not the one wanted. */
     seed?: [number, number];
+    unit?: LeafUnit;
+    /** Source px from the shape's edge whose colour is not trusted (a pale halo of background): replaced from inside. */
+    rim?: number;
+}
+
+/** What the intake measured on the way: the check report is made from these. */
+export interface LeafNumbers {
+    unit: LeafUnit;
+    ownAlpha: boolean;
+    specks: number;
+    holes: number;
+    /** Other shapes in the picture at least a tenth as large as the one kept. */
+    otherParts: number;
+    /** Px of the kept shape on the picture's (or the crop's) edge. */
+    touchesBorder: number;
+    /** The background's brightness, lightest against darkest, as a share; null with an own alpha. */
+    lightRange: number | null;
+    /** The shape's brightness tilt, lightest side against darkest, as a share. */
+    tilt: number;
+    stalkFound: boolean;
+    /** Share of the length the midrib was seen on; 0 for a unit that has none. */
+    midribSeen: number;
+    sourceLengthPx: number;
+    setLengthPx: number;
+    /** Brightness of the source's outermost 2 px against the colour 4 to 8 px inside. */
+    sourceRim: number;
+    /** Brightness just outside the written alpha edge against just inside. */
+    edgeLum: number;
+    /** Share of the square the shape fills. */
+    fill: number;
 }
 
 export interface LeafSet {
@@ -42,6 +81,8 @@ export interface LeafSet {
     /** The midrib from base to tip, as shares of the square from its bottom left. */
     midrib: [number, number][];
     roughness: { front: number; back: number };
+    unit: LeafUnit;
+    numbers?: LeafNumbers;
     report: string[];
 }
 
@@ -106,6 +147,8 @@ function fitSurface(xs: number[], ys: number[], vs: number[], quadratic: boolean
 
 export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
     const S = opt.size ?? 512;
+    const unit = opt.unit ?? 'leaf';
+    const blade = isBlade(unit);
     const report: string[] = [];
     let pic = source;
     if (opt.crop) {
@@ -156,11 +199,20 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
         for (let i = 0; i < n; i++) rough[i] = chroma[i]! > limit || dark[i]! < 0.4 ? 1 : 0;
         report.push(`mask: against the border's colour (linear ${background.map((v) => v.toFixed(2)).join(', ')}), colour distance over ${limit.toFixed(2)}`);
     }
-    const cleaned = cleanMask(w, h, rough, opt.seed);
+    const cleaned = cleanMask(w, h, rough, opt.seed, blade ? 0.01 : 0);
     const mask = cleaned.mask;
     let area = 0;
     for (let i = 0; i < n; i++) area += mask[i]!;
     if (area < 64) throw new Error('no leaf found in the picture');
+    // other shapes of a size with the kept one (a second leaf, a cluster's neighbour), and the kept shape on the edge
+    const all = parts(w, h, rough);
+    let otherParts = -1; // the kept shape is one of them
+    for (let id = 1; id < all.areas.length; id++) if (all.areas[id]! >= area * 0.1) otherParts++;
+    otherParts = Math.max(0, otherParts);
+    let touchesBorder = 0;
+    for (let x = 0; x < w; x++) touchesBorder += mask[x]! + mask[(h - 1) * w + x]!;
+    for (let y = 0; y < h; y++) touchesBorder += mask[y * w]! + mask[y * w + w - 1]!;
+    let lightRange: number | null = null;
     report.push(`loose specks removed: ${cleaned.specks}; small holes filled: ${cleaned.holes}`);
 
     // 2. Light evened out. The plain background is the measure of the light across the picture: a smooth surface is
@@ -199,17 +251,21 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
                     for (const c of lin) c.d[i]! *= k;
                 }
             }
+            lightRange = Math.exp(hi - lo) - 1;
             report.push(`light across the background: ${((Math.exp(lo) - 1) * 100).toFixed(0)} % to +${((Math.exp(hi) - 1) * 100).toFixed(0)} %, divided out`);
         } else report.push('light across the background: too little background to measure');
     }
+    let tilt = 0;
     {
         const xs: number[] = [];
         const ys: number[] = [];
         const vs: number[] = [];
+        // thin parts (needles) have no pixel 3 px inside: take what there is
+        const deep = area > 0 && blade ? 3 : 1;
         for (let y = 0; y < h; y += 2) {
             for (let x = 0; x < w; x += 2) {
                 const i = y * w + x;
-                if (dist.d[i]! < 3) continue;
+                if (dist.d[i]! < deep) continue;
                 xs.push(x / w - 0.5);
                 ys.push(y / h - 0.5);
                 vs.push(Math.log(Math.max(1e-4, lum3(lin[0].d[i]!, lin[1].d[i]!, lin[2].d[i]!))));
@@ -231,7 +287,29 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
                 for (const c of lin) c.d[i]! *= k;
             }
         }
-        report.push(`brightness tilt over the leaf: ${((Math.exp(hi - lo) - 1) * 100).toFixed(0)} % from its darkest side to its lightest, levelled`);
+        tilt = Math.exp(hi - lo) - 1;
+        report.push(`brightness tilt over the leaf: ${(tilt * 100).toFixed(0)} % from its darkest side to its lightest, levelled`);
+    }
+    // the rim as the source has it: a pale halo of background shows as a rim lighter than the colour inside
+    let sourceRim = 1;
+    {
+        let rimSum = 0;
+        let rimCount = 0;
+        let inSum = 0;
+        let inCount = 0;
+        for (let i = 0; i < n; i++) {
+            const d = dist.d[i]!;
+            if (d <= 0) continue;
+            const l = lum3(lin[0].d[i]!, lin[1].d[i]!, lin[2].d[i]!);
+            if (d <= 2) {
+                rimSum += l;
+                rimCount++;
+            } else if (d >= 4 && d <= 8) {
+                inSum += l;
+                inCount++;
+            }
+        }
+        if (rimCount && inCount) sourceRim = rimSum / rimCount / (inSum / inCount);
     }
 
     // 3. Pose: the long axis of the shape, the stalk end at the bottom.
@@ -291,10 +369,12 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
     const runStart = thinRun(false);
     const runEnd = thinRun(true);
     let baseAtStart: boolean; // the stalk is at tMin
+    let stalkFound = false;
     const want = opt.petiole ?? 'auto';
     if (want === 'auto') {
         if (Math.max(runStart, runEnd) >= 3 && runStart !== runEnd) {
             baseAtStart = runStart > runEnd;
+            stalkFound = true;
             report.push(`stalk: found as the thin end (${Math.max(runStart, runEnd)} % of the length)`);
         } else {
             baseAtStart = ay < 0; // the end lower in the picture (rows run down, so the larger y)
@@ -348,7 +428,13 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
     // 4. Into the square. Colour is first drawn out under the edge in the source, so that the turn and the resize
     //    never mix background into the rim.
     const trusted = plane(w, h);
-    for (let i = 0; i < n; i++) trusted.d[i] = dist.d[i]! >= 2 ? 1 : 0;
+    const rimPx = opt.rim ?? 2;
+    let anyDeep = false;
+    for (let i = 0; i < n; i++) {
+        trusted.d[i] = dist.d[i]! >= rimPx ? 1 : 0;
+        if (trusted.d[i]) anyDeep = true;
+    }
+    if (!anyDeep) for (let i = 0; i < n; i++) trusted.d[i] = mask[i]!;
     let srcColour = bleed(lin, trusted);
     let srcMask = maskPlane(w, h, mask);
     if (scale > 1.5) {
@@ -374,7 +460,7 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
     }
     const inside = new Uint8Array(S * S);
     for (let i = 0; i < inside.length; i++) inside[i] = cover.d[i]! >= 0.5 ? 1 : 0;
-    const shape = cleanMask(S, S, inside).mask;
+    const shape = cleanMask(S, S, inside, undefined, blade ? 0.01 : 0).mask;
     const edge = distanceInside(S, S, shape);
     // alpha: the cover's own soft edge, nothing outside the cleaned shape's reach
     const near = blur(maskPlane(S, S, shape), 1.5);
@@ -385,7 +471,12 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
     }
     // colour once more out from the sure inside, over the soft edge and the whole background
     const sure = plane(S, S);
-    for (let i = 0; i < sure.d.length; i++) sure.d[i] = edge.d[i]! >= 1.5 ? 1 : 0;
+    let anySure = false;
+    for (let i = 0; i < sure.d.length; i++) {
+        sure.d[i] = edge.d[i]! >= 1.5 ? 1 : 0;
+        if (sure.d[i]) anySure = true;
+    }
+    if (!anySure) for (let i = 0; i < sure.d.length; i++) sure.d[i] = shape[i]!;
     const colour = bleed(col, sure);
 
     // 5. Midrib and veins. The midrib starts as the shape's centre line and is moved onto the vein seen in the
@@ -456,7 +547,7 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
                 bestX = x;
             }
         }
-        if (best > spread * 1.5) {
+        if (blade && best > spread * 1.5) {
             seen[y] = bestX;
             found++;
         } else seen[y] = geo[y]!;
@@ -476,12 +567,14 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
     }
     const midLine = found > rows * 0.4 ? smoothLine(steady, S * 0.03) : geo;
     report.push(
-        found > rows * 0.4
+        !blade
+            ? `unit: ${unit}: no midrib or veins looked for; each part is rounded across its width, the gaps stay open`
+            : found > rows * 0.4
             ? `midrib: seen in the picture on ${Math.round((found / rows) * 100)} % of the length (${sign > 0 ? 'lighter' : 'darker'} than the blade)`
             : 'midrib: not seen in the picture; the centre line of the shape is used',
     );
     const veins = plane(S, S);
-    for (let i = 0; i < veins.d.length; i++) veins.d[i] = Math.min(1, Math.max(0, (ridge.d[i]! * sign) / (spread * 3 || 1)));
+    if (blade) for (let i = 0; i < veins.d.length; i++) veins.d[i] = Math.min(1, Math.max(0, (ridge.d[i]! * sign) / (spread * 3 || 1)));
     // the midrib itself, tapering from the base to the tip
     const rib = plane(S, S);
     const ribDist = plane(S, S, 1e6);
@@ -493,7 +586,7 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
         for (let x = 0; x < S; x++) {
             const d = Math.abs(x - c);
             ribDist.d[y * S + x] = d;
-            rib.d[y * S + x] = shape[y * S + x] ? Math.exp(-(d * d) / (2 * half * half)) : 0;
+            rib.d[y * S + x] = blade && shape[y * S + x] ? Math.exp(-(d * d) / (2 * half * half)) : 0;
         }
     }
 
@@ -504,10 +597,17 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
     const grain = blur(L, 0.7);
     const grainWide = blur(L, 2.5);
     const foldSlope = 0.12;
+    // a needle, a cord of scale leaves: round across its width, up to this half width in px
+    const round = S * 0.02;
     const heightOf = (back: boolean): Plane => {
         const out = plane(S, S);
         for (let i = 0; i < out.d.length; i++) {
             if (!shape[i]) continue;
+            if (!blade) {
+                const e = Math.min(round, edge.d[i]!);
+                out.d[i] = Math.sqrt(e * (2 * round - e)) + 0.5 * (grain.d[i]! - grainWide.d[i]!) * S * 0.01;
+                continue;
+            }
             const d = ribDist.d[i]!;
             const fold = foldSlope * Math.sqrt(d * d + (S * 0.01) ** 2);
             const groove = S * 0.0045 * Math.max(veinSoft.d[i]!, rib.d[i]!);
@@ -542,14 +642,14 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
     // 7. Thickness: the blade lets light through, veins less, the midrib and the stalk none.
     const thickness = plane(S, S);
     for (let i = 0; i < thickness.d.length; i++) {
-        const v = 0.22 + 0.45 * Math.min(1, veinWide.d[i]! * 3 + veinSoft.d[i]! * 0.6) + 0.8 * rib.d[i]!;
+        const v = blade ? 0.22 + 0.45 * Math.min(1, veinWide.d[i]! * 3 + veinSoft.d[i]! * 0.6) + 0.8 * rib.d[i]! : 0.55 + 0.45 * Math.min(1, edge.d[i]! / round);
         thickness.d[i] = Math.min(1, v);
     }
     // the stalk: below the blade the shape is only a few px wide
     for (let y = 0; y < S; y++) {
         let c = 0;
         for (let x = 0; x < S; x++) c += shape[y * S + x]!;
-        if (c > 0 && c < S * 0.05) for (let x = 0; x < S; x++) if (shape[y * S + x]) thickness.d[y * S + x] = 1;
+        if (blade && c > 0 && c < S * 0.05) for (let x = 0; x < S; x++) if (shape[y * S + x]) thickness.d[y * S + x] = 1;
     }
     const [thickOut] = bleed([thickness], maskPlane(S, S, shape));
 
@@ -566,8 +666,9 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
         const g = colour[1]!.d[i]!;
         const b = colour[2]!.d[i]!;
         const l = lum3(r, g, b);
-        const lift = 1.25 + 0.35 * veinSoft.d[i]! + 0.3 * rib.d[i]!;
-        const mixTo = (v: number, tint: number): number => (v + 0.42 * (l * tint - v)) * lift;
+        const lift = blade ? 1.25 + 0.35 * veinSoft.d[i]! + 0.3 * rib.d[i]! : 1.08;
+        const grey = blade ? 0.42 : 0.15;
+        const mixTo = (v: number, tint: number): number => (v + grey * (l * tint - v)) * lift;
         backCol[0]!.d[i] = mixTo(r, 0.98);
         backCol[1]!.d[i] = mixTo(g, 1.03);
         backCol[2]!.d[i] = mixTo(b, 0.96);
@@ -635,16 +736,32 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
         tip: [0.5, 1 - marginV],
         midrib,
         roughness: { front: 0.45, back: 0.7 },
+        unit,
+        numbers: {
+            unit,
+            ownAlpha: hasAlpha,
+            specks: cleaned.specks,
+            holes: cleaned.holes,
+            otherParts,
+            touchesBorder,
+            lightRange,
+            tilt,
+            stalkFound,
+            midribSeen: blade && rows ? found / rows : 0,
+            sourceLengthPx: lengthPx,
+            setLengthPx: S * (1 - 2 * marginV),
+            sourceRim,
+            edgeLum,
+            fill: cover01 / (S * S),
+        },
         report,
     };
 }
 
 export interface LeafInfo {
     name: string;
-    source: Record<string, string>;
-    origin: string;
-    license: string;
-    author?: string;
+    pictures: Record<string, string>;
+    provenance: Provenance;
 }
 
 export function writeLeafSet(dir: string, set: LeafSet, info: LeafInfo): void {
@@ -657,10 +774,8 @@ export function writeLeafSet(dir: string, set: LeafSet, info: LeafInfo): void {
     const json = {
         kind: 'leaf',
         name: info.name,
-        origin: info.origin,
-        license: info.license,
-        ...(info.author ? { author: info.author } : {}),
-        source: Object.fromEntries(Object.entries(info.source).map(([k, v]) => [k, basename(v)])),
+        ...provenanceJson(info.provenance, Object.fromEntries(Object.entries(info.pictures).map(([k, v]) => [k, basename(v)]))),
+        unit: set.unit,
         px: set.size,
         metres: Number(set.metres.toFixed(5)),
         lengthMetres: set.lengthMetres,
@@ -697,6 +812,7 @@ export function readLeafSet(dir: string): LeafSet {
         tip: [number, number];
         midrib: [number, number][];
         roughness: { front: number; back: number };
+        unit?: LeafUnit;
         report: string[];
     };
     return {
@@ -713,6 +829,7 @@ export function readLeafSet(dir: string): LeafSet {
         tip: json.tip,
         midrib: json.midrib,
         roughness: json.roughness,
+        unit: json.unit ?? 'leaf',
         report: json.report,
     };
 }
