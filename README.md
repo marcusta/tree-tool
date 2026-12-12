@@ -84,7 +84,7 @@ bun run dev          # the app at http://localhost:5190
 bun run build        # app/dist, ready to deploy
 bun run test         # the generator's and the model check's tests
 bun run typecheck
-bun run package -- pine/full --out out --seed 1
+bun run package -- pine/wide-crown --out out --seed 1
 bun run package -- catalogue --assets <Unity project with the packs>/Assets
 bun scripts/models.ts check ../tree-tool-models/models
 bun run engine -- park-broadleaf/park --textures ../tree-tool-models/models/park-broadleaf --out out/park-broadleaf

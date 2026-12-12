@@ -54,7 +54,7 @@ test('a grown crown: every branch leaves the wood of a thicker one before it, ev
 });
 
 test('a pine: limbs off the stem, side branches off limbs, twigs off side branches', () => {
-    const pine = treeParts(generateTreeParts(presetParams('pine', 'full'), species('pine').materials, 1).skeleton);
+    const pine = treeParts(generateTreeParts(presetParams('pine', 'wide-crown'), species('pine').materials, 1).skeleton);
     const parentKinds = (kind: string) => [...new Set(pine.filter(p => p.kind === kind).map(p => pine[p.parent]!.kind))];
     expect(parentKinds('limb')).toEqual(['trunk']);
     expect(parentKinds('side')).toEqual(['limb']);

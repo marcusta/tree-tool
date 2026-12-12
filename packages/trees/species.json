@@ -21,8 +21,15 @@
       },
       "web": {"bark": "NatureManufacture Assets/Mountain Environment/Pine_trees/Textures/T_Pine_trunk_03_BC.tga", "barkNormal": "NatureManufacture Assets/Mountain Environment/Pine_trees/Textures/T_Pine_trunk_03_N.tga", "leaves": "NatureManufacture Assets/Mountain Environment/Pine_trees/Textures/T_Pine_atlas_01_BC.tga"},
       "defaults": {},
+      "presetAliases": {"full": "wide-crown", "full-high": "wide-crown-high"},
+      "presetAbout": {
+        "wide-crown": {"name": "Wide-crowned solitary pine", "about": "A pine that has stood alone in open ground for a long life: about 16 m high and as wide, long level limbs from a third of its height, a rounded crown. Not the pine of a wood or its edge."},
+        "wide-crown-high": {"name": "Wide-crowned solitary pine, lower limbs lost", "about": "The wide-crowned solitary pine with its two lowest whorls gone: stubs on the stem and the first limbs a few metres higher."},
+        "veteran-slope": {"name": "Veteran pine on a slope", "about": "One old pine traced from a photograph: 19 m, a thick plated stem bare to half its height, then a broad flat crown of heavy crooked boughs."},
+        "windswept": {"name": "Windswept pine", "about": "A pine of an exposed place: 13 m, a slender leaning stem bare to two thirds of its height and a small crown swept to the lee side."}
+      },
       "presets": {
-        "full": {"stubs": 2},
+        "wide-crown": {"stubs": 2},
         "veteran-slope": {
           "heightM": 19, "trunkRadiusM": 0.55, "leanDeg": 1, "wobbleM": 0.19, "crownRadiusM": 9.5,
           "crownBase": 0.49, "stemEndsAt": 0.625, "stubs": 1, "barkTopV": 0.42,
@@ -62,7 +69,7 @@
             {"parent":15,"at":0.51,"radius":0.56,"foliageFrom":0.26,"points":[[-0.16,-0.38,0.583],[-0.24,-0.44,0.577],[-0.34,-0.52,0.552]]}
           ]
         },
-        "full-high": {"skipWhorls": 2, "stubs": 4},
+        "wide-crown-high": {"skipWhorls": 2, "stubs": 4},
         "windswept": {
           "heightM": 13, "trunkRadiusM": 0.22, "leanDeg": 7, "wobbleM": 0.18, "crownBase": 0.64, "stemEndsAt": 0.72, "crownRadiusM": 3.65, "stubs": 2,
           "crownForm": "spreading", "crownSlopeDeg": 16,
