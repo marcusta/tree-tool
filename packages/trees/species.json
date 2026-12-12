@@ -32,7 +32,7 @@
       }],
       "presets": {
         "young": {
-          "heightM": 8.5, "trunkRadiusM": 0.12, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.12, "stubs": 0, "stemTipRadiusM": 0.012,
+          "heightM": 7, "trunkRadiusM": 0.13, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.12, "stubs": 0, "stemTipRadiusM": 0.012,
           "bark": {"tileM": 0.7},
           "foot": {"lobes": 5, "heightDbh": 1.5, "amount": 0.5, "swell": 0.12, "toe": 0.1, "uneven": 0.8, "ribs": 0.1, "variation": 0.5, "sinkM": 0.2},
           "flare": {"irregular": 0.06, "fluting": 0.5},

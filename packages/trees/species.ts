@@ -30,7 +30,7 @@ export interface TreeSpecies {
     atlas?: string;
     /** A tileable bark image authored in atlas/, in place of a pack texture. */
     barkAtlas?: string;
-    /** The leaves' colour in the engine export (Godot, Unity 6): multiplies the leaf pictures. Default 0.86, 0.86, 0.84. */
+    /** The leaves' colour in the engine export (Godot, Unity 6): multiplies the leaf pictures. Default 1, 1, 1: the pictures as they are. */
     leafTint?: [number, number, number];
     /** How much of the engine shaders' own sheen the leaves keep (1 = all, 0 = matte). The cards are lit with the crown's
      *  round normals: with a sheen, the ones facing a pale sky take on a grey film. */

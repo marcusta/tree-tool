@@ -418,20 +418,20 @@ test('limbs.bottomLength shortens the lowest limbs alone, stemTipRadiusM thins t
     for (let i = 0; i < n * 0.5; i++) expect(b.trunk.radii[i]!).toBe(a.trunk.radii[i]!);
 });
 
-test('the young pine\'s stem: 8 to 10 m, 20 to 25 cm at breast height, a foot of 4 to 7 roots, a sweep, a round stem close up, bark at its own size', () => {
+test('the young pine\'s stem: 6.5 to 8.5 m, 20 to 25 cm at breast height, a foot of 4 to 7 roots, a sweep, a round stem close up, bark at its own size', () => {
     const p = presetParams('pine', 'young'), lods = presetLods(species('pine'), 'young')!;
     for (const seed of [1, 2, 3]) {
         const sk = buildSkeleton(p, materials.sprites, seed), tree = generateTree(p, materials, seed, lods);
         const pts = sk.trunk.pts, top = pts[pts.length - 1]!;
-        expect(top[2]).toBeGreaterThan(8); expect(top[2]).toBeLessThan(10);
+        expect(top[2]).toBeGreaterThan(6.5); expect(top[2]).toBeLessThan(8.5);
         const at = (z: number): number => pts.findIndex(q => q[2] >= z);
         const dbh = 2 * sk.trunk.radii[at(1.3)]!;
         expect(dbh).toBeGreaterThan(0.2); expect(dbh).toBeLessThan(0.25);
         // the foot by rule: one lobe per main root, rising no higher than one and a half stem diameters
         expect(sk.foot!.lobes.length).toBeGreaterThanOrEqual(4); expect(sk.foot!.lobes.length).toBeLessThanOrEqual(7);
         expect(sk.foot!.topM).toBeLessThan(1.5 * dbh * 1.2);
-        // not a ruled line: the stem's axis stands at least 3 cm off the straight line from its foot to 6 m up
-        const six = pts[at(6)]!, off = Math.max(...pts.filter(q => q[2] > 0 && q[2] < 6).map(q => {
+        // not a ruled line: the stem's axis stands at least 3 cm off the straight line from its foot to 5 m up
+        const six = pts[at(5)]!, off = Math.max(...pts.filter(q => q[2] > 0 && q[2] < 5).map(q => {
             const f = q[2] / six[2]; return Math.hypot(q[0] - f * six[0], q[1] - f * six[1]);
         }));
         expect(off).toBeGreaterThan(0.03); expect(off).toBeLessThan(0.3);
