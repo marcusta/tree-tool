@@ -11,13 +11,45 @@ TreeLab/
 ```
 
 - **A person** starts `TreeLab.exe`: the tree stands in the lab's light, the panel on the right has species, preset,
-  seed and every slider of `packages/trees/controls.ts`. A change is sent when the pointer is let go. Drag in the view
+  seed, the size questions (below) and every slider of `packages/trees/controls.ts`. A change is sent when the pointer is let go. Drag in the view
   turns it, shift-drag lifts it, the wheel moves nearer. **Save tree** writes the tree as `scripts/engine.ts` exports
   it for Unity 6 (FBX, tree.json, pictures, shader graphs, the builder script) with `recipe.json` beside it.
 - **An agent** uses `treegen.exe`: `treegen show park-broadleaf/park --seed 3 --set crownRadiusM=6 --views form-front`
   prints one JSON object with the pictures' files, the triangles per level and the times. When no app is running it
   starts one (`--headless`: without a window; `--exit`: and closes it afterwards).
 - Both go through the app's **HTTP API** on 127.0.0.1 (port 5194): the panel calls the same commands.
+
+## Size first
+
+The panel and the agent's command start from the tree wanted, not from the generator's parameters: **how tall, how
+wide a crown, how high the branches start**. Any of the three may be left out.
+
+- The generator program builds the tree, measures it as it stands (height, the leaves' mean width seen from above,
+  the lowest branch's foot on the stem: `packages/trees/parts.ts`) and turns `heightM`, `crownRadiusM` and
+  `crownBase` until the measures are within 2 %, in at most 12 rounds or 1.2 s (`scripts/lab-app/size.ts`).
+- A measure not given follows the height: the tree's own proportions are kept, so a taller tree gets a wider crown
+  and a higher first branch. A crown width given alone leaves the height. The stem's radius follows the size.
+- In the panel each question shows the tree's own measure until it is moved. A moved one is asked for (a dot by its
+  name; the cross lets go of it). The lines under the questions tell asked against built.
+- A slider further down moved by hand (dot by its name) wins over the fit: the tree is built with it, and the lines
+  show where that leaves the measures.
+- Every answer carries `built` (the tree's measures) and, with a size asked, `fit`: a row per measure with `asked`,
+  `built`, the parameter turned and its value, and `pinned` (hand-set), `atLimit` (slider at its end) or `fixed`.
+- **`fixed`: the species does not take the parameter.** park-broadleaf's limbs are drawn from a guide (nine curves
+  after a photographed crown, in parts of the tree's height), so its first branch always sits at 19 % of the height
+  and "branches from" cannot be met there. Birch, spruce and the willows take it.
+
+- Measured in the player (2026-12-12, park-broadleaf, about 100 000 triangles): a size asked costs 0.36 to 0.8 s of
+  fitting (1 to 2 rounds, each a build of the first level only) before the tree itself is made, so a question let
+  go to the drawn tree takes 0.75 to 1.2 s, against 0.52 s for a slider (of which 0.11 s is measuring the tree).
+  Birch and the willows fit in 15 to 250 ms. A weeping willow asked both tall and narrow (25 m by 10 m) is not
+  reached: its height and width hang together, and the rows say what was built.
+- `size.ts` reads the tree's measures with `packages/trees/parts.ts` (`treeMeasures`).
+
+```
+treegen fit park-broadleaf/park --height 18 --width 20            the recipe and asked against built; no app needed
+treegen show birch/slender --height 15 --width 8 --branches-from 5 --views form-front
+```
 
 ## Build it
 
@@ -46,6 +78,8 @@ The folder `Builds/TreeLab` is the whole program: copy or zip it.
 treegen show <species>/<preset> [--seed n] [--set path=value]... [--views a,b] [--out folder] [--max-px n] [--still]
 treegen save <species>/<preset> [--seed n] [--set path=value]... --out <folder> [--name <file name>]
 treegen values <species>/<preset> [--seed n] [--set path=value]...
+treegen fit <species>/<preset> --height m [--width m] [--branches-from m] [--seed n] [--set path=value]...
+        show and save take --height, --width and --branches-from too
 treegen status | controls | views | quit
         [--port n] [--app <TreeLab.exe>] [--headless] [--exit]
 ```

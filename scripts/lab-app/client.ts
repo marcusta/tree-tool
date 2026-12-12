@@ -9,20 +9,27 @@
 //       The tree exported for Unity 6 (FBX, tree.json, pictures, shader graphs; recipe.json beside them).
 //   treegen status | controls | views | quit
 //   treegen values <species>/<preset> [--seed ..] [--set ..]...
+//   treegen fit <species>/<preset> --height <m> [--width <m>] [--branches-from <m>] [--seed ..] [--set ..]...
+//       Size first, without the app: the recipe for a tree of those measures, and asked against built (size.ts).
+//
+//   --height <m> --width <m> --branches-from <m>
+//       with show and save: the tree fitted to these measures first (how tall, how wide a crown, how high the
+//       lowest branch leaves the stem); any of them may be left out. The reply's `fit` tells asked against built.
 //
 //   --port <n>        the app's port (default 5194, or TREE_LAB_PORT)
 //   --app <exe>       start the app when none answers (default: TreeLab.exe beside this program)
 //   --headless        when starting it: no window (-batchmode); with --exit it is closed again after the command
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import type { Recipe } from '../lab-link/tree';
+import { checkRecipe, type Recipe } from '../lab-link/tree';
+import { fitSize, type Size } from './size';
 
 export async function client(args: string[]): Promise<number> {
     const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
     const port = Number(flag('port') ?? process.env.TREE_LAB_PORT ?? 5194), base = `http://127.0.0.1:${port}`;
     const command = args[0];
     if (!command || command === '--help' || command === 'help') {
-        console.log('treegen show|save|values <species>/<preset> [--seed n] [--set path=value]... [--views a,b] [--out folder] [--max-px n] [--still]\ntreegen status|controls|views|quit   [--port n] [--app TreeLab.exe] [--headless] [--exit]');
+        console.log('treegen show|save|values <species>/<preset> [--seed n] [--set path=value]... [--height m] [--width m] [--branches-from m] [--views a,b] [--out folder] [--max-px n] [--still]\ntreegen fit <species>/<preset> --height m [--width m] [--branches-from m] [--seed n] [--set path=value]...   (no app needed)\ntreegen status|controls|views|quit   [--port n] [--app TreeLab.exe] [--headless] [--exit]');
         return command ? 0 : 1;
     }
     const call = async (route: string, body?: unknown, timeoutS = 300): Promise<any> => {
@@ -30,6 +37,42 @@ export async function client(args: string[]): Promise<number> {
             : { method: 'POST', body: JSON.stringify(body), headers: { 'X-Tree-Lab': '1', 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(timeoutS * 1000) });
         return r.json();
     };
+    const recipe = (): Recipe => {
+        const target = args.slice(1).find(a => !a.startsWith('--') && a.includes('/'));
+        if (!target) throw Error(`${command} takes <species>/<preset>`);
+        const [species, preset] = target.split('/') as [string, string];
+        const set: Record<string, number | boolean> = {};
+        args.forEach((a, i) => {
+            if (a !== '--set') return;
+            const raw = args[i + 1] ?? '', eq = raw.indexOf('=');
+            if (eq <= 0) throw Error(`--set takes <path>=<value>, not '${raw}'`);
+            const text = raw.slice(eq + 1).trim();
+            set[raw.slice(0, eq).trim()] = text === 'true' ? true : text === 'false' ? false : Number(text);
+        });
+        return { species, preset, seed: Number(flag('seed') ?? 1), set };
+    };
+    /** The asked measures: --height, --width, --branches-from; undefined when none is given. */
+    const size = (): Size | undefined => {
+        const out: Size = {};
+        for (const [name, key] of [['height', 'heightM'], ['width', 'crownWidthM'], ['branches-from', 'branchesFromM']] as const) {
+            const text = flag(name);
+            if (text === undefined) continue;
+            if (!Number.isFinite(Number(text))) throw Error(`--${name} takes metres, not '${text}'`);
+            out[key] = Number(text);
+        }
+        return Object.keys(out).length ? out : undefined;
+    };
+
+    if (command === 'fit') {
+        // no app in this one: the generator in this program builds and measures
+        try {
+            const fit = fitSize(checkRecipe(recipe()), size());
+            if (!fit) throw Error('fit takes at least one of --height, --width, --branches-from');
+            console.log(JSON.stringify({ ok: true, recipe: fit.recipe, rows: fit.rows, derived: fit.derived, built: fit.built, normal: fit.normal, rounds: fit.rounds, ms: fit.ms }, null, 1));
+            return 0;
+        } catch (e) { console.log(JSON.stringify({ ok: false, error: (e as Error).message }, null, 1)); return 1; }
+    }
+
     const up = async () => { try { return (await call('status')).ok === true; } catch { return false; } };
 
     let started: ReturnType<typeof Bun.spawn> | null = null, startMs = 0;
@@ -48,20 +91,6 @@ export async function client(args: string[]): Promise<number> {
         startMs = Math.round(performance.now() - t0);
     }
 
-    const recipe = (): Recipe => {
-        const target = args.slice(1).find(a => !a.startsWith('--') && a.includes('/'));
-        if (!target) throw Error(`${command} takes <species>/<preset>`);
-        const [species, preset] = target.split('/') as [string, string];
-        const set: Record<string, number | boolean> = {};
-        args.forEach((a, i) => {
-            if (a !== '--set') return;
-            const raw = args[i + 1] ?? '', eq = raw.indexOf('=');
-            if (eq <= 0) throw Error(`--set takes <path>=<value>, not '${raw}'`);
-            const text = raw.slice(eq + 1).trim();
-            set[raw.slice(0, eq).trim()] = text === 'true' ? true : text === 'false' ? false : Number(text);
-        });
-        return { species, preset, seed: Number(flag('seed') ?? 1), set };
-    };
 
     let reply: any;
     try {
@@ -70,13 +99,13 @@ export async function client(args: string[]): Promise<number> {
         else if (command === 'quit') reply = await call('quit', {});
         else if (command === 'values') reply = await call('values', { recipe: recipe() });
         else if (command === 'show') reply = await call('show', {
-            recipe: recipe(), views: (flag('views') ?? 'form-front').split(',').filter(Boolean), maxPx: flag('max-px') ? Number(flag('max-px')) : 0, still: args.includes('--still'),
+            recipe: recipe(), size: size(), views: (flag('views') ?? 'form-front').split(',').filter(Boolean), maxPx: flag('max-px') ? Number(flag('max-px')) : 0, still: args.includes('--still'),
             outDir: path.resolve(flag('out') ?? 'treelab-pictures').replace(/\\/g, '/'),
         });
         else if (command === 'save') {
             if (!flag('out')) throw Error('save needs --out <folder>');
-            reply = await call('save', { recipe: recipe(), out: path.resolve(flag('out')!).replace(/\\/g, '/'), name: flag('name') ?? '' });
-        } else throw Error(`No command '${command}' (show, save, values, status, controls, views, quit)`);
+            reply = await call('save', { recipe: recipe(), size: size(), out: path.resolve(flag('out')!).replace(/\\/g, '/'), name: flag('name') ?? '' });
+        } else throw Error(`No command '${command}' (show, save, values, fit, status, controls, views, quit)`);
     } catch (e) {
         reply = { ok: false, error: (e as Error).message };
     }

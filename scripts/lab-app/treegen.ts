@@ -7,12 +7,16 @@
 //       JSON; one answer per request: its byte length (u32, little-endian), then the bytes. An answer is JSON, or for
 //       `tree` the mesh buffers scripts/lab-link/tree.ts packs ("TLL2": header JSON, then the meshes).
 //         { "cmd": "controls" }                        species with presets, the slider groups, the lab's views
-//         { "cmd": "values", "recipe": {..} }          the recipe's value for every slider
+//         { "cmd": "values", "recipe": {..} }          the recipe's value for every slider, and the tree's measures
+//                                                      as it builds (what the size questions are pre-filled with)
+//         { "cmd": "fit", "recipe": {..}, "size": {..} }   size first (size.ts): the recipe for a tree of the asked
+//             measures ({ heightM?, crownWidthM?, branchesFromM? }), and asked against built for each
 //         { "cmd": "sets", "views": [..], "maxPx"?, "still"? }   views as shot sets
-//         { "cmd": "tree", "recipe": {..}, "views"?: [..], "maxPx"?, "still"? }
+//         { "cmd": "tree", "recipe": {..}, "size"?: {..}, "views"?: [..], "maxPx"?, "still"? }
 //             the tree; the header holds its numbers, what its materials are made from (the pictures' paths and the
-//             values scripts/engine.ts writes to tree.json) and the views as shot sets
-//         { "cmd": "export", "recipe": {..}, "out": "<folder>", "name"?: "<file name>" }
+//             values scripts/engine.ts writes to tree.json) and the views as shot sets. With `size` the tree is
+//             fitted to it first: the header's recipe is then the fitted one and `fit` tells asked against built
+//         { "cmd": "export", "recipe": {..}, "size"?: {..}, "out": "<folder>", "name"?: "<file name>" }
 //             the tree as scripts/engine.ts exports it for Unity 6 (FBX, tree.json, pictures, shader graphs), with
 //             recipe.json beside it
 //   treegen <species>/<preset> ...        the agent's command: see scripts/lab-app/client.ts
@@ -35,6 +39,7 @@ import { treeFbx, type ShaderChannels } from '../../packages/trees/export/fbx';
 import type { TreeMesh } from '../../packages/trees/generator';
 import { barkGraph, leavesGraph } from '../engine-unity';
 import { client } from './client';
+import { builtOf, fitSize, measure, QUESTIONS, type Fit, type Size } from './size';
 
 useEngineText(engineText as string);
 useLabSets(labSetsJson);
@@ -84,39 +89,54 @@ function materialConfig(tree: LinkTree) {
 
 // ---- the commands ----
 
-type Request = { cmd: string; recipe?: unknown; views?: string[]; maxPx?: number; still?: boolean; out?: string; name?: string };
+type Request = { cmd: string; recipe?: unknown; size?: Size; views?: string[]; maxPx?: number; still?: boolean; out?: string; name?: string };
+
+/** The recipe a request builds: its own, or with `size` the one fitted to the asked measures. */
+function resolve(req: Request): { recipe: Recipe; fit: Fit | null } {
+    const given = checkRecipe(req.recipe), fit = fitSize(given, req.size);
+    return { recipe: fit?.recipe ?? given, fit };
+}
+const fitOut = (fit: Fit | null) => fit && { rows: fit.rows, derived: fit.derived, rounds: fit.rounds, ms: fit.ms };
 
 function controls() {
     const list = controlList();
     return {
         species: Object.entries(list.species).map(([id, s]) => ({ id, name: s.name, presets: s.presets })),
         groups: list.groups,
+        questions: QUESTIONS,
         views: viewList().map(v => { const shot = setsFor([v.view])[0]!.shots[0]!; return { ...v, from: shot.from, at: shot.at }; }),
     };
 }
 
 function values(recipe: Recipe) {
-    const v = recipeValues(recipe);
-    return { recipe, controls: Object.entries(v.controls).map(([path, value]) => ({ path, value })) };
+    const v = recipeValues(recipe), m = measure(recipe);
+    return { recipe, controls: Object.entries(v.controls).map(([path, value]) => ({ path, value })),
+        sizes: QUESTIONS.map(q => ({ key: q.key, value: Number(m[q.key].toFixed(2)) })), built: m };
 }
 
 function tree(req: Request): Uint8Array {
-    const recipe = checkRecipe(req.recipe), t0 = performance.now();
+    const tFit = performance.now(), { recipe, fit } = resolve(req), t0 = performance.now();
     const made = makeTree(recipe, path.join(modelsDir(), recipe.species));
     const ms: { tangents?: number } = {};
     const header = {
         name: made.name, recipe, recipeText: JSON.stringify(recipe), heightM: made.heightM, trunkRadiusM: made.trunkRadiusM, lodEndM: made.lodEndM,
         triangles: made.triangles, levels: Object.entries(made.triangles).map(([name, t]) => ({ name, ...t })), counts: made.counts,
         config: materialConfig(made), sets: req.views?.length ? setsFor(req.views, { maxPx: req.maxPx || undefined, still: req.still }) : [],
-        ms: { generator: made.ms.generator, tangents: 9999999, pack: 9999999 },
+        fit: fitOut(fit), built: null as unknown,
+        ms: { fit: Math.round(t0 - tFit), generator: made.ms.generator, measure: 9999999, tangents: 9999999, pack: 9999999 },
     };
     // the times are part of the header, and the buffers are laid out after it: packed with room for them, then
     // written again with the times in
+    // the tree's measures as it stands, whether or not a size was asked
+    const tMeasure = performance.now();
+    const b = fit?.built ?? builtOf(made.levels[0]!.mesh, made.parts.spans, made.parts.skeleton, made.parts.scale);
+    header.built = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, Number(v.toFixed(2))]));
+    header.ms.measure = Math.round(performance.now() - tMeasure);
     const packed = packTree(made, header, ms);
     const room = new DataView(packed.buffer).getUint32(4, true);
     const { meshes } = JSON.parse(new TextDecoder().decode(packed.subarray(8, 8 + room))) as { meshes: unknown };
     header.ms.tangents = ms.tangents ?? 0;
-    header.ms.pack = Math.max(0, Math.round(performance.now() - t0) - made.ms.generator - header.ms.tangents);
+    header.ms.pack = Math.max(0, Math.round(performance.now() - t0) - made.ms.generator - header.ms.measure - header.ms.tangents);
     const text = new TextEncoder().encode(JSON.stringify({ ...header, meshes }));
     packed.fill(0x20, 8, 8 + room);
     packed.set(text, 8);
@@ -136,7 +156,7 @@ function windChannels(mesh: TreeMesh): ShaderChannels {
 /** The Unity 6 part of scripts/engine.ts' export, written by the generator's own writers: <out>/TreeTool/Trees/<name>
  *  (FBX, tree.json, pictures) and <out>/TreeTool/Shaders, to copy into a project's Assets and build there. */
 function exportTree(req: Request) {
-    const recipe = checkRecipe(req.recipe);
+    const { recipe, fit } = resolve(req);
     if (!req.out) throw Error('export needs out: the folder to write to');
     const made = makeTree(recipe, path.join(modelsDir(), recipe.species)), sp = species(recipe.species), cfg = materialConfig(made);
     const name = req.name?.replace(/[^A-Za-z0-9_]+/g, '_') || made.name;
@@ -168,7 +188,7 @@ function exportTree(req: Request) {
     writeFileSync(path.join(dir, 'recipe.json'), JSON.stringify(recipe, null, 1) + '\n');
     writeFileSync(path.join(root, 'Shaders', 'TreeToolLeaves.shadergraph'), leavesGraph(made.heightM));
     writeFileSync(path.join(root, 'Shaders', 'TreeToolBark.shadergraph'), barkGraph(made.heightM));
-    return { ok: true, name, folder: dir.replace(/\\/g, '/'), fbxBytes: fbx.length, triangles: made.triangles, heightM: made.heightM, recipe };
+    return { ok: true, name, folder: dir.replace(/\\/g, '/'), fbxBytes: fbx.length, triangles: made.triangles, heightM: made.heightM, recipe, fit: fitOut(fit) };
 }
 
 function answer(req: Request): Uint8Array | object {
@@ -178,7 +198,12 @@ function answer(req: Request): Uint8Array | object {
         case 'sets': return { sets: setsFor(req.views ?? [], { maxPx: req.maxPx || undefined, still: req.still }) };
         case 'tree': return tree(req);
         case 'export': return exportTree(req);
-        default: throw Error(`No command '${req.cmd}' (controls, values, sets, tree, export)`);
+        case 'fit': {
+            const given = checkRecipe(req.recipe), fit = fitSize(given, req.size);
+            if (!fit) throw Error('fit needs size: { heightM?, crownWidthM?, branchesFromM? }, at least one of them');
+            return { ok: true, recipe: fit.recipe, rows: fit.rows, derived: fit.derived, built: fit.built, normal: fit.normal, rounds: fit.rounds, ms: fit.ms };
+        }
+        default: throw Error(`No command '${req.cmd}' (controls, values, sets, tree, export, fit)`);
     }
 }
 

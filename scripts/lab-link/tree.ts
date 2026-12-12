@@ -16,6 +16,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_LODS, generateTreeParts, triangles, type TreeLodSpec, type TreeMesh, type TreeParams } from '../../packages/trees/generator';
+type TreeParts = ReturnType<typeof generateTreeParts>;
 import { TREE_CONTROL_GROUPS } from '../../packages/trees/controls';
 import { presetLods, presetParams, SPECIES, species } from '../../packages/trees/species';
 import { LOD_END } from '../engine-godot';
@@ -46,6 +47,9 @@ export interface LinkTree {
     counts: { limbs: number; sides: number; twigs: number; cards: number };
     /** Material values that follow the recipe (the rest is the species' and comes with its built materials). */
     materialProps: { bark: Record<string, number>; leaves: Record<string, number> };
+    /** What the tree's sizes are measured from (packages/trees/parts.ts treeMeasures): the skeleton, where its
+     *  branches lie in the first level's mesh, and the meshes' scale from the skeleton. */
+    parts: { skeleton: TreeParts['skeleton']; spans: TreeParts['spans'][number]; scale: number };
     ms: { generator: number };
 }
 
@@ -125,6 +129,7 @@ export function makeTree(recipe: Recipe, textures?: string): LinkTree {
             bark: { _TreeHeight: heightM, _NormalScale: params.bark.normalScale, _Parallax: hasHeight ? params.bark.parallax : 0 },
             leaves: { _TreeHeight: heightM },
         },
+        parts: { skeleton: made.skeleton, spans: made.spans[0]!, scale: made.scale },
         ms: { generator: Math.round(performance.now() - t0) },
     };
 }

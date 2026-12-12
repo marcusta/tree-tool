@@ -10,10 +10,13 @@
 //   GET  /status      what is shown, the last times
 //   GET  /controls    species with presets, slider groups, views (the generator's, as data)
 //   POST /values      { recipe }: the recipe's value for every slider
-//   POST /show        { recipe, views?: [..], maxPx?, still?, outDir?, frame? }: the tree shown; with views, shot to
+//   POST /show        { recipe, size?, views?: [..], maxPx?, still?, outDir?, frame? }: the tree shown; with views, shot to
 //                     outDir/<view>.png. Answers the tree's numbers (triangles per level, height), the pictures and
 //                     the times in milliseconds. frame: the answer waits until the window has drawn the tree (what
 //                     the panel does after a slider is let go), and ms.frame says how long that took.
+//                     size { heightM?, crownWidthM?, branchesFromM? }: the tree fitted to those measures first
+//                     (scripts/lab-app/size.ts); the answer's fit tells asked against built, and built the
+//                     tree's measures either way. /save takes size too.
 //   POST /screenshot  { file }: the window as it is, panel and all, as a PNG
 //   POST /shoot       { views, maxPx?, still?, outDir }: pictures of what stands in the lab now
 //   POST /prefab      {}: the built prefab the app was given to compare with, in the shown tree's place
@@ -39,15 +42,17 @@ using Debug = UnityEngine.Debug;
 
 namespace TreeTool.LabApp
 {
-    [Serializable] public class ShowMs { public float generator, tangents, pack, pipe, wait, textures, materials, meshes, objects, frame, picture, total; }
+    [Serializable] public class ShowMs { public float fit, generator, measure, tangents, pack, pipe, wait, textures, materials, meshes, objects, frame, picture, total; }
     [Serializable] public class ShowResult
     {
         public bool ok = true; public string error; public string name; public float heightM; public Level[] levels; public ShowMs ms = new ShowMs();
         public ShotOut[] pictures = new ShotOut[0]; public int bytes;
+        /// <summary>With a size asked: asked against built, row by row (null rows: no size was asked). And the tree's measures.</summary>
+        public Fit fit; public Built built;
     }
     [Serializable] class ApiRequest { public string[] views; public int maxPx; public bool still, frame; public string outDir, @out, name, file; }
     [Serializable] class SetsReply { public ShotSet[] sets; }
-    [Serializable] class StatusReply { public bool ok = true; public string app = "tree lab", unity, tree, recipe, generator; public bool batchMode, focused; public int pointerDowns; public float startMs; public ShowMs last; public Level[] levels; }
+    [Serializable] class StatusReply { public bool ok = true; public string app = "tree lab", unity, tree, recipe, generator; public bool batchMode, focused; public int pointerDowns; public float startMs; public ShowMs last; public Level[] levels; public Fit fit; public Built built; }
 
     public class TreeLabApp : MonoBehaviour
     {
@@ -221,9 +226,9 @@ namespace TreeTool.LabApp
                 var sw = Stopwatch.StartNew();
                 var head = TreeLabCore.ReadHeader(body, out var dataStart);
                 headerJson = TreeLabCore.HeaderJson(body);
-                r.name = head.name; r.heightM = head.heightM; r.levels = head.levels;
-                r.ms.generator = head.ms.generator; r.ms.tangents = head.ms.tangents; r.ms.pack = head.ms.pack;
-                r.ms.pipe = Mathf.Max(0f, roundTrip - head.ms.generator - head.ms.tangents - head.ms.pack);
+                r.name = head.name; r.heightM = head.heightM; r.levels = head.levels; r.fit = head.fit; r.built = head.built;
+                r.ms.fit = head.ms.fit; r.ms.generator = head.ms.generator; r.ms.measure = head.ms.measure; r.ms.tangents = head.ms.tangents; r.ms.pack = head.ms.pack;
+                r.ms.pipe = Mathf.Max(0f, roundTrip - head.ms.fit - head.ms.generator - head.ms.measure - head.ms.tangents - head.ms.pack);
                 materials.Make(head.config, out var bark, out var leaves);
                 r.ms.textures = materials.lastTextureMs;
                 r.ms.materials = Lap(sw) - r.ms.textures;
@@ -260,9 +265,9 @@ namespace TreeTool.LabApp
         static float Lap(Stopwatch sw) { var ms = (float)sw.Elapsed.TotalMilliseconds; sw.Restart(); return ms; }
 
         /// <summary>The panel's way in: the newest recipe wins, older ones not yet started are dropped.</summary>
-        public void ShowLatest(string recipeJson)
+        public void ShowLatest(string recipeJson, string sizeJson = null)
         {
-            latest = recipeJson;
+            latest = recipeJson + (string.IsNullOrEmpty(sizeJson) ? "" : ",\"size\":" + sizeJson);
             work.Add(() =>
             {
                 var mine = Interlocked.Exchange(ref latest, null);
@@ -276,11 +281,11 @@ namespace TreeTool.LabApp
         public void Values(string recipeJson, Action<string> then) =>
             work.Add(() => { var json = Encoding.UTF8.GetString(Ask("{\"cmd\":\"values\",\"recipe\":" + recipeJson + "}")); mainQueue.Enqueue(() => then(json)); });
 
-        public void Save(string recipeJson, string outDir, string name, Action<string> then) =>
+        public void Save(string recipeJson, string sizeJson, string outDir, string name, Action<string> then) =>
             work.Add(() =>
             {
                 string json;
-                try { json = Encoding.UTF8.GetString(Ask("{\"cmd\":\"export\",\"recipe\":" + recipeJson + ",\"out\":" + Quote(outDir) + ",\"name\":" + Quote(name) + "}")); }
+                try { json = Encoding.UTF8.GetString(Ask("{\"cmd\":\"export\",\"recipe\":" + recipeJson + (string.IsNullOrEmpty(sizeJson) ? "" : ",\"size\":" + sizeJson) + ",\"out\":" + Quote(outDir) + ",\"name\":" + Quote(name) + "}")); }
                 catch (Exception e) { json = "{\"ok\":false,\"error\":" + Quote(e.Message) + "}"; }
                 mainQueue.Enqueue(() => then(json));
             });
@@ -363,7 +368,7 @@ namespace TreeTool.LabApp
                 {
                     unity = Application.unityVersion, batchMode = Application.isBatchMode, focused = Application.isFocused, pointerDowns = TreeLabPanel.PointerDowns, startMs = startMs, generator = genPath.Replace('\\', '/'),
                     tree = GameObject.Find(TreeLabCore.TreeRoot) is GameObject root && root.transform.childCount > 0 ? root.transform.GetChild(0).name : "",
-                    recipe = ShownRecipe, last = Last?.ms, levels = Last?.levels,
+                    recipe = ShownRecipe, last = Last?.ms, levels = Last?.levels, fit = Last?.fit, built = Last?.built,
                 }));
                 case "controls": return Encoding.UTF8.GetString(Ask("{\"cmd\":\"controls\"}"));
                 case "values": return Encoding.UTF8.GetString(Ask(WithCmd("values", body)));

@@ -32,11 +32,17 @@ namespace TreeTool.LabApp
     [Serializable] public class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion, crownShade, crownBaseM; }
     [Serializable] public class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; }
     [Serializable] public class TreeConfig { public string name; public float heightM, trunkRadiusM; public float[] lodEndM; public LeafFiles leaves; public BarkFiles bark; }
-    [Serializable] public class GenMs { public float generator, tangents, pack; }
+    [Serializable] public class GenMs { public float fit, generator, measure, tangents, pack; }
+    /// <summary>Size first (scripts/lab-app/size.ts): one asked measure against the built tree, and the parameter the fit turned.</summary>
+    [Serializable] public class FitRow { public string key, label, unit, param; public float asked, built, value; public bool given, pinned, atLimit, @fixed; }
+    [Serializable] public class PathNumber { public string path; public float value; }
+    [Serializable] public class Fit { public FitRow[] rows; public PathNumber[] derived; public int rounds; public float ms; }
+    /// <summary>The tree's measures as its first level stands, metres.</summary>
+    [Serializable] public class Built { public float heightM, crownWidthM, branchesFromM, lowestLeavesM, stemDiameterM; }
     [Serializable] public class TreeHeader
     {
         public string name, recipeText; public float heightM, trunkRadiusM; public float[] lodEndM; public MeshInfo[] meshes; public Level[] levels;
-        public TreeConfig config; public ShotSet[] sets; public GenMs ms;
+        public TreeConfig config; public ShotSet[] sets; public GenMs ms; public Fit fit; public Built built;
     }
     [Serializable] public class ShotOut { public string set, name, file; public int width, height, lod; public float screenHeight; }
 
