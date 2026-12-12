@@ -262,6 +262,15 @@ export interface TreeParams {
          *  cards' grid for every LOD. The Unity leaf shader's Crown Shade sets how much of the shade it applies
          *  (engine.ts --leaf-crown-shade). */
         skyShade: number;
+        /** 0 = off (as before): every card of a clump takes its own way. 1 = the cards at a shoot's end stand
+         *  crossed on one axis, in sets of three turned 60 degrees apart (two left over: 90 degrees), the picture's
+         *  foot at the wood: a tuft with a face to every side. The axis is the shoot's way, lifted by `upward` and
+         *  strayed by `scatter`; a second set sits 0.4 card back along the wood. For a picture that is itself a
+         *  branch end with its twigs (pine). */
+        crossed: number;
+        /** 0 = off (as before): a card is lit as part of one round crown. Above 0 (with `crossed`), by this part as
+         *  a ball of its own round the middle of its set of cards: each tuft light above and dark below. */
+        tuftRound: number;
         /** 0 = off (as before). Above 0, the wood inside the crown (from the lowest leaf card up) takes the same sky
          *  exposure as the leaves round it (needles.skyShade's measure, at each wood vertex): its vertex shade (vertex
          *  colour a, which the bark shader's Stem Occlusion and Crown Shade read) becomes a mix of its own and that
@@ -360,7 +369,7 @@ export const DEFAULT_PARAMS: TreeParams = {
         lengthMin: 0.25, lengthMax: 0.8, upDown: 0.6, crooked: 0.4, droop: 0,
     },
     twigs: { perM: 3.3, angleMinDeg: 25, angleMaxDeg: 80, lengthMinM: 0.35, lengthMaxM: 1.1 },
-    needles: { limbTip: 6, sideTip: 5, twigTip: 4, twigMid: 2, sizeM: 1.1, upward: 0.5, scatter: 0.8, shrinkTop: 0, outward: 0, ball: 0, ballHeight: 0.85, ballBumps: 0, shell: 0, shingle: 0, lobe: 0, alongPerM: 0, hangTaper: 0, hangReach: 0, hangDrop: 1, innerShade: 0, cup: 0, spread: 0, nod: 0, sprayDeg: 0, sprayDrop: 0, sprayRun: 0, skyShade: 0, woodShade: 0, shadeFloor: 0, shootLeaves: 0 },
+    needles: { limbTip: 6, sideTip: 5, twigTip: 4, twigMid: 2, sizeM: 1.1, upward: 0.5, scatter: 0.8, shrinkTop: 0, outward: 0, ball: 0, ballHeight: 0.85, ballBumps: 0, shell: 0, shingle: 0, lobe: 0, alongPerM: 0, hangTaper: 0, hangReach: 0, hangDrop: 1, innerShade: 0, cup: 0, spread: 0, nod: 0, sprayDeg: 0, sprayDrop: 0, sprayRun: 0, skyShade: 0, crossed: 0, tuftRound: 0, woodShade: 0, shadeFloor: 0, shootLeaves: 0 },
     grown: { attractors: 0, base: 0.22, middle: 0.6, hollow: 0.4, reachM: 1.8, killM: 0.5, stepM: 0.22, up: 0.25, crooked: 0.1, leaveDeg: 0, tipLift: 0, bendRadiusM: 0, budM: 0.9, tipRadiusM: 0.005, pipe: 2.3, taperPerM: 0.006, sag: 0.15, sagMaxDeg: 0, loadSupport: 0,
         sideRadiusM: 0.035, twigRadiusM: 0.011, leafRadiusM: 0.012, leafTwigM: 0, leafTwigFromM: 0.0075, clusterTips: 10, clumps: 0, clumpM: 1 },
 };
@@ -525,6 +534,8 @@ export interface Branch { pts: V3[]; radii: number[]; len: number; sway?: number
     /** Welded to the stem: its foot's radius over the stem's there (its bark then wraps near the stem's density). */
     stemFoot?: number }
 export interface Card { p: V3; a: V3; w: V3; len: number; sprite: number; keep: number; bend: number; sway: number; phase: number; out?: V3; reach?: number; shade?: number; drop?: number; round?: V3;
+    /** needles.tuftRound only: how much of the card's light comes from the ball round `round` (the rest from the crown's). */
+    roundK?: number;
     /** needles.sprayRun only: metres of wood beyond the bud the card's clump sits at (0 at a shoot's tip). */
     fromTip?: number }
 export interface Skeleton { trunk: Branch; limbs: Branch[]; sides: Branch[]; twigs: Branch[]; stubs: Branch[]; cards: Card[]; centre: V3; stemHeight: number; crownR: number;
@@ -1305,6 +1316,29 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
             if (k < P.needles.shell && k > 0.05) at = add(ballCentre, mul(o, (P.needles.shell + (1.3 - P.needles.shell) * r.next()) / k));
         }
         const p0 = intoBall(at);
+        if (P.needles.crossed > 0 && !alongShoot) {
+            // sets of three on one axis: a tuft with a face to every side, its foot at the wood
+            const way = unit(d), cardM = Math.min(size, longest) * scale;
+            let axis: V3 = way, e1: V3 = way, e2: V3 = way, inSet = 0, middle: V3 = p0;
+            for (let c = 0; c < count; c++) {
+                const k = c % 3, set = (c - k) / 3;
+                if (k === 0) {
+                    inSet = Math.min(3, count - c);
+                    axis = unit(add(add(way, mul(UP, P.needles.upward)), mul(unit(r.normal3()), 0.3 * P.needles.scatter * (1 + set))));
+                    if (axis[2] < -0.15) axis = unit([axis[0], axis[1], axis[2] * -0.3]);   // needles do not hang
+                    e1 = unit(cross(axis, unit(r.normal3())));
+                    e2 = cross(axis, e1);
+                    middle = add(sub(p0, mul(way, 0.4 * set * cardM)), mul(axis, 0.6 * cardM));
+                }
+                const turn = k * (inSet === 2 ? Math.PI / 2 : Math.PI / 3) + r.uniform(-0.17, 0.17);
+                const card: Card = { p: sub(p0, mul(way, 0.4 * set * cardM)), a: axis, w: unit(add(mul(e1, Math.cos(turn)), mul(e2, Math.sin(turn)))),
+                    len: cardM * r.uniform(0.85, 1.2) * (set ? 0.85 : 1), sprite: pickSprite(r), keep: r.next(), bend: r.uniform(0.02, 0.08), sway: swayHere, phase: phaseHere };
+                if (P.needles.tuftRound > 0) { card.round = middle; card.roundK = Math.min(1, P.needles.tuftRound); }
+                if (P.needles.innerShade > 0) card.shade = P.needles.innerShade;
+                cards.push(card);
+            }
+            return;
+        }
         const run = alongShoot ? Math.max(0, Math.min(1, P.needles.sprayRun)) : 0;
         for (let c = 0; c < count; c++) {
             let p = p0, back = 0;
@@ -1591,7 +1625,9 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         });
         lobeCentre = null;
         swayHere = 0.3;
-        clump(rng, trunk.pts[nt]!, UP, 7, sizeOn(0) * 1.27);
+        // the leader: a tuft of seven cards, or with crossed sets one set (a young tree's leader is a spire)
+        if (P.needles.crossed > 0) clump(rng, trunk.pts[nt]!, UP, 3, sizeOn(0));
+        else clump(rng, trunk.pts[nt]!, UP, 7, sizeOn(0) * 1.27);
     }
 
     for (let i = 0; i < P.stubs; i++) {
@@ -2685,7 +2721,9 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
                     p = add(p, mul(c.w, 0.05 * c.len * Math.sin(phase + t * 5) * t));
                 }
                 // lit like one rounded crown, never from below
-                let soft = unit(add(add(mul(n, 0.3), mul(unit(sub(p, c.round ?? sk.centre)), c.round ? 0.9 : 0.55)), mul(UP, c.round ? 0.25 : 0.45)));
+                let soft = c.roundK !== undefined
+                    ? unit(add(add(add(mul(n, 0.3), mul(unit(sub(p, sk.centre)), 0.55 * (1 - c.roundK))), mul(unit(sub(p, c.round!)), 0.9 * c.roundK)), mul(UP, mix(0.45, 0.25, c.roundK))))
+                    : unit(add(add(mul(n, 0.3), mul(unit(sub(p, c.round ?? sk.centre)), c.round ? 0.9 : 0.55)), mul(UP, c.round ? 0.25 : 0.45)));
                 if (c.shade) {   // inside the crown the leaves face the ground: lit by little
                     const k = c.shade * Math.max(0, 1 - Math.hypot(p[0] - sk.centre[0], p[1] - sk.centre[1]) / sk.crownR);
                     soft = unit(add(mul(soft, 1 - k), mul(UP, -k)));

@@ -384,3 +384,44 @@ test('limbs.thickness thins the limbs and what grows on them, and moves nothing'
     for (let i = 0; i < was.sides.length; i++) expect(thin.sides[i]!.radii[0]!).toBeCloseTo(0.5 * was.sides[i]!.radii[0]!, 6);
     for (let i = 0; i < was.twigs.length; i++) expect(thin.twigs[i]!.radii).toEqual([0.007, 0.005, 0.003]);
 });
+
+test('needles.crossed stands the cards of a shoot end in sets of three on one axis, 60 degrees apart, each lit as a ball of its own', () => {
+    expect(DEFAULT_PARAMS.needles.crossed).toBe(0);
+    expect(DEFAULT_PARAMS.needles.tuftRound).toBe(0);
+    const p: TreeParams = { ...full, needles: { ...full.needles, crossed: 1, tuftRound: 0.6, twigMid: 2 } };
+    const was = buildSkeleton(full, materials.sprites, 2), sk = buildSkeleton(p, materials.sprites, 2);
+    // the same whorls (what grows on a limb draws its own numbers after the limb's cards, so it differs)
+    expect(sk.limbs.length).toBe(was.limbs.length);
+    expect(sk.cards.length).toBeGreaterThan(0.7 * was.cards.length);
+    // sets: runs of cards on one axis and from one point
+    const sets: (typeof sk.cards)[] = [];
+    for (const c of sk.cards) {
+        const last = sets.at(-1);
+        if (last && last[0]!.a === c.a && last[0]!.p.every((x, i) => Math.abs(x - c.p[i]!) < 1e-9)) last.push(c); else sets.push([c]);
+    }
+    const sizes = [0, 0, 0, 0];
+    const dot = (a: number[], b: number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+    for (const set of sets) {
+        expect(set.length).toBeLessThanOrEqual(3);
+        sizes[set.length]!++;
+        for (const c of set) {
+            expect(Math.abs(dot(c.a, c.w))).toBeLessThan(1e-9);          // across its axis
+            expect(c.a[2]).toBeGreaterThanOrEqual(-0.16);                // needles do not hang
+            expect(c.round).toBeDefined(); expect(c.roundK).toBe(0.6);
+        }
+        // the planes of a set: 60 degrees apart in threes, 90 in twos, with 10 degrees of play each
+        for (let i = 1; i < set.length; i++) {
+            const deg = Math.acos(Math.max(-1, Math.min(1, dot(set[i - 1]!.w, set[i]!.w)))) * 180 / Math.PI;
+            const want = set.length === 3 ? 60 : 90;
+            expect(Math.abs(deg - want)).toBeLessThan(20.5);
+        }
+    }
+    expect(sizes[3]!).toBeGreaterThan(300);                      // every limb, side and twig tip has its set of three
+    expect(sizes[2]!).toBeGreaterThan(50);                       // twig middles: two crossed
+    // lit as a ball: the cards of one set face apart, above their middle upwards and below it downwards more than before
+    const lit = generateTree(p, materials, 2).lods[0]!, flat = generateTree({ ...p, needles: { ...p.needles, tuftRound: 0 } }, materials, 2).lods[0]!;
+    expect(lit.positions).toEqual(flat.positions);
+    let differ = 0;
+    for (let i = 0; i < lit.normals.length; i++) if (Math.abs(lit.normals[i]! - flat.normals[i]!) > 0.05) differ++;
+    expect(differ).toBeGreaterThan(lit.normals.length * 0.2);
+});

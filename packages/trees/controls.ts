@@ -78,6 +78,8 @@ export const TREE_CONTROL_GROUPS: { title: string; controls: TreeControl[] }[] =
         { path: 'needles.sizeM', label: 'Needle tuft', min: 0.4, max: 6, step: 0.05, hint: 'Size of a needle card at a twig\'s tip, metres' },
         { path: 'needles.upward', label: 'Tufts rise', min: 0, max: 1, step: 0.05, hint: '0 = a tuft follows its branch, 1 = it stands up' },
         { path: 'needles.scatter', label: 'Tufts spread', min: 0, max: 1.5, step: 0.05, hint: 'How far the tufts of one clump spread apart' },
+        { path: 'needles.crossed', label: 'Crossed sets', min: 0, max: 1, step: 1, hint: '1 = the cards at a shoot\'s end stand crossed on one axis in sets of three, 60 degrees apart, the picture\'s foot at the wood (a picture that is a branch end with its twigs)' },
+        { path: 'needles.tuftRound', label: 'Tufts lit as balls', min: 0, max: 1, step: 0.05, hint: 'With crossed sets: how much each set of cards is lit as a ball of its own, light above and dark below, and not as part of one round crown' },
         { path: 'needles.shrinkTop', label: 'Smaller on short limbs', min: 0, max: 0.95, step: 0.05, hint: 'How much the tufts shrink on limbs shorter than the crown radius (a pointed top)' },
         { path: 'needles.outward', label: 'Tufts point out', min: 0, max: 2, step: 0.05, hint: 'How much a tuft points away from the middle of the crown instead of along its branch (a round, even crown)' },
         { path: 'needles.ball', label: 'Ball crown', min: 0, max: 1.5, step: 0.05, hint: '0 = off. Above 0, no tuft starts outside a ball round the top of the stem, this part of the crown radius wide (an even dome)' },
