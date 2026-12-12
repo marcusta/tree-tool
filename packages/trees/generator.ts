@@ -58,8 +58,11 @@ export interface TreeMaterials {
 }
 
 export interface TreeParams {
-    /** Tiling bark size multiplier and local spacing variation. Relief and parallax go to the engine materials. */
-    bark: { size: number; variation: number; normalScale: number; parallax: number };
+    /** Tiling bark size multiplier and local spacing variation. Relief and parallax go to the engine materials.
+     *  tileM: above 0, this tree's bark tiles whatever the species' materials say, one picture this many metres
+     *  wide and high (a preset drawn with a tiling bark in a species whose other presets take a trunk picture).
+     *  0 = the species' own (materials.barkTileM, or the trunk picture). */
+    bark: { size: number; variation: number; normalScale: number; parallax: number; tileM: number };
     heightM: number;
     trunkRadiusM: number;
     /** Where the crown starts, as a part of the height. */
@@ -363,7 +366,7 @@ export interface TreeParams {
 }
 
 export const DEFAULT_PARAMS: TreeParams = {
-    bark: { size: 1, variation: 0, normalScale: 1, parallax: 0.025 },
+    bark: { size: 1, variation: 0, normalScale: 1, parallax: 0.025, tileM: 0 },
     heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stubs: 2, stemTipRadiusM: 0.03, stemEndsAt: 1,
     flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0, rough: 0, irregular: 0, rootReach: 0, rootExposure: 0, fluting: 0 },
     foot: { lobes: 0, heightDbh: 0.9, amount: 0.5, swell: 0.12, toe: 0.35, uneven: 1, variation: 0, ribs: 0.04, sinkM: 0.3 },
@@ -2497,7 +2500,7 @@ function branchSamples(pts: V3[], step: number, anchors: Set<V3>): number[] {
 }
 
 function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, barkTopV: number, levelFoot: boolean, flare: TreeParams['flare'], cup: number, closeUp: boolean, bark: TreeParams['bark'], skyShade = 0, woodShade = 0, shadeFloor = 0, spans?: TreeSpans): TreeMesh {
-    const sprites = materials.sprites, tile = materials.barkTileM && materials.barkTileM * bark.size;
+    const sprites = materials.sprites, tileOf = bark.tileM || materials.barkTileM, tile = tileOf && tileOf * bark.size;
     const mb = new MeshBuilder();
     if ((lod.barkBlend ?? 0) > 0 && tile) mb.lead = new Map();
     // spans: each branch by its points (lods[n].twigKeep draws copies of twigs that share them)

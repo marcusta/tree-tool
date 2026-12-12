@@ -20,8 +20,24 @@
         "leaves": {"from": "M_Pine_leaves"}
       },
       "web": {"bark": "NatureManufacture Assets/Mountain Environment/Pine_trees/Textures/T_Pine_trunk_03_BC.tga", "barkNormal": "NatureManufacture Assets/Mountain Environment/Pine_trees/Textures/T_Pine_trunk_03_N.tga", "leaves": "NatureManufacture Assets/Mountain Environment/Pine_trees/Textures/T_Pine_atlas_01_BC.tga"},
+      "barkLook": {"tint": [1, 1, 1]},
       "defaults": {},
+      "presetLods": [{
+        "presets": ["young"],
+        "levels": [
+          {"trunk":24,"limb":7,"side":4,"twig":3,"cards":0.95,"cardScale":1,"cardRows":1,"segStep":2,"sideMinM":0},
+          {"trunk":10,"limb":5,"side":3,"twig":0,"cards":0.48,"cardScale":1.22,"cardRows":1,"segStep":4,"sideMinM":0.3},
+          {"trunk":6,"limb":4,"side":0,"twig":0,"cards":0.2,"cardScale":1.5,"cardRows":1,"segStep":5,"sideMinM":0.9}
+        ]
+      }],
       "presets": {
+        "young": {
+          "heightM": 8.5, "trunkRadiusM": 0.12, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.12, "stubs": 0, "stemTipRadiusM": 0.012,
+          "bark": {"tileM": 0.7},
+          "foot": {"lobes": 5, "heightDbh": 1.5, "amount": 0.5, "swell": 0.12, "toe": 0.1, "uneven": 0.8, "ribs": 0.1, "variation": 0.5, "sinkM": 0.2},
+          "flare": {"irregular": 0.06, "fluting": 0.5},
+          "limbs": {"perNode": [0]}
+        },
         "full": {"stubs": 2},
         "veteran-slope": {
           "heightM": 19, "trunkRadiusM": 0.55, "leanDeg": 1, "wobbleM": 0.19, "crownRadiusM": 9.5,

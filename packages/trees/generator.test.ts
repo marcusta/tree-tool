@@ -417,3 +417,31 @@ test('limbs.bottomLength shortens the lowest limbs alone, stemTipRadiusM thins t
     expect(a.trunk.radii[n - 1]!).toBeCloseTo(0.03, 9); expect(b.trunk.radii[n - 1]!).toBeCloseTo(0.01, 9);
     for (let i = 0; i < n * 0.5; i++) expect(b.trunk.radii[i]!).toBe(a.trunk.radii[i]!);
 });
+
+test('the young pine\'s stem: 8 to 10 m, 20 to 25 cm at breast height, a foot of 4 to 7 roots, a sweep, a round stem close up, bark at its own size', () => {
+    const p = presetParams('pine', 'young'), lods = presetLods(species('pine'), 'young')!;
+    for (const seed of [1, 2, 3]) {
+        const sk = buildSkeleton(p, materials.sprites, seed), tree = generateTree(p, materials, seed, lods);
+        const pts = sk.trunk.pts, top = pts[pts.length - 1]!;
+        expect(top[2]).toBeGreaterThan(8); expect(top[2]).toBeLessThan(10);
+        const at = (z: number): number => pts.findIndex(q => q[2] >= z);
+        const dbh = 2 * sk.trunk.radii[at(1.3)]!;
+        expect(dbh).toBeGreaterThan(0.2); expect(dbh).toBeLessThan(0.25);
+        // the foot by rule: one lobe per main root, rising no higher than one and a half stem diameters
+        expect(sk.foot!.lobes.length).toBeGreaterThanOrEqual(4); expect(sk.foot!.lobes.length).toBeLessThanOrEqual(7);
+        expect(sk.foot!.topM).toBeLessThan(1.5 * dbh * 1.2);
+        // not a ruled line: the stem's axis stands at least 3 cm off the straight line from its foot to 6 m up
+        const six = pts[at(6)]!, off = Math.max(...pts.filter(q => q[2] > 0 && q[2] < 6).map(q => {
+            const f = q[2] / six[2]; return Math.hypot(q[0] - f * six[0], q[1] - f * six[1]);
+        }));
+        expect(off).toBeGreaterThan(0.03); expect(off).toBeLessThan(0.3);
+        // the bark tiles at its own 0.7 m up the stem: a metre of stem is 1/0.7 of the picture
+        const m = tree.lods[0]!, wood = [...new Set(m.bark)];
+        // the slope of v against height over the stem from 1 to 5 m (it stands nearly upright there)
+        const zv = wood.map(i => [m.positions[i * 3 + 2]!, m.uv[i * 2 + 1]!] as const).filter(([z]) => z > 1 && z < 5);
+        const mz = zv.reduce((s, [z]) => s + z, 0) / zv.length, mv = zv.reduce((s, [, v]) => s + v, 0) / zv.length;
+        const slope = zv.reduce((s, [z, v]) => s + (z - mz) * (v - mv), 0) / zv.reduce((s, [z]) => s + (z - mz) ** 2, 0);
+        expect(slope).toBeCloseTo(1 / 0.7, 1);
+        expect(triangles(m)).toBeLessThan(4000);
+    }
+});
