@@ -90,7 +90,7 @@ for (let i = 0; i < levels.length; i++) {
     const raw = value(`lod${i}`);
     let over: Partial<TreeLodSpec>;
     try { over = JSON.parse(raw ?? ''); } catch { throw Error(`--lod${i} must be a JSON object of TreeLodSpec fields, not ${raw}`); }
-    const known = Object.keys(DEFAULT_LODS[0]!).concat('cardCols', 'smooth', 'twigKeep', 'thinEven', 'collarMinM', 'shoulder', 'smallFoot', 'collarBark');
+    const known = Object.keys(DEFAULT_LODS[0]!).concat('cardCols', 'smooth', 'twigKeep', 'thinEven', 'collarMinM', 'shoulder', 'smallFoot', 'collarBark', 'seam');
     for (const [k, v] of Object.entries(over)) if (!known.includes(k) || typeof v !== 'number') throw Error(`--lod${i}: ${k} is not a numeric TreeLodSpec field`);
     levels[i] = { ...levels[i]!, ...over };
     lodOverrides[`LOD${i}`] = over;

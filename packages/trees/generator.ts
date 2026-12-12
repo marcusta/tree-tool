@@ -372,6 +372,14 @@ export interface TreeLodSpec {
      *  parent's foot under the branch, a shorter rise in the crotch, and on a parent whose girth does not step down
      *  at the fork (a guide) the girth the branch's wood adds below it. No rings are added. */
     shoulder?: number;
+    /** With boughs welded to the stem or to each other (boughWeld): the seam where two of them meet, or one and the
+     *  stem, lit as one valley, not as a cut (0 or unset = off; the value is how far from the seam it reaches, in
+     *  parts of the other one's radius, 0.6 as tuned). Along the seam both take the light of the two together (their
+     *  normals lean to each other's), and the deeper the fold the less sky reaches it (the vertex shade, which the
+     *  bark's occlusion reads). Normals and shade only: no ring, no triangle, no moved point, but for the bough that
+     *  carries on from the stem's top: it gets one ring more, inside the stem under its foot, so that no light
+     *  shows between the stem's last ring and the bough's first. */
+    seam?: number;
     /** With collarMinM: the bark led over the collar from the parent into the branch (1; 0 or unset = the branch's own
      *  bark down to the rim, a line where the two patterns meet). The rim takes the parent's own bark and light where
      *  it meets it (the light all round, the bark under the branch), the collar's rings go over to the branch's own,
@@ -1368,6 +1376,46 @@ class MeshBuilder {
     quad(a: number, b: number, c: number, d: number, into: number[]): void { into.push(a, b, c, a, c, d); }
 }
 
+/** A piece of wood as it is drawn, for the seams between welded boughs (lod.seam): its centre line and radii, its
+ *  vertices, and whether its far end is open (the stem's top, where its side stops). */
+interface SeamTube { pts: V3[]; radii: number[]; from: number; to: number; openEnd: boolean }
+
+/** The seams of a group of tubes that run into each other (TreeLodSpec.seam): each vertex within `reach` of another
+ *  tube's side (in parts of that tube's radius there) leans its normal to that side's, half at the seam itself, and
+ *  loses sky by how sharp the fold between the two is. */
+function weldSeams(mesh: TreeMesh, shade: number[], group: SeamTube[], reach: number): void {
+    const normals = mesh.normals.slice();
+    for (const x of group) for (let v = x.from; v < x.to; v++) {
+        const p: V3 = [mesh.positions[3 * v]!, mesh.positions[3 * v + 1]!, mesh.positions[3 * v + 2]!];
+        const own: V3 = [normals[3 * v]!, normals[3 * v + 1]!, normals[3 * v + 2]!];
+        let lean: V3 = [0, 0, 0], most = 0, sky = 1;
+        for (const y of group) {
+            if (y === x) continue;
+            let best = Infinity, out: V3 = [0, 0, 0], r = 0;
+            for (let j = 0; j + 1 < y.pts.length; j++) {
+                const a = y.pts[j]!, ab = sub(y.pts[j + 1]!, a), raw = dot(sub(p, a), ab) / Math.max(1e-12, dot(ab, ab));
+                if ((j === 0 && raw < 0) || (j + 2 === y.pts.length && raw > 1 && y.openEnd)) continue;   // past its end: not its side
+                const t = Math.max(0, Math.min(1, raw)), off = sub(p, add(a, mul(ab, t))), rr = mix(y.radii[j]!, y.radii[j + 1]!, t), d = length(off) - rr;
+                if (d < best) { best = d; out = off; r = rr; }
+            }
+            const band = reach * r;
+            if (!(best < band) || length(out) < 1e-6) continue;
+            // a sharp fold (the bottom of a crotch) stays a fold: lit as one face it would catch light it never gets
+            const side = unit(out), soft = Math.max(0, Math.min(1, (dot(own, side) + 0.3) / 0.9));
+            const w = soft * Math.max(0, Math.min(1, 0.5 - 0.5 * best / band));
+            if (w > most) { most = w; lean = side; }
+            // a fold of two sides at an angle hides that part of the sky from its bottom
+            const fold = Math.acos(Math.max(-1, Math.min(1, dot(own, side)))) / Math.PI, near = best <= 0 ? 1 : (1 - best / band) ** 2;
+            sky = Math.min(sky, 1 - Math.min(0.85, 1.6 * fold * near));
+        }
+        if (most > 0) {
+            const n = unit(mix3(own, lean, most));
+            mesh.normals[3 * v] = n[0]; mesh.normals[3 * v + 1] = n[1]; mesh.normals[3 * v + 2] = n[2];
+        }
+        if (sky < 1) shade[v] = shade[v]! * sky;
+    }
+}
+
 /** A tube along pts; uvAt(pointIndex, lengthSoFar, partRound) gives its uv. detailM = how wide the bark detail tiles. */
 /** A centre line with `extra` points in each span on a Catmull-Rom curve through it (centripetal: no loops or
  *  overshoot where a short span meets a long one); radii and sway in between are linear. */
@@ -2009,6 +2057,12 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     const stemEnds = tube(mb, tr.pts, tr.radii, trunkSides, tile ? (_i, l, k) => [k * stemWraps, l / tile] : (i, _l, k) => [k * 2, barkTopV * tr.pts[i]![2] / sk.stemHeight], tile ?? 1, levelFoot,
         () => [0, 0, 0], footShape ?? flareShape, joined, tile, foot && closeUp ? footTop + 1 : 0);
     const stemIndices = mb.mesh.bark.length;
+    // what is welded together (lod.seam): the stem with the boughs off it, and each bough off a bough with its parent
+    const seamTubes = new Map<Branch, SeamTube>(), seamGroups: SeamTube[][] = [];
+    if ((lod.seam ?? 0) > 0) {
+        const stem: SeamTube = { pts: tr.pts, radii: tr.radii, from: 0, to: mb.mesh.positions.length / 3, openEnd: true };
+        seamTubes.set(tr, stem); seamGroups.push([stem]);
+    }
     if (!foot && !joined && closeUp && exposure > 0) surfaceRoots(mb, sk, exposure, tile);
     noteWood(tr, 0, stemEnds);
     // only the limbs are rounded between their points: on thin wood a bend shows little and costs as much
@@ -2061,8 +2115,17 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
             if (isSide && b.len < lod.sideMinM && !retained.has(b)) continue;
             const idx = branchSamples(b.pts, lod.segStep, anchors);
             const line = smoothLine(idx.map(i => b.pts[i]!), idx.map(i => b.radii[i]!), idx.map(i => b.sway?.[i] ?? 0), smooth);
+            // The bough that carries on from the stem's top (lod.seam): it starts a ring lower, inside the stem. Its
+            // own first ring has fewer sides than the stem's last and leans with the bough, so light showed between.
+            let sunk = 0;
+            if (seamGroups.length && b.stemFoot && length(sub(b.pts[0]!, tr.pts[tr.pts.length - 1]!)) < 1e-6) {
+                const top = tr.pts.length - 1, r = tr.radii[top]!;
+                sunk = Math.min(0.6 * r, 0.8 * length(sub(tr.pts[top]!, tr.pts[top - 1]!)));
+                line.pts.unshift(add(tr.pts[top]!, mul(unit(sub(tr.pts[top - 1]!, tr.pts[top]!)), sunk)));
+                line.radii.unshift(0.9 * r); line.sway.unshift(line.sway[0]!);
+            }
             // past a welded foot's swell; a bough off the stem at least near the stem's density where they meet
-            const own = wrapsOf(b.radii[Math.floor((b.radii.length - 1) / 6)]!), v0 = b.v0 ?? 0;
+            const own = wrapsOf(b.radii[Math.floor((b.radii.length - 1) / 6)]!), v0 = (b.v0 ?? 0) - sunk;
             const wraps = b.stemFoot ? Math.max(own, Math.min(2, stemWraps)) : own;
             const mount = lod.collarMinM && b.radii[0]! >= lod.collarMinM && b.support?.length === 1 ? mounts.get(b.pts[0]!) : undefined;
             const collar = mount && (nearestBud.get(b.pts[0]!) ?? Infinity) > 2 * mount.radius ? mount : undefined;
@@ -2072,7 +2135,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
                 line.pts.forEach((p, j) => { const list = shoulders.get(p); if (list) at.set(j, list); });
                 if (at.size) swell = shoulderSwell(line.pts, line.radii, at, lod.shoulder!);
             }
-            const woodFrom = mb.mesh.bark.length;
+            const woodFrom = mb.mesh.bark.length, vertexFrom = mb.mesh.positions.length / 3;
             const ends = tube(mb, line.pts, line.radii, sideCount, tile ? (_i, l, k) => [k * wraps, (v0 + l) / tile] : (_i, l, k) => [k, barkTopV * Math.min(0.8 + l * 0.02, 0.97)], tile ?? 0.5,
                 false, (j) => [0, line.sway[j]!, b.phase ?? 0], undefined, false, undefined, 0, collar, swell,
                 b.support?.length === 1 && !b.leafTwig ? seats.get(b.pts[0]!) : undefined);
@@ -2085,6 +2148,15 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
                 }
             }
             noteWood(b, woodFrom, ends);
+            if (seamGroups.length && group === sk.limbs && (b.stemFoot || b.support?.length === 2)) {
+                const mine: SeamTube = { pts: line.pts, radii: line.radii, from: vertexFrom, to: mb.mesh.positions.length / 3, openEnd: false };
+                seamTubes.set(b, mine);
+                if (b.stemFoot) seamGroups[0]!.push(mine);
+                else {
+                    const on = sk.limbs.find(l => l.pts.includes(b.support![0]!)), parent = on && seamTubes.get(on);
+                    if (parent) seamGroups.push([parent, mine]);
+                }
+            }
         }
     }
     if (tile && bark.variation > 0) varyBark(mb.mesh, stemIndices, bark.variation, ph[0]! * 2 * Math.PI);
@@ -2143,6 +2215,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     if (sky) for (let i = 0; i < skyAt.length; i++) light[firstLeaf + i] = mix(light[firstLeaf + i]!, skyAt[i]!, skyShade);
     if (shadeFloor > 0) for (let i = firstLeaf; i < light.length; i++) light[i] = liftShade(light[i]!, shadeFloor);
     if (woodShade > 0 && sk.cards.length) woodSkyShade(sk, mb.mesh, light, firstLeaf, woodShade);
+    for (const group of seamGroups) if (group.length > 1) weldSeams(mb.mesh, light, group, lod.seam!);
     mb.mesh.shade = light;
     return mb.mesh;
 }

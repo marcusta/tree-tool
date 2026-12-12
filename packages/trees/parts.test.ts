@@ -312,6 +312,56 @@ test('the bark is led over a collar from the parent: its rim is lit as the paren
     expect(led).toBeGreaterThan(before);
 });
 
+test('welded boughs meet in seams lit as one fold: normals and shade of the stem and its boughs only, and the leader closed on the stem', () => {
+    expect(lods[0]!.seam).toBeGreaterThan(0);
+    const off = generateTreeParts(params, sp.materials, 1, lods.map(l => ({ ...l, seam: 0 })));
+    const mesh = grown.tree.lods[0]!, spans = grown.spans[0]!, plain = off.tree.lods[0]!, plainSpans = off.spans[0]!;
+    sound(mesh);
+    for (let i = 1; i < lods.length; i++) expect(grown.tree.lods[i]).toEqual(off.tree.lods[i]);
+    expect(mesh.leaves.length).toBe(plain.leaves.length);
+    // a part's vertices in the order they were made
+    const vertices = (m: TreeMesh, s: typeof spans, b: number): number[] => [...new Set(m.bark.slice(s.wood[2 * b]!, s.wood[2 * b + 1]!))].sort((x, y) => x - y);
+    const guides = params.boughGuides.length, welded = (b: number): boolean => parts[b]!.kind === 'trunk' || (parts[b]!.kind === 'limb' && Number(parts[b]!.id.slice(4)) < guides);
+    const leader = parts.findIndex(p => p.kind === 'limb' && p.parent === 0 && p.at > parts[0]!.branch.pts.length - 1 - 1e-6);
+    expect(leader).toBeGreaterThan(0);
+    let leaned = 0, shaded = 0, sharpest = 1;
+    parts.forEach((part, b) => {
+        const mine = vertices(mesh, spans, b), was = vertices(plain, plainSpans, b);
+        if (b === leader) {
+            // one ring more under its foot (a ring's last vertex is a copy of its first), two triangles a side
+            expect(mine.length).toBe(was.length + lods[0]!.limb + 1);
+            expect(spans.wood[2 * b + 1]! - spans.wood[2 * b]!).toBe(plainSpans.wood[2 * b + 1]! - plainSpans.wood[2 * b]! + 6 * lods[0]!.limb);
+            return;
+        }
+        expect(mine.length).toBe(was.length);
+        for (let k = 0; k < mine.length; k++) {
+            const v = mine[k]!, w = was[k]!;
+            for (let a = 0; a < 3; a++) expect(mesh.positions[3 * v + a]).toBe(plain.positions[3 * w + a]!);
+            expect(mesh.uv[2 * v]).toBe(plain.uv[2 * w]!);
+            const turn = mesh.normals[3 * v]! * plain.normals[3 * w]! + mesh.normals[3 * v + 1]! * plain.normals[3 * w + 1]! + mesh.normals[3 * v + 2]! * plain.normals[3 * w + 2]!;
+            const dark = mesh.shade![v]! / plain.shade![w]!;
+            if (!welded(b)) {
+                if (turn < 1 - 1e-9 || dark !== 1) throw Error(`${part.id} changed and is not welded`);
+                continue;
+            }
+            expect(dark).toBeLessThanOrEqual(1);
+            expect(dark).toBeGreaterThan(0.1);
+            expect(turn).toBeGreaterThan(0.5);   // a normal leans, never turns round: within 60 degrees of what it was
+            if (turn < 1 - 1e-6) leaned++;
+            if (dark < 1) shaded++;
+            sharpest = Math.min(sharpest, dark);
+        }
+    });
+    expect(leaned).toBeGreaterThan(100);
+    expect(shaded).toBeGreaterThan(40);
+    expect(sharpest).toBeLessThan(0.7);   // some crotch is deep enough to lose a third of its sky
+    // the leader's foot is inside the stem now; before, its first ring stood centimetres off the stem's last
+    const now = meshJoints(mesh, spans, parts)[leader]!, before = meshJoints(plain, plainSpans, parts)[leader]!;
+    expect(before.gapM).toBeGreaterThan(0.03);
+    expect(now.gapM).toBeLessThan(0.002);
+    expect(mesh.bark.length - plain.bark.length).toBe(6 * lods[0]!.limb);
+});
+
 test('a branch too thin for a collar stands on its parent\'s wood: only its first ring moves, into the parent, never out of it', () => {
     expect(lods[0]!.smallFoot).toBeGreaterThan(1);
     const off = generateTreeParts(params, sp.materials, 1, lods.map(l => ({ ...l, smallFoot: 0 })));
