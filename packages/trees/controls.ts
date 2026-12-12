@@ -27,6 +27,7 @@ export const TREE_CONTROL_GROUPS: { title: string; controls: TreeControl[] }[] =
         { path: 'leanDeg', label: 'Lean', min: 0, max: 35, step: 1, hint: 'How far the stem leans, degrees' },
         { path: 'wobbleM', label: 'Stem wander', min: 0, max: 1.5, step: 0.05, hint: 'How far the stem wanders sideways towards its top, metres' },
         { path: 'skipWhorls', label: 'Skip low limbs', min: 0, max: 8, step: 1, hint: 'The same tree without its lowest limb nodes' },
+        { path: 'stemTipRadiusM', label: 'Leader radius', min: 0.008, max: 0.05, step: 0.002, hint: 'The stem\'s radius at its very top in metres (0.03 = the generator\'s own; a young conifer\'s leader is a finger thick)' },
         { path: 'stubs', label: 'Dead stubs', min: 0, max: 12, step: 1, hint: 'Broken-off stubs on the bare stem' },
     ] },
     { title: 'Root flare', controls: [
@@ -56,6 +57,8 @@ export const TREE_CONTROL_GROUPS: { title: string; controls: TreeControl[] }[] =
         { path: 'limbs.crooked', label: 'Crooked', min: 0, max: 1, step: 0.05, hint: 'How crooked the thin outer part of a limb is' },
         { path: 'limbs.topLength', label: 'Top limbs', min: 0.02, max: 1.6, step: 0.02, hint: 'Length of the top limbs as a part of the crown radius: small = a crown that narrows upwards' },
         { path: 'limbs.taper', label: 'Narrows', min: 0.5, max: 4, step: 0.1, hint: 'How the crown narrows towards the top limbs: 1 = a straight cone, high = wide until near the top' },
+        { path: 'limbs.bottomLength', label: 'Lowest limbs', min: 0.3, max: 1, step: 0.02, hint: 'The lowest limbs\' length against the crown\'s outline: under 1 = shorter than those above them' },
+        { path: 'limbs.bottomOver', label: 'Full length from', min: 0.05, max: 0.6, step: 0.01, hint: 'The part of the crown\'s height over which the limbs grow from the lowest limbs\' length to the full one' },
         { path: 'limbs.thickness', label: 'Limb thickness', min: 0.15, max: 1.5, step: 0.05, hint: '1 = the generator\'s own. Lower for a tree in whorls, whose four or five limbs at one height are each thin against the stem; side branches and twigs thin with them' },
         { path: 'limbs.minLengthM', label: 'Shortest limb', min: 0.2, max: 4, step: 0.1, hint: 'No limb is shorter than this, for a 16 m tree, metres' },
     ] },

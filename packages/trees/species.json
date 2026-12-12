@@ -31,8 +31,8 @@
       }],
       "presets": {
         "young-open": {
-          "heightM": 8, "trunkRadiusM": 0.1, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.12, "crownRadiusM": 1.85, "stubs": 3,
-          "limbs": {"perNode": [3, 3, 4, 4], "spacingBottomM": 0.6, "spacingTopM": 1.0, "spacingJitter": 0.3, "topAt": 0.95, "elevBottomDeg": 6, "elevTopDeg": 55, "elevJitterDeg": 8, "sagBottom": 0.1, "sagTop": 0, "upturnBottom": 1.4, "upturnTop": 0.5, "crooked": 0.3, "topLength": 0.3, "taper": 3.2, "minLengthM": 0.5, "windBias": 0.22, "thickness": 0.2},
+          "heightM": 8, "trunkRadiusM": 0.1, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.12, "crownRadiusM": 1.85, "stubs": 3, "stemTipRadiusM": 0.012,
+          "limbs": {"perNode": [3, 3, 4, 4], "spacingBottomM": 0.6, "spacingTopM": 1.0, "spacingJitter": 0.3, "topAt": 0.88, "elevBottomDeg": 6, "elevTopDeg": 62, "elevJitterDeg": 8, "sagBottom": 0.1, "sagTop": 0, "upturnBottom": 1.4, "upturnTop": 0.5, "crooked": 0.3, "topLength": 0.2, "taper": 3.2, "minLengthM": 0.5, "bottomLength": 0.55, "bottomOver": 0.25, "windBias": 0.22, "thickness": 0.2},
           "sides": {"startAt": 0.35, "spacingMinM": 0.7, "spacingMaxM": 1.0, "perNode": [1, 2, 2], "angleMinDeg": 35, "angleMaxDeg": 55, "lengthMin": 0.2, "lengthMax": 0.35, "upDown": 0.35, "crooked": 0.25},
           "twigs": {"perM": 0.6, "lengthMinM": 0.25, "lengthMaxM": 0.5},
           "needles": {"limbTip": 6, "sideTip": 3, "twigTip": 3, "twigMid": 0, "sizeM": 1.0, "upward": 0.6, "scatter": 0.3, "shrinkTop": 0.15, "crossed": 1, "tuftRound": 1, "skyShade": 0.8}

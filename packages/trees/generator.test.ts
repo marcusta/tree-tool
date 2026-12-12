@@ -402,7 +402,23 @@ test('needles.crossed stands the cards of a shoot end in sets of three on one ax
     expect(differ).toBeGreaterThan(lit.normals.length * 0.2);
 });
 
-test('the young open-grown pine: 8 to 9 m, whorls of thin limbs from a metre up, an upright crown as wide most of the way, within its budget', () => {
+test('limbs.bottomLength shortens the lowest limbs alone, stemTipRadiusM thins the stem\'s top alone', () => {
+    const p = presetParams('pine', 'full');
+    const a = buildSkeleton(p, materials.sprites, 1);
+    const b = buildSkeleton({ ...p, limbs: { ...p.limbs, bottomLength: 0.4, bottomOver: 0.3 }, stemTipRadiusM: 0.01 }, materials.sprites, 1);
+    expect(b.limbs.length).toBe(a.limbs.length);
+    const feet = [...new Set(a.limbs.map(l => l.pts[0]![2]))].sort((x, y) => x - y), lo = feet[0]!, hi = feet[feet.length - 1]!;
+    a.limbs.forEach((l, i) => {
+        const t = (l.pts[0]![2] - lo) / (hi - lo);
+        if (t < 0.1) expect(b.limbs[i]!.len).toBeLessThan(0.75 * l.len);
+        if (t > 0.45) expect(b.limbs[i]!.len).toBeCloseTo(l.len, 9);
+    });
+    const n = a.trunk.radii.length;
+    expect(a.trunk.radii[n - 1]!).toBeCloseTo(0.03, 9); expect(b.trunk.radii[n - 1]!).toBeCloseTo(0.01, 9);
+    for (let i = 0; i < n * 0.5; i++) expect(b.trunk.radii[i]!).toBe(a.trunk.radii[i]!);
+});
+
+test('the young open-grown pine: 8 to 9 m, whorls of thin limbs from a metre up, an upright crown as wide most of the way and drawn in at its foot and top, within its budget', () => {
     const p = presetParams('pine', 'young-open'), lods = presetLods(species('pine'), 'young-open')!;
     for (const seed of [1, 2, 3]) {
         const sk = buildSkeleton(p, materials.sprites, seed), tree = generateTree(p, materials, seed, lods);
@@ -413,7 +429,7 @@ test('the young open-grown pine: 8 to 9 m, whorls of thin limbs from a metre up,
             x0 = Math.min(x0, m.positions[i]!); x1 = Math.max(x1, m.positions[i]!); y0 = Math.min(y0, m.positions[i + 1]!); y1 = Math.max(y1, m.positions[i + 1]!);
         }
         const wide = Math.max(x1 - x0, y1 - y0);
-        expect(top).toBeGreaterThan(8.2); expect(top).toBeLessThan(9.2);
+        expect(top).toBeGreaterThan(8.0); expect(top).toBeLessThan(9.0);
         expect(wide / top).toBeGreaterThan(0.5); expect(wide / top).toBeLessThan(0.7);
         // whorls: several limbs from one height, a year's growth apart, from a metre above the ground
         const feet = [...new Set(sk.limbs.map(l => l.pts[0]![2]))].sort((a, b) => a - b);
@@ -427,6 +443,11 @@ test('the young open-grown pine: 8 to 9 m, whorls of thin limbs from a metre up,
         // upright: at 0.6 to 0.8 of the height the needles reach at least 0.65 of the crown's greatest reach
         const reach = (lo: number, hi: number): number => Math.max(0, ...sk.cards.filter(c => c.p[2] >= lo * top && c.p[2] < hi * top).map(c => Math.hypot(c.p[0], c.p[1])));
         expect(reach(0.6, 0.8)).toBeGreaterThan(0.65 * reach(0, 1));
+        // drawn in at the foot (the lowest whorls are the oldest and most shaded) and to a blunt point with a thin leader
+        expect(reach(0, 0.2)).toBeLessThan(0.8 * reach(0, 1));
+        expect(reach(0.93, 1.1)).toBeLessThan(0.35 * reach(0, 1));
+        expect(sk.trunk.radii[sk.trunk.radii.length - 1]!).toBeLessThan(0.015);
+        expect(sk.cards.filter(c => Math.hypot(c.p[0] - sk.trunk.pts[sk.trunk.pts.length - 1]![0], c.p[1] - sk.trunk.pts[sk.trunk.pts.length - 1]![1]) < 0.15 && c.p[2] > 0.85 * top).length).toBeGreaterThanOrEqual(6);
         // needles: tufts of half a metre, at the shoot ends only
         for (const c of sk.cards) { expect(c.len).toBeGreaterThan(0.3); expect(c.len).toBeLessThan(0.8); }
         const [near, mid, far] = tree.lods.map(triangles);

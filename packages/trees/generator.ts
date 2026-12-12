@@ -72,6 +72,9 @@ export interface TreeParams {
     skipWhorls: number;
     /** Dead stubs on the bare stem. */
     stubs: number;
+    /** The stem's radius at its very top, and its least anywhere (0.03 = as before). A young conifer's leader is a
+     *  shoot as thick as a finger. */
+    stemTipRadiusM: number;
     /** The part of the height where the stem ends. 1 = a stem right through the crown (pine, spruce); about a half =
      *  the stem gives way to its limbs (oak, most broadleaves). */
     stemEndsAt: number;
@@ -158,6 +161,11 @@ export interface TreeParams {
         taper: number;
         /** No limb is shorter than this, for a 16 m tree (it scales with the height). */
         minLengthM: number;
+        /** The lowest limbs' length against the crown's outline (0.82 = as before), growing to the full length over
+         *  the lowest `bottomOver` of the crown's height (0.2 = as before). A young pine's lowest whorls are its
+         *  oldest and most shaded: shorter than those above them. */
+        bottomLength: number;
+        bottomOver: number;
         /** Fractional difference in limb length towards and away from the stem's lean. */
         windBias: number;
         /** The limbs' thickness against the generator's own (1 = as before). A pine in whorls carries four or five
@@ -356,13 +364,13 @@ export interface TreeParams {
 
 export const DEFAULT_PARAMS: TreeParams = {
     bark: { size: 1, variation: 0, normalScale: 1, parallax: 0.025 },
-    heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stubs: 2, stemEndsAt: 1,
+    heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stubs: 2, stemTipRadiusM: 0.03, stemEndsAt: 1,
     flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0, rough: 0, irregular: 0, rootReach: 0, rootExposure: 0, fluting: 0 },
     foot: { lobes: 0, heightDbh: 0.9, amount: 0.5, swell: 0.12, toe: 0.35, uneven: 1, variation: 0, ribs: 0.04, sinkM: 0.3 },
     crownForm: 'tiered', crownSlopeDeg: 0, barkTopV: 1, stemPath: [], guideWanderM: 0, guideSpread: 0, guideReachM: 0, boughWeld: 0, boughGuides: [],
     limbs: {
         perNode: [1, 1, 1, 2], spacingBottomM: 1.45, spacingTopM: 0.75, spacingJitter: 0.35, topAt: 0.87,
-        elevBottomDeg: 14, elevTopDeg: 50, elevJitterDeg: 7, sagBottom: 0.5, sagTop: 0.12, upturnBottom: 0.9, upturnTop: 0.4, crooked: 0.3, topLength: 0.28, taper: 2.5, minLengthM: 2.2, windBias: 0, thickness: 1,
+        elevBottomDeg: 14, elevTopDeg: 50, elevJitterDeg: 7, sagBottom: 0.5, sagTop: 0.12, upturnBottom: 0.9, upturnTop: 0.4, crooked: 0.3, topLength: 0.28, taper: 2.5, minLengthM: 2.2, bottomLength: 0.82, bottomOver: 0.2, windBias: 0, thickness: 1,
     },
     sides: {
         startAt: 0.2, spacingMinM: 0.35, spacingMaxM: 1.25, perNode: [1, 1, 2, 2, 3], angleMinDeg: 25, angleMaxDeg: 70,
@@ -1222,7 +1230,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
             z,
         ];
     };
-    const trunkR = (z0: number): number => { const z = Math.max(z0, 0); return Math.max(R * (1 - 0.78 * Math.pow(z / H, 1.15)) + R * 0.45 * Math.exp(-z / 0.35), 0.03); };
+    const trunkR = (z0: number): number => { const z = Math.max(z0, 0); return Math.max(R * (1 - 0.78 * Math.pow(z / H, 1.15)) + R * 0.45 * Math.exp(-z / 0.35), P.stemTipRadiusM); };
     const stemH = H * P.stemEndsAt;
     // a foot's height on this stem -> the same part of the stem as drawn -> where the shift puts that
     const footAt = shift ? (z: number) => shift(Math.max(0, z) / stemH * drawnStemEnd) * H : undefined;
@@ -1247,7 +1255,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
     }
     const stemOf = (heights: number[]): Branch => {
         const b: Branch = { pts: heights.map(z => trunkPos(Math.max(z, 0)).map((x, k) => k === 2 ? z : x) as V3), radii: heights.map(trunkR), len: stemH + Math.max(0, -heights[0]!), sway: heights.map(() => 0), phase: 0 };
-        b.radii[heights.length - 1] = P.crownForm === 'spreading' || P.boughGuides.length ? trunkR(stemH) * 0.9 : 0.03;
+        b.radii[heights.length - 1] = P.crownForm === 'spreading' || P.boughGuides.length ? trunkR(stemH) * 0.9 : P.stemTipRadiusM;
         return b;
     };
     // A bough finds its place on the stem by the stem's rings (guidedCrown), so the tree grows on the stem as it is
@@ -1602,13 +1610,14 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
             z += mix(P.limbs.spacingBottomM, P.limbs.spacingTopM, t) * scale * rng.uniform(1 - P.limbs.spacingJitter, 1 + P.limbs.spacingJitter);
             az += 2.4 * count + rng.normal(0.3);
         }
+        const rise = P.limbs.bottomLength === 0.82 ? 0.18 : 1 - P.limbs.bottomLength;   // 0.18 as written: the trees before this parameter, to the last bit
         nodes.forEach((node, index) => {
             if (index < P.skipWhorls) return;
             const r = new TreeRng(node.seed);
             const t = node.t;
             for (let j = 0; j < node.count; j++) {
                 const az = node.az + j * 2.4 + r.normal(0.4);   // golden-angle turns: never opposite pairs
-                const profile = (1 - (1 - P.limbs.topLength) * Math.pow(t, P.limbs.taper)) * (0.82 + 0.18 * Math.min(1, t / 0.2));
+                const profile = (1 - (1 - P.limbs.topLength) * Math.pow(t, P.limbs.taper)) * (P.limbs.bottomLength + rise * Math.min(1, t / P.limbs.bottomOver));
                 const exposure = 1 + P.limbs.windBias * Math.cos(az - leanAz);
                 const L = Math.max(P.crownRadiusM * profile * exposure * r.uniform(0.85, 1.2), P.limbs.minLengthM * scale);
                 const elev = rad(mix(P.limbs.elevBottomDeg, P.limbs.elevTopDeg, Math.pow(t, 1.1)) + r.normal(P.limbs.elevJitterDeg));
@@ -1625,9 +1634,12 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         });
         lobeCentre = null;
         swayHere = 0.3;
-        // the leader: a tuft of seven cards, or with crossed sets one set (a young tree's leader is a spire)
-        if (P.needles.crossed > 0) clump(rng, trunk.pts[nt]!, UP, 3, sizeOn(0));
-        else clump(rng, trunk.pts[nt]!, UP, 7, sizeOn(0) * 1.27);
+        // the leader: a tuft of seven cards on the stem's tip, or with crossed sets two sets around the last of the
+        // stem itself (a young tree's leader is a needled shoot, its tip just inside the upper set)
+        if (P.needles.crossed > 0) {
+            const cardM = sizeOn(0) * scale;
+            for (const down of [0.8, 1.7]) clump(rng, trunkPos(stemH - down * cardM), UP, 3, sizeOn(0));
+        } else clump(rng, trunk.pts[nt]!, UP, 7, sizeOn(0) * 1.27);
     }
 
     for (let i = 0; i < P.stubs; i++) {
