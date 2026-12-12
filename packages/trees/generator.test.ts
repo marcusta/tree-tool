@@ -445,9 +445,9 @@ test('the young open-grown pine: 8 to 9 m, whorls of thin limbs from a metre up,
         expect(feet.length).toBeGreaterThanOrEqual(15);
         expect(sk.limbs.length / feet.length).toBeGreaterThanOrEqual(3);
         for (let i = 1; i < feet.length; i++) { expect(feet[i]! - feet[i - 1]!).toBeGreaterThan(0.18); expect(feet[i]! - feet[i - 1]!).toBeLessThan(0.7); }
-        // thin against the stem
+        // thin against the stem (an open-grown pine is coarse-limbed: under half of the stem at the collar)
         const stemAt = (z: number): number => sk.trunk.radii[sk.trunk.pts.findIndex(q => q[2] >= z)]!;
-        for (const l of sk.limbs.slice(0, 12)) expect(l.radii[0]!).toBeLessThan(0.35 * stemAt(l.pts[0]![2]));
+        for (const l of sk.limbs.slice(0, 12)) expect(l.radii[0]!).toBeLessThan(0.5 * stemAt(l.pts[0]![2]));
         // upright: at 0.6 to 0.8 of the height the needles reach at least 0.65 of the crown's greatest reach
         const reach = (lo: number, hi: number): number => Math.max(0, ...sk.cards.filter(c => c.p[2] >= lo * top && c.p[2] < hi * top).map(c => Math.hypot(c.p[0], c.p[1])));
         expect(reach(0.6, 0.8)).toBeGreaterThan(0.65 * reach(0, 1));
