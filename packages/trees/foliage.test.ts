@@ -63,7 +63,7 @@ test('skyShade: cards inside the crown and under it see less sky than those on i
     expect(high.length).toBeGreaterThan(50);
     expect(inside.length).toBeGreaterThan(50);
     expect(mean(high)).toBeGreaterThan(0.85);
-    expect(mean(inside)).toBeLessThan(0.6);
+    expect(mean(inside)).toBeLessThan(0.65);   // 0.60 since the scaffold reaches the crown's shell (more of the inside is open to the side)
     expect(mean(high) - mean(inside)).toBeGreaterThan(0.35);
 
     const on = generateTree(park(p => { p.needles.skyShade = 1; }), sp.materials, 1, sp.lods!);

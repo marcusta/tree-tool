@@ -2,12 +2,14 @@
 // parent it grew from, and a cut holds exactly the triangles of what it names. And what is measured in a finished
 // mesh: a foot inside its parent's wood has no gap, one beside it has the gap it stands off by; the tree's sizes.
 import { expect, test } from 'bun:test';
-import { generateTree, generateTreeParts, nearestOnTriangle, spreadGuides, type TreeMesh } from './generator';
+import { generateTree, generateTreeParts, nearestOnTriangle, scaffoldGuides, spreadGuides, type TreeMesh } from './generator';
 import { branchCut, cutMesh, hullWidth, jointSummary, meshCardGaps, meshJoints, selectPart, shootCut, subtree, treeMeasures, treeParts, typicalBranch, typicalShoot, type TreePart } from './parts';
 import { presetLods, presetParams, species } from './species';
 
 const sp = species('park-broadleaf'), params = presetParams('park-broadleaf', 'park'), lods = presetLods(sp, 'park')!;
 const grown = generateTreeParts(params, sp.materials, 1, lods), parts = treeParts(grown.skeleton);
+// the boughs this tree is built on: the drawn ones and those that reach the rest of its crown (the first limbs)
+const scaffold = scaffoldGuides(params, 1);
 
 const sound = (m: TreeMesh): void => {
     const n = m.alpha.length;
@@ -290,7 +292,7 @@ test('the bark is led over a collar from the parent: its rim is lit as the paren
         if (same(mesh.positions, plain.positions, v, 3) && same(mesh.normals, plain.normals, v, 3) && same(mesh.uv, plain.uv, v, 2)) continue;
         changed.add(owner.get(v)!);
     }
-    expect(changed.size).toBeGreaterThan(10);
+    expect(changed.size).toBeGreaterThanOrEqual(8);   // 10 on this tree (fewer thick grown branches since the scaffold reaches the shell)
     for (const b of changed) expect(collared(b)).toBe(true);
     // the rim of a led collar points the way its parent's bark does there (out from the parent's centre line), more
     // than a rim that is partly the branch's own round
@@ -321,7 +323,7 @@ test('welded boughs meet in seams lit as one fold: normals and shade of the stem
     expect(mesh.leaves.length).toBe(plain.leaves.length);
     // a part's vertices in the order they were made
     const vertices = (m: TreeMesh, s: typeof spans, b: number): number[] => [...new Set(m.bark.slice(s.wood[2 * b]!, s.wood[2 * b + 1]!))].sort((x, y) => x - y);
-    const guides = params.boughGuides.length, welded = (b: number): boolean => parts[b]!.kind === 'trunk' || (parts[b]!.kind === 'limb' && Number(parts[b]!.id.slice(4)) < guides);
+    const guides = scaffold.length, welded = (b: number): boolean => parts[b]!.kind === 'trunk' || (parts[b]!.kind === 'limb' && Number(parts[b]!.id.slice(4)) < guides);
     const leader = parts.findIndex(p => p.kind === 'limb' && p.parent === 0 && p.at > parts[0]!.branch.pts.length - 1 - 1e-6);
     expect(leader).toBeGreaterThan(0);
     let leaned = 0, shaded = 0, sharpest = 1;
@@ -432,7 +434,7 @@ test('a branch carries its parent\'s bark over its joint for a shader to blend: 
     });
     expect(blended).toBeGreaterThan(20);   // the welded boughs and the branches with a collar
     expect(kinds.has('limb')).toBe(true); expect(kinds.has('side')).toBe(true);
-    expect(full).toBeGreaterThan(80);
+    expect(full).toBeGreaterThan(50);   // 70 on this tree
     expect(worst).toBeLessThan(0.1);   // within a tenth of a repeat of the parent's bark
     expect(checked).toBe(full);
     // a part cut out for the lab keeps it
@@ -474,7 +476,7 @@ test('a branch too thin for a collar stands on its parent\'s wood: only its firs
         expect(Math.hypot(...d)).toBeLessThan(far(p.branch.pts[1]!, foot) + parent.branch.radii[j]! * 2);
         widest = Math.max(widest, out / p.branch.radii[0]!);
     }
-    expect(seated.size).toBeGreaterThan(300);   // most of the 737 branches under the collar limit
+    expect(seated.size).toBeGreaterThan(200);   // 234 on this tree: the branches under the collar limit that stand on a round parent
     expect(widest).toBeGreaterThan(1.2);   // some stand wider than their own girth
     // a branch with a collar keeps its collar; the feet stand open no more than they did
     const open = (g: typeof grown): number => jointSummary(parts, meshJoints(g.tree.lods[0]!, g.spans[0]!, parts)).open;
@@ -489,7 +491,7 @@ test('a grown shoot leaves along its parent\'s way and curves into its course: n
     const sub = (a: number[], b: number[]): number[] => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
     const between = (a: number[], b: number[]): number =>
         Math.acos(Math.max(-1, Math.min(1, (a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!) / (Math.hypot(...a) * Math.hypot(...b))))) * 180 / Math.PI;
-    const guides = new Set(grown.skeleton.limbs.slice(0, params.boughGuides.length));
+    const guides = new Set(grown.skeleton.limbs.slice(0, scaffold.length));
     // the angle between a branch's first span and its parent's way at the foot; the turn at its first point
     const leaving = (all: TreePart[], own: Set<unknown>): { leave: number[]; offGuide: number[]; turn: number[] } => {
         const out = { leave: [] as number[], offGuide: [] as number[], turn: [] as number[] };
@@ -506,7 +508,7 @@ test('a grown shoot leaves along its parent\'s way and curves into its course: n
     };
     const median = (v: number[]): number => [...v].sort((a, b) => a - b)[v.length >> 1]!;
     const share = (v: number[], over: number): number => v.filter(x => x > over).length / v.length;
-    const was = leaving(before, new Set(asGrown.skeleton.limbs.slice(0, params.boughGuides.length))), now = leaving(parts, guides);
+    const was = leaving(before, new Set(asGrown.skeleton.limbs.slice(0, scaffold.length))), now = leaving(parts, guides);
     expect(now.leave.length).toBe(was.leave.length);
     expect(was.offGuide.length).toBeGreaterThan(40);
     // as they grew, most shoots on a guide stand straight out from their bud; now none does, on a guide or elsewhere
@@ -535,7 +537,7 @@ test('a grown shoot leaves along its parent\'s way and curves into its course: n
     grown.skeleton.cards.forEach((c, i) => { far = Math.max(far, Math.hypot(...sub(c.p, asGrown.skeleton.cards[i]!.p))); });
     expect(far).toBeGreaterThan(0.1); expect(far).toBeLessThan(1.5);
     // the guides are not touched
-    grown.skeleton.limbs.slice(0, params.boughGuides.length).forEach((g, i) => expect(g.pts).toEqual(asGrown.skeleton.limbs[i]!.pts));
+    grown.skeleton.limbs.slice(0, scaffold.length).forEach((g, i) => expect(g.pts).toEqual(asGrown.skeleton.limbs[i]!.pts));
     expect(grown.tree.lods[0]!.leaves.length).toBe(asGrown.tree.lods[0]!.leaves.length);
 });
 
@@ -547,7 +549,7 @@ test('shoot curves recover growth lengths and spread sharp turns without adding 
         let sharp = 0, maxError = 0;
         const limit = Math.cos(25 * Math.PI / 180);
         all.forEach(({ branch, leafTwig }, b) => {
-            if (b <= params.boughGuides.length || leafTwig) return;
+            if (b <= scaffold.length || leafTwig) return;
             let prev: number[] | undefined;
             for (let i = 1; i < branch.pts.length; i++) {
                 const span = branch.pts[i]!.map((v, k) => v - branch.pts[i - 1]![k]!);
@@ -585,7 +587,7 @@ test('load support thickens overloaded guide ends and reduces sag without growin
         if (leafTwig || !b) return;
         const old = before[b]!.branch;
         expect(id).toBe(before[b]!.id);
-        if (b <= params.boughGuides.length) {
+        if (b <= scaffold.length) {
             expect(branch.pts).toEqual(old.pts);
             expect(branch.radii[0]).toBe(old.radii[0]);
             if (branch.radii.at(-1)! > old.radii.at(-1)!) reinforced++;
@@ -744,7 +746,7 @@ test('a scaffold of its own per tree: the drawn boughs turned, stretched and mov
 test('a shoot bows under its load only so far: fewer free ends hang, with the same forks, wood and leaves', () => {
     expect(params.grown.sagMaxDeg).toBe(20);
     const free = generateTreeParts({ ...params, grown: { ...params.grown, sagMaxDeg: 0 } }, sp.materials, 1, lods), was = treeParts(free.skeleton);
-    const guides = params.boughGuides.length;
+    const guides = scaffold.length;
     // the same tree but for the bow: every branch on the same parent at the same place, the same cards and triangles
     expect(parts.length).toBe(was.length);
     parts.forEach((part, b) => { expect(part.parent).toBe(was[b]!.parent); expect(part.at).toBeCloseTo(was[b]!.at, 6); expect(part.cards.length).toBe(was[b]!.cards.length); });
@@ -768,6 +770,42 @@ test('a shoot bows under its load only so far: fewer free ends hang, with the sa
     expect(share(now, -15)).toBeLessThan(share(before, -15) - 0.1);
     expect(share(now, -45)).toBeLessThan(0.5 * share(before, -45));
     expect(1 - share(now, 15)).toBeGreaterThan(1 - share(before, 15) + 0.05);   // and more of them point up
+});
+
+test('the scaffold reaches the whole crown: new boughs where the shell had no big wood, leaves nearer it, less wood', () => {
+    const drawn = params.boughGuides.length;
+    expect(params.guideReachM).toBe(2.6);
+    expect(scaffoldGuides({ ...params, guideReachM: 0 }, 1)).toEqual(spreadGuides(params, 1));
+    for (const seed of [1, 2, 3, 4]) {
+        const all = scaffoldGuides(params, seed);
+        expect(all).toEqual(scaffoldGuides(params, seed));
+        expect(all.slice(0, drawn)).toEqual(spreadGuides(params, seed));
+        expect(all.length).toBeGreaterThanOrEqual(drawn + 2); expect(all.length).toBeLessThanOrEqual(drawn + 12);
+        all.slice(drawn).forEach((g, k) => {
+            expect(g.parent).toBeGreaterThanOrEqual(0); expect(g.parent).toBeLessThan(drawn + k);   // on a bough before it, never on the stem
+            expect(g.at).toBeGreaterThanOrEqual(0.2); expect(g.at).toBeLessThanOrEqual(0.85);
+            expect(g.radius).toBeGreaterThanOrEqual(0.5); expect(g.radius).toBeLessThanOrEqual(0.65);
+            const end = g.points[g.points.length - 1]!, first = g.points[0]!;
+            expect(Math.hypot(end[0], end[1])).toBeLessThan(0.85); expect(end[2]).toBeLessThan(0.95); expect(end[2]).toBeGreaterThan(params.grown.base);
+            expect(Math.hypot(end[0], end[1])).toBeGreaterThan(Math.hypot(first[0], first[1]));     // outwards
+        });
+    }
+    // seed 1 with and without: the leaves' distance to the nearest bough, and the wood it takes to carry them
+    const off = generateTreeParts({ ...params, guideReachM: 0 }, sp.materials, 1, lods);
+    const far = (g: typeof grown, count: number): number[] => {
+        const wood = g.skeleton.limbs.slice(0, count).flatMap(b => b.pts);
+        return g.skeleton.cards.map(c => Math.min(...wood.map(q => Math.hypot(q[0] - c.p[0], q[1] - c.p[1], q[2] - c.p[2])))).sort((a, b) => a - b);
+    };
+    const now = far(grown, scaffold.length), was = far(off, drawn), q = (v: number[], f: number) => v[Math.floor(f * v.length)]!;
+    expect(q(now, 0.9)).toBeLessThan(0.8 * q(was, 0.9));
+    expect(q(now, 0.5)).toBeLessThan(0.85 * q(was, 0.5));
+    expect(grown.tree.lods[0]!.bark.length).toBeLessThan(0.95 * off.tree.lods[0]!.bark.length);
+    expect(Math.abs(grown.skeleton.cards.length - off.skeleton.cards.length)).toBeLessThan(0.1 * off.skeleton.cards.length);
+    // every new bough starts in its parent's wood
+    scaffold.slice(drawn).forEach((g, k) => {
+        const parent = grown.skeleton.limbs[g.parent]!, foot = grown.skeleton.limbs[drawn + k]!.pts[0]!;
+        expect(Math.min(...parent.pts.map(p => Math.hypot(p[0] - foot[0], p[1] - foot[1], p[2] - foot[2])))).toBeLessThan(0.4);
+    });
 });
 
 test('an outline\'s width is its reach along the direction asked for', () => {

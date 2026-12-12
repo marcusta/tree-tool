@@ -107,6 +107,11 @@ export interface TreeParams {
      *  its own right. 1 = the spread the park tree was tuned with, 0 = every tree the drawn scaffold. The numbers
      *  come from a random stream of their own, so the rest of the tree keeps its own for a given seed. */
     guideSpread: number;
+    /** Above 0, the scaffold reaches the whole crown (reachGuides): where the shell the leaves fill lies further than
+     *  this many metres from every bough, a new bough grows there from the wood that reaches it best at a natural
+     *  fork angle, until no part of the shell is that far from big wood. Without it the far parts of the crown are
+     *  filled by long thin shoots from the nearest drawn bough, which hang. 0 = the drawn boughs only. */
+    guideReachM: number;
     /** Above 0, a guided bough grows out of its parent instead of being stuck into it: it leaves along the
      *  parent's own direction at nearly the parent's girth, then bends out to its first point and thins to its own
      *  girth over this many of the parent's radii. The fork reads as one piece of wood, like a real crotch, without
@@ -342,7 +347,7 @@ export const DEFAULT_PARAMS: TreeParams = {
     heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stubs: 2, stemEndsAt: 1,
     flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0, rough: 0, irregular: 0, rootReach: 0, rootExposure: 0, fluting: 0 },
     foot: { lobes: 0, heightDbh: 0.9, amount: 0.5, swell: 0.12, toe: 0.35, uneven: 1, variation: 0, ribs: 0.04, sinkM: 0.3 },
-    crownForm: 'tiered', crownSlopeDeg: 0, barkTopV: 1, stemPath: [], guideWanderM: 0, guideSpread: 0, boughWeld: 0, boughGuides: [],
+    crownForm: 'tiered', crownSlopeDeg: 0, barkTopV: 1, stemPath: [], guideWanderM: 0, guideSpread: 0, guideReachM: 0, boughWeld: 0, boughGuides: [],
     limbs: {
         perNode: [1, 1, 1, 2], spacingBottomM: 1.45, spacingTopM: 0.75, spacingJitter: 0.35, topAt: 0.87,
         elevBottomDeg: 14, elevTopDeg: 50, elevJitterDeg: 7, sagBottom: 0.5, sagTop: 0.12, upturnBottom: 0.9, upturnTop: 0.4, crooked: 0.3, topLength: 0.28, taper: 2.5, minLengthM: 2.2, windBias: 0,
@@ -694,6 +699,83 @@ export function spreadGuides(P: TreeParams, seed: number): TreeParams['boughGuid
         return { ...g, at, points, wanderPhase: rng.uniform(0, 2 * Math.PI) };
     });
 }
+
+/** The scaffold reaching the whole crown (guideReachM). The shell the leaves fill is sampled at 0.72 of the grown
+ *  crown's depth; while some point of it lies further than guideReachM from every bough, one of the worst served
+ *  gets a bough of its own. It leaves the wood that reaches the point with the shortest bough at a fork angle of
+ *  28-80 degrees (other angles cost length), outwards and no more than a few degrees below level, a little down from the straight line at its
+ *  first third and turned up at its end the more level it runs, with a bow to one side. New boughs carry new
+ *  boughs in turn. At most twelve. */
+export function reachGuides(P: TreeParams, seed: number, guides: TreeParams['boughGuides']): TreeParams['boughGuides'] {
+    const need = P.guideReachM;
+    if (!(need > 0) || !guides.length || !(P.grown.attractors > 0)) return guides;
+    const rng = new TreeRng((Math.imul(seed | 0, 0x85ebca6b) ^ 0x2545f491) >>> 0);
+    const H = P.heightM, R = P.crownRadiusM, zb = P.grown.base * H, zm = P.grown.middle * H;
+    const alongLine = (line: V3[], f: number): { p: V3; t: V3 } => {
+        const lens = line.slice(1).map((q, k) => length(sub(q, line[k]!))), total = lens.reduce((a, b) => a + b, 0);
+        let d = Math.max(0, Math.min(1, f)) * total;
+        for (let k = 0; k < lens.length; k++) {
+            if (d <= lens[k]! || k === lens.length - 1) return { p: mix3(line[k]!, line[k + 1]!, lens[k]! > 0 ? Math.min(1, d / lens[k]!) : 0), t: unit(sub(line[k + 1]!, line[k]!)) };
+            d -= lens[k]!;
+        }
+        return { p: line[0]!, t: UP };
+    };
+    // every bough's line in metres (its foot near enough, then its points) and samples of the wood along it
+    const out = guides.slice(), lines: V3[][] = [];
+    const wood: { p: V3; t: V3; guide: number; f: number }[] = [];
+    const addLine = (g: typeof guides[number], index: number): void => {
+        const foot: V3 = g.parent === -1 ? [0, 0, P.stemEndsAt * g.at * H] : alongLine(lines[g.parent]!, g.at).p;
+        const line = [foot, ...g.points.map(([x, y, z]): V3 => [x * R, y * R, z * H])];
+        lines.push(line);
+        const total = line.slice(1).reduce((a, q, k) => a + length(sub(q, line[k]!)), 0), n = Math.max(2, Math.ceil(total / 0.35));
+        for (let j = 0; j <= n; j++) wood.push({ ...alongLine(line, j / n), guide: index, f: j / n });
+    };
+    guides.forEach(addLine);
+    const targets: V3[] = [];
+    for (let k = 0; k < 220; k++) {
+        const az = rng.uniform(0, 2 * Math.PI), sinE = rng.uniform(-0.75, 1), v = 0.72 * sinE, rho = 0.72 * Math.sqrt(1 - sinE * sinE);
+        targets.push([rho * R * Math.cos(az), rho * R * Math.sin(az), zm + v * (v < 0 ? zm - zb : H - zm)]);
+    }
+    const gap = targets.map(q => Math.min(...wood.map(w => length(sub(q, w.p)))));
+    const given = targets.map(() => false);
+    for (let made = 0; made < 12;) {
+        let worst = 0;
+        gap.forEach((d, k) => { if (!given[k] && d > worst) worst = d; });
+        if (worst < need) break;
+        const open = targets.flatMap((_, k) => !given[k] && gap[k]! >= Math.max(need, 0.85 * worst) ? [k] : []);
+        const k = open[Math.min(open.length - 1, Math.floor(rng.next() * open.length))]!, E = targets[k]!;
+        given[k] = true;
+        let best = -1, bestCost = Infinity;
+        wood.forEach((w, j) => {
+            if (w.f < 0.2 || w.f > 0.85) return;
+            const to = sub(E, w.p), d = length(to), way = mul(to, 1 / d);
+            if (d < 1.2 || way[2] < -0.1 || Math.hypot(E[0], E[1]) < Math.hypot(w.p[0], w.p[1]) + 0.3) return;
+            const a = Math.acos(Math.max(-1, Math.min(1, dot(w.t, way)))) * 180 / Math.PI;
+            const crowded = out.some(g => g.parent === w.guide && Math.abs(g.at - w.f) * 6 < 0.7);
+            const cost = d * (1 + 1.5 * Math.max(0, (28 - a) / 28) + Math.max(0, (a - 80) / 40)) * (crowded ? 1.6 : 1);
+            if (cost < bestCost) { bestCost = cost; best = j; }
+        });
+        if (best < 0) continue;
+        const w = wood[best]!, to = sub(E, w.p), L = length(to), way = mul(to, 1 / L);
+        const level = Math.hypot(way[0], way[1]), side = unit(cross(way, UP)), bow = 0.07 * L * rng.uniform(-1, 1);
+        const pts: V3[] = [
+            add(add(w.p, mul(way, 0.35 * L)), add(mul(UP, -0.05 * L * level), mul(side, bow))),
+            add(add(w.p, mul(way, 0.72 * L)), add(mul(UP, -0.035 * L * level), mul(side, 0.4 * bow))),
+            add(E, mul(UP, 0.05 * L * level)),
+        ];
+        const bough = { parent: w.guide, at: w.f, radius: rng.uniform(0.5, 0.65), foliageFrom: 0.5, wanderPhase: rng.uniform(0, 2 * Math.PI),
+            points: pts.map((q): V3 => [q[0] / R, q[1] / R, q[2] / H]) };
+        const from = wood.length;
+        out.push(bough); addLine(bough, out.length - 1);
+        targets.forEach((q, i) => { for (let j = from; j < wood.length; j++) gap[i] = Math.min(gap[i]!, length(sub(q, wood[j]!.p))); });
+        made++;
+    }
+    return out;
+}
+
+/** The boughs a tree is built on: the drawn ones, spread for this tree (guideSpread), and the ones that reach the
+ *  rest of its crown (guideReachM). */
+export const scaffoldGuides = (P: TreeParams, seed: number): TreeParams['boughGuides'] => reachGuides(P, seed, spreadGuides(P, seed));
 
 /** Fit a smooth branch through the guide points. Children attach to the sampled wood, even at a bend.
  *  footAt (a moved crown base, guideShift): the height a bough off the stem leaves it at, from the height its `at`
@@ -1101,7 +1183,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         boughGuides: P.boughGuides.map(g => ({ ...g, points: g.points.map(([x, y, z]): V3 => [x, y, shift(z)]) })),
         grown: { ...P.grown, base: shift(P.grown.base), middle: shift(P.grown.middle) },   // the grown crown's envelope with it
     };
-    if (P.guideSpread > 0) P = { ...P, boughGuides: spreadGuides(P, seed) };
+    if (P.guideSpread > 0 || P.guideReachM > 0) P = { ...P, boughGuides: scaffoldGuides(P, seed) };
     const rng = new TreeRng(seed);
     const H = P.heightM, R = P.trunkRadiusM, scale = H / 16;
     const segM = Math.max(0.4 * scale, 0.12);   // a branch's segment length; a bush does not get a tree's count of them
