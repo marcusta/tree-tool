@@ -172,7 +172,10 @@ For an agent `treegen view --from front-right --height low --distance 40` or `tr
 does the same, and without flags tells where the camera stands, also in words (`name`); `/status` carries it as
 `view`. `/view` also takes `{ eye: [x, y, z], at: [x, y, z], fov? }`: the camera at `eye` looking at `at` (metres,
 the tree's foot at 0), for a close look at one part. `/screenshot` with `bare: true` takes the window's camera alone
-over the whole window, without the panel: a clean picture from wherever `/view` put the camera. POST `/input` hands the app a mouse and a keyboard
+over the whole window, without the panel: a clean picture from wherever `/view` put the camera. It needs a window;
+without one (`-batchmode`) POST `/shoot { eye, at, fov?, widthPx?, heightPx?, name?, outDir? }` renders the same
+camera the way the lab's shots are rendered, the tree in the app's own look, to `outDir/camera-<name>.png` (1050 x 1330
+unless told). POST `/input` hands the app a mouse and a keyboard
 state (`{ x, y, right: true, dx, dy, keys: ["W", "LeftShift"], text: "birch" }`, window pixels from the bottom left) as if a person
 held them, until the next one: the view's handling checked from a script, the machine's own pointer left alone. A
 window in front also hears the real mouse, which takes the state back: hand states to a window that is not in front.

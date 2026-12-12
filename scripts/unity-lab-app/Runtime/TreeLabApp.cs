@@ -46,7 +46,10 @@
 //                     checking the view's handling without a hand on the mouse.
 //   POST /screenshot  { file, bare? }: the window as it is, panel and all, as a PNG; bare: the window's camera alone over
 //                     the whole window, without the panel (a picture from where /view stood the camera)
-//   POST /shoot       { views, maxPx?, still?, outDir }: pictures of what stands in the lab now
+//   POST /shoot       { views, maxPx?, still?, outDir }: pictures of what stands in the lab now;
+//                     or { eye: [x,y,z], at: [x,y,z], fov?, widthPx?, heightPx?, name?, outDir? }: one picture from that
+//                     camera (as /view's), rendered like the shots, so it works without a window (-batchmode); the
+//                     tree in the app's own look (/look), written to outDir/camera-<name>.png
 //   POST /prefab      {}: the built prefab the app was given to compare with, in the shown tree's place
 //   GET  /print       what stands in the lab, as lines (meshes, LOD group, material values)
 //   POST /save        { recipe, out, name? }: the tree exported for Unity 6 by the generator's own writers
@@ -78,7 +81,7 @@ namespace TreeTool.LabApp
         /// <summary>With a size asked: asked against built, row by row (null rows: no size was asked). And the tree's measures.</summary>
         public Fit fit; public Built built;
     }
-    [Serializable] class ApiRequest { public string[] views; public int maxPx; public bool still, frame, drop, bare; public string outDir, @out, name, file, from, height; public float distance, turn, fov; public float[] eye, at; }
+    [Serializable] class ApiRequest { public string[] views; public int maxPx; public bool still, frame, drop, bare; public string outDir, @out, name, file, from, height; public float distance, turn, fov; public float[] eye, at; public int widthPx, heightPx; }
     [Serializable] class GalleryRequest { public int[] seeds; public int count = 12, from = 1, px = 260, columns = 6; public string dir; }
     [Serializable] class ShowReply { public ShowResult result; }
     /// <summary>One seed of the gallery: its picture and what the tree measured.</summary>
@@ -610,6 +613,7 @@ namespace TreeTool.LabApp
         string Shoot(string requestJson)
         {
             var req = JsonUtility.FromJson<ApiRequest>(requestJson);
+            if (req.eye != null && req.eye.Length == 3 && req.at != null && req.at.Length == 3) return ShootFrom(req);
             var answer = Ask(WithCmd("sets", requestJson));
             var err = ErrorOf(answer);
             if (err != null) throw new Exception(err);
@@ -618,6 +622,29 @@ namespace TreeTool.LabApp
             {
                 var sw = Stopwatch.StartNew();
                 var r = new ShowResult { pictures = TreeLabCore.Shoot(sets, req.outDir).ToArray() };
+                r.ms.picture = r.ms.total = Lap(sw);
+                return r;
+            });
+            return "{\"ok\":true,\"result\":" + JsonUtility.ToJson(result) + "}";
+        }
+
+        /// <summary>One picture from a camera of the caller's own (eye, at, fov), rendered like the lab's shots, so it
+        /// works without a window (-batchmode). The tree wears the app's own look (/look), the kept tree beside it.</summary>
+        string ShootFrom(ApiRequest req)
+        {
+            var result = OnMain(() =>
+            {
+                var sw = Stopwatch.StartNew();
+                var set = JsonUtility.FromJson<ShotSet>(JsonUtility.ToJson(TreeLabCore.Rest));
+                set.name = "camera";
+                set.showScale = TreeLabCore.RestScale;
+                set.showKept = true;
+                set.shots = new[] { new Shot {
+                    name = string.IsNullOrEmpty(req.name) ? "view" : req.name,
+                    from = req.eye, at = req.at,
+                    fov = req.fov > 0f ? req.fov : viewFov,
+                    width = req.widthPx > 0 ? req.widthPx : 1050, height = req.heightPx > 0 ? req.heightPx : 1330 } };
+                var r = new ShowResult { pictures = TreeLabCore.Shoot(new[] { set }, string.IsNullOrEmpty(req.outDir) ? Path.Combine(Application.temporaryCachePath, "pictures") : req.outDir).ToArray() };
                 r.ms.picture = r.ms.total = Lap(sw);
                 return r;
             });
