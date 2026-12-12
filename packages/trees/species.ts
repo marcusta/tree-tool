@@ -44,11 +44,6 @@ export interface TreeSpecies {
     lods?: TreeLodSpec[];
     /** Presets with a different mesh budget from the rest of this species. */
     presetLods?: { presets: string[]; levels: TreeLodSpec[] }[];
-    /** An id a preset had before -> the id it has now. The old id still reads the preset wherever it is looked up
-     *  (presetParams, presetLods, `presets[old]`), and is not listed with the presets. */
-    presetAliases?: Record<string, string>;
-    /** What each preset is, for a picker and for a person: a name and one line saying which tree it makes. */
-    presetAbout?: Record<string, { name: string; about: string }>;
     presets: Record<string, DeepPartial<TreeParams> & {
         /** Shared Forst materials relative to the active Unity course. One leaf material per LOD. */
         ctiMaterials?: { bark: string; leaves: string[] };
@@ -56,17 +51,6 @@ export interface TreeSpecies {
 }
 
 export const SPECIES = file.species as unknown as Record<string, TreeSpecies>;
-// a renamed preset's old id reads the same preset, but is not counted among the presets (Object.keys, a picker)
-for (const sp of Object.values(SPECIES)) for (const [old, now] of Object.entries(sp.presetAliases ?? {})) {
-    if (sp.presets[now] && !(old in sp.presets)) Object.defineProperty(sp.presets, old, { value: sp.presets[now], enumerable: false });
-}
-
-/** The id a preset has now, for an id it may have had before. */
-export const presetId = (speciesId: string, preset: string): string => species(speciesId).presetAliases?.[preset] ?? preset;
-
-/** A preset's name and what tree it makes, when the species says. */
-export const presetAbout = (speciesId: string, preset: string): { name: string; about: string } | undefined =>
-    species(speciesId).presetAbout?.[presetId(speciesId, preset)];
 
 export function species(id: string): TreeSpecies {
     const found = SPECIES[id];
@@ -82,8 +66,7 @@ const withGuideBase = (p: TreeParams): TreeParams => p.boughGuides.length && p.g
 export const speciesParams = (id: string): TreeParams => withGuideBase(resolveParams(species(id).defaults));
 
 export function presetLods(sp: TreeSpecies, preset: string): TreeLodSpec[] | undefined {
-    const id = sp.presetAliases?.[preset] ?? preset;
-    return sp.presetLods?.find(group => group.presets.includes(id))?.levels ?? sp.lods;
+    return sp.presetLods?.find(group => group.presets.includes(preset))?.levels ?? sp.lods;
 }
 
 export function presetParams(speciesId: string, preset: string): TreeParams {

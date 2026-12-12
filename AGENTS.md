@@ -23,4 +23,4 @@ Procedural trees as `.unitypackage` files, built in the browser. Start with [REA
 ## Checks before a commit
 
 `bun run typecheck`, `bun run test`, `bun run build`. For a change to the writers, build a package
-(`bun run package -- pine/wide-crown --out out`) and import it into a Unity project that has the NatureManufacture packs.
+(`bun run package -- pine/full --out out`) and import it into a Unity project that has the NatureManufacture packs.

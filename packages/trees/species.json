@@ -29,14 +29,6 @@
           {"trunk": 6, "limb": 3, "side": 3, "twig": 0, "cards": 0.46, "cardScale": 1.42, "cardRows": 1, "segStep": 4, "sideMinM": 0.5}
         ]
       }],
-      "presetAliases": {"full": "wide-crown", "full-high": "wide-crown-high"},
-      "presetAbout": {
-        "wide-crown": {"name": "Wide-crowned solitary pine", "about": "A pine that has stood alone in open ground for a long life: about 16 m high and as wide, long level limbs from a third of its height, a rounded crown. Not the pine of a wood or its edge."},
-        "wide-crown-high": {"name": "Wide-crowned solitary pine, lower limbs lost", "about": "The wide-crowned solitary pine with its two lowest whorls gone: stubs on the stem and the first limbs a few metres higher."},
-        "veteran-slope": {"name": "Veteran pine on a slope", "about": "One old pine traced from a photograph: 19 m, a thick plated stem bare to half its height, then a broad flat crown of heavy crooked boughs."},
-        "windswept": {"name": "Windswept pine", "about": "A pine of an exposed place: 13 m, a slender leaning stem bare to two thirds of its height and a small crown swept to the lee side."},
-        "young-open": {"name": "Young open-grown pine", "about": "A pine of 15 to 25 years with light on all sides: 7 to 10 m, a straight stem with a whorl of limbs every year from a metre above the ground, level below with upturned ends; an uneven, upright crown about as wide all the way up, with a blunt point."}
-      },
       "presets": {
         "young-open": {
           "heightM": 8, "trunkRadiusM": 0.1, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.12, "crownRadiusM": 1.85, "stubs": 3,
@@ -45,7 +37,7 @@
           "twigs": {"perM": 0.6, "lengthMinM": 0.25, "lengthMaxM": 0.5},
           "needles": {"limbTip": 6, "sideTip": 3, "twigTip": 3, "twigMid": 0, "sizeM": 1.0, "upward": 0.6, "scatter": 0.3, "shrinkTop": 0.15, "crossed": 1, "tuftRound": 1, "skyShade": 0.8}
         },
-        "wide-crown": {"stubs": 2},
+        "full": {"stubs": 2},
         "veteran-slope": {
           "heightM": 19, "trunkRadiusM": 0.55, "leanDeg": 1, "wobbleM": 0.19, "crownRadiusM": 9.5,
           "crownBase": 0.49, "stemEndsAt": 0.625, "stubs": 1, "barkTopV": 0.42,
@@ -85,7 +77,7 @@
             {"parent":15,"at":0.51,"radius":0.56,"foliageFrom":0.26,"points":[[-0.16,-0.38,0.583],[-0.24,-0.44,0.577],[-0.34,-0.52,0.552]]}
           ]
         },
-        "wide-crown-high": {"skipWhorls": 2, "stubs": 4},
+        "full-high": {"skipWhorls": 2, "stubs": 4},
         "windswept": {
           "heightM": 13, "trunkRadiusM": 0.22, "leanDeg": 7, "wobbleM": 0.18, "crownBase": 0.64, "stemEndsAt": 0.72, "crownRadiusM": 3.65, "stubs": 2,
           "crownForm": "spreading", "crownSlopeDeg": 16,

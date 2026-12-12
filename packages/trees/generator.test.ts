@@ -3,16 +3,16 @@
 // away without changing the ones that stay.
 import { expect, test } from 'bun:test';
 import { readParam, writeParam } from './controls';
-import { presetAbout, presetId, presetLods, presetParams, species, SPECIES } from './species';
+import { presetLods, presetParams, species } from './species';
 import { buildSkeleton, DEFAULT_PARAMS, generateTree, triangles, type TreeMesh, type TreeParams } from './generator';
 
 const materials = species('pine').materials;
-const full = presetParams('pine', 'wide-crown');
+const full = presetParams('pine', 'full');
 
 const vertex = (m: TreeMesh, i: number): [number, number, number] => [m.positions[i * 3]!, m.positions[i * 3 + 1]!, m.positions[i * 3 + 2]!];
 
 test('a preset lies over the defaults and leaves them untouched', () => {
-    const high = presetParams('pine', 'wide-crown-high');
+    const high = presetParams('pine', 'full-high');
     expect(high.skipWhorls).toBe(2);
     expect(high.limbs).toEqual(DEFAULT_PARAMS.limbs);
     high.limbs.perNode.push(9);
@@ -148,7 +148,7 @@ test('skipWhorls takes the lowest limbs away and keeps the rest as they were', (
 });
 
 test('root exposure changes the foot alone, with extra wood only at close range', () => {
-    for (const [id, preset] of [['park-broadleaf', 'park'], ['pine', 'wide-crown']] as const) {
+    for (const [id, preset] of [['park-broadleaf', 'park'], ['pine', 'full']] as const) {
         const sp = species(id), params = presetParams(id, preset);
         const build = (exposure: number) => {
             writeParam(params, 'flare.rootExposure', exposure);
@@ -344,30 +344,6 @@ test('wind data: the stem is still, leaves flutter from their stem out, and carr
     const card = new Set(m.leaves.slice(0, per));
     const sway = [...card].map(i => w(i)[1]), phase = [...card].map(i => w(i)[2]);
     expect(new Set(sway).size).toBe(1); expect(new Set(phase).size).toBe(1);
-});
-
-test('a renamed preset answers to its old id everywhere and is listed once; every pine preset says what tree it is', () => {
-    const pine = species('pine');
-    expect(Object.keys(pine.presets)).not.toContain('full');
-    expect(Object.keys(pine.presets)).not.toContain('full-high');
-    expect(JSON.stringify(pine.presets)).not.toContain('"full"');
-    for (const [old, now] of [['full', 'wide-crown'], ['full-high', 'wide-crown-high']] as const) {
-        expect(presetId('pine', old)).toBe(now);
-        expect(pine.presets[old]).toBe(pine.presets[now]);
-        expect(presetParams('pine', old)).toEqual(presetParams('pine', now));
-        expect(presetLods(pine, old)).toEqual(presetLods(pine, now));
-        expect(presetAbout('pine', old)).toEqual(presetAbout('pine', now));
-    }
-    expect(presetId('pine', 'windswept')).toBe('windswept');
-    for (const [id, sp] of Object.entries(SPECIES)) {
-        for (const [old, now] of Object.entries(sp.presetAliases ?? {})) { expect(Object.keys(sp.presets)).toContain(now); expect(Object.keys(sp.presets)).not.toContain(old); }
-        for (const preset of Object.keys(sp.presetAbout ?? {})) expect(Object.keys(sp.presets)).toContain(preset);
-        if (id !== 'pine') continue;
-        for (const preset of Object.keys(sp.presets)) {
-            const about = presetAbout(id, preset)!;
-            expect(about.name.length).toBeGreaterThan(5); expect(about.about.length).toBeGreaterThan(40);
-        }
-    }
 });
 
 test('limbs.thickness thins the limbs and what grows on them, and moves nothing', () => {
