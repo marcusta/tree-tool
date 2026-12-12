@@ -49,9 +49,9 @@ test('a shoot: bundles all round it, on the grown length above the bare wood, th
     const again = buildTuft(sets, rules, spec, 7);
     expect(geo.leaves.length).toBe(again.leaves.length);
     expect(geo.leaves[10]!.at).toEqual(again.leaves[10]!.at);
-    // three years at about 14 cm, 620 bundles a metre, fewer left on the oldest year
-    expect(geo.leaves.length).toBeGreaterThan(150);
-    expect(geo.leaves.length).toBeLessThan(330);
+    // three years at about 6.5 cm, 760 bundles a metre, half left on the oldest year
+    expect(geo.leaves.length).toBeGreaterThan(70);
+    expect(geo.leaves.length).toBeLessThan(170);
     const bare = spec.bare * rules.cardM;
     let toViewer = 0;
     let away = 0;
@@ -128,8 +128,23 @@ test('the pine sprites lie in the six rectangles the generator names, nothing ou
         for (let y = by - 14; y <= by + 1 && !found; y++) for (let x = bx - 6; x <= bx + 6; x++) if (alpha.d[y * size + x]! > 0.3) found = s.id;
         expect(found).toBe(s.id);
     }
-    // the occlusion stays above the rules' floor inside the needles
+    // shade from the mass: the occlusion never under the rules' inner value, the heart of a tuft darker than its
+    // fringe, and light through the fringe only
     let low = 1;
-    for (let i = 0; i < size * size; i++) if (alpha.d[i]! > 0.5) low = Math.min(low, atlas.ao.d[i]!);
-    expect(low).toBeGreaterThan(rules.aoFloor - 0.02);
+    const heart = { n: 0, ao: 0 };
+    const fringe = { n: 0, ao: 0 };
+    for (let i = 0; i < size * size; i++) {
+        if (alpha.d[i]! <= 0.5) continue;
+        low = Math.min(low, atlas.ao.d[i]!);
+        const through = 1 - atlas.thickness.d[i]!;
+        const to = through > rules.through.most * 0.75 ? fringe : through < 0.05 ? heart : null;
+        if (!to) continue;
+        to.n++;
+        to.ao += atlas.ao.d[i]!;
+    }
+    expect(low).toBeGreaterThan(rules.shade.inner - 0.02);
+    expect(heart.n).toBeGreaterThan(500);
+    expect(fringe.n).toBeGreaterThan(500);
+    // (the stand-in bundle is one needle pair: a thin mass, so a small step; the real bundles give 0.34 against 1)
+    expect(fringe.ao / fringe.n).toBeGreaterThan(heart.ao / heart.n + 0.1);
 }, 120000);

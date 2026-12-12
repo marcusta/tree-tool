@@ -9,7 +9,7 @@
 // the rectangle's size, so every rectangle's height stands for the same length, `cardM`.
 
 import type { LeafSet } from './leaf';
-import { type Plane, plane } from './image';
+import { blur, type Plane, plane } from './image';
 import { mulberry32 } from './synth';
 import { add, alphaBox, cross, dot, drawSpray, mul, rad, type SprayAtlas, type SprayGeometry, type Sprite, type Triangle, turn, unit, type Vec, type Vertex } from './spray';
 
@@ -47,6 +47,12 @@ export interface TuftRules {
     tone: number[];
     /** Metres a leader grows in a year, and how much that varies. */
     growthM: number;
+    /**
+     * A year's length on wood that has lost its needles, against a needled year's. Over 1 the tufts stand apart at
+     * the ends of bare twigs, which is what a Scots pine shows; a branchlet is fitted to its rectangle by this wood
+     * alone, the needled shoot ends keep their size.
+     */
+    oldWood: number;
     growthSpread: number;
     /** Degrees between a bundle and its shoot: on this year's shoot, on the oldest needled one; and how much it varies. */
     angle: [number, number];
@@ -58,10 +64,22 @@ export interface TuftRules {
      */
     widen: number;
     /**
-     * The occlusion map's darkest value. Occlusion is counted from every needle near a point, and inside a tuft of a
-     * thousand bundles that count is nearly black; a program that multiplies the colour by it gets a black tuft.
+     * The needles' colour against the bundle pictures': a multiplier for red, green and blue (linear). A bundle on
+     * white paper is photographed far lighter than a crown is: the needles of a tree shade each other.
      */
-    aoFloor: number;
+    needleGain: [number, number, number];
+    /** How much one bundle's colour differs from the next (a part of it): in a mass of like needles this is what still shows them. */
+    toneSpread: number;
+    /** The twigs' colour against the wood's own (the bark set's mean, or the rules'): in a crown the twigs stand in shade. */
+    woodTone: number;
+    /**
+     * Shade inside the mass of needles, from how much of the card is covered within `radiusM` of a point: `inner` is
+     * the occlusion deep inside (the outermost needles get 1), and `bake` is how much of that also goes into the
+     * colour (a sun-lit card shows no occlusion map: without it a tuft is as bright inside as at its tips).
+     */
+    shade: { inner: number; radiusM: number; bake: number };
+    /** Light through the tuft: only where needles stand alone within `radiusM`, the outer fringe; `most` is its value there. */
+    through: { radiusM: number; most: number };
     /** How strongly a side shoot's tip turns back toward the branchlet's own direction, 0 to 1. */
     upturn: number;
     /** How far the side shoots are turned back into the card's plane, 0 (all round) to 1 (flat). */
@@ -76,17 +94,18 @@ export const TUFTS: Record<string, TuftRules> = {
     // materials.sprites): whole branchlets with several tufts. Two pairs of them overlap; what lies in an overlap is
     // left empty in both.
     pine: {
-        name: 'pine', cardM: 0.8, perM: 620, spiral: 137.5, years: 3, keep: [1, 0.9, 0.5], tone: [1.06, 1, 0.86],
-        growthM: 0.14, growthSpread: 0.22, angle: [36, 62], angleSpread: 12, sizeSpread: 0.14, widen: 1.5, aoFloor: 0.45, upturn: 0.45, flatten: 0.45,
+        name: 'pine', cardM: 0.9, perM: 760, spiral: 137.5, years: 3, keep: [1, 0.9, 0.5], tone: [1.22, 0.9, 0.62],
+        growthM: 0.065, oldWood: 0.95, growthSpread: 0.22, angle: [30, 56], angleSpread: 9, sizeSpread: 0.14, widen: 1.3, upturn: 0.6, flatten: 0.25,
+        needleGain: [0.46, 0.64, 0.86], toneSpread: 0.22, woodTone: 0.62, shade: { inner: 0.34, radiusM: 0.085, bake: 0.3 }, through: { radiusM: 0.012, most: 0.8 },
         twig: { colour: [112, 92, 70], newColour: [128, 118, 74], radius: 0.0019, wander: 0.1 },
         bud: { colour: [150, 92, 58], lengthM: 0.016, radiusM: 0.0042, side: 3 },
         sprites: [
-            { id: 'tuft-wide', weight: 5, rect: [0.48, 0.04, 0.76, 0.215], base: [0.615, 0.04], lean: 0, age: 4, whorl: 3, fork: 66, side: 0.95, bare: 0.1 },
-            { id: 'fan', weight: 3, rect: [0.085, 0.49, 0.325, 0.715], base: [0.2, 0.495], lean: -7, age: 4, whorl: 3, fork: 44, side: 0.8, bare: 0.36 },
-            { id: 'spire', weight: 4, rect: [0.22, 0.315, 0.385, 0.575], base: [0.3, 0.32], lean: 13.5, age: 5, whorl: 2, fork: 36, side: 0.4, bare: 0.08 },
-            { id: 'twig-a', weight: 2, rect: [0.085, 0.72, 0.245, 0.995], base: [0.098, 0.727], lean: 24, age: 5, whorl: 2, fork: 42, side: 0.5, bare: 0.16 },
-            { id: 'twig-b', weight: 2, rect: [0.245, 0.725, 0.415, 0.995], base: [0.308, 0.73], lean: 5, age: 5, whorl: 2, fork: 46, side: 0.55, bare: 0.2 },
-            { id: 'spray', weight: 2, rect: [0.59, 0.21, 0.745, 0.42], base: [0.74, 0.21], lean: -30, age: 4, whorl: 2, fork: 44, side: 0.6, bare: 0.14 },
+            { id: 'tuft-wide', weight: 5, rect: [0.48, 0.04, 0.76, 0.215], base: [0.615, 0.04], lean: 0, age: 6, whorl: 3, fork: 60, side: 0.85, bare: 0.03 },
+            { id: 'fan', weight: 3, rect: [0.085, 0.49, 0.325, 0.715], base: [0.2, 0.495], lean: -15, age: 6, whorl: 3, fork: 50, side: 0.8, bare: 0.04 },
+            { id: 'spire', weight: 4, rect: [0.22, 0.315, 0.385, 0.575], base: [0.3, 0.32], lean: 13.5, age: 6, whorl: 3, fork: 38, side: 0.6, bare: 0.03 },
+            { id: 'twig-a', weight: 2, rect: [0.085, 0.72, 0.245, 0.995], base: [0.098, 0.727], lean: 20, age: 6, whorl: 2, fork: 40, side: 0.65, bare: 0.04 },
+            { id: 'twig-b', weight: 2, rect: [0.245, 0.725, 0.415, 0.995], base: [0.308, 0.73], lean: 4, age: 6, whorl: 2, fork: 42, side: 0.65, bare: 0.05 },
+            { id: 'spray', weight: 2, rect: [0.59, 0.21, 0.745, 0.42], base: [0.74, 0.21], lean: -27, age: 5, whorl: 3, fork: 44, side: 0.75, bare: 0.04 },
         ],
     },
 };
@@ -105,7 +124,8 @@ export function buildTuft(
     seed: number,
     vigour = 1,
     inRoom?: (x: number, y: number) => boolean,
-): SprayGeometry & { footTriangles: number } {
+    woodRoom?: (x: number, y: number) => boolean,
+): SprayGeometry & { footTriangles: number; leader: Vec[] } {
     const woodRand = mulberry32(seed);
     const jitter = (spread: number): number => (woodRand() * 2 - 1) * spread;
     const rand = mulberry32(seed * 7919 + 13);
@@ -113,6 +133,8 @@ export function buildTuft(
     const boxes = sets.map(alphaBox);
     const triangles: Triangle[] = [];
     const leaves: SprayGeometry['leaves'] = [];
+    /** The points of the branchlet's own leading shoot. */
+    const leader: Vec[] = [];
     const main: Vec = unit([Math.sin(rad(spec.lean)), Math.cos(rad(spec.lean)), 0]);
 
     /** A length of wood from a to b, round across, as a ribbon facing the viewer. */
@@ -192,7 +214,7 @@ export function buildTuft(
         let azimuth = woodRand() * Math.PI * 2;
         for (let y = age; y >= 1; y--) {
             const segAge = y - 1; // years since this length grew
-            const len = rules.growthM * vig * (1 + jitter(rules.growthSpread)) * (segAge === 0 ? 0.85 : 1);
+            const len = rules.growthM * (1 + jitter(rules.growthSpread)) * (segAge === 0 ? 0.85 : segAge >= rules.years ? rules.oldWood * vig : 1);
             const steps = 5;
             const pts: Vec[] = [p];
             const dirs: Vec[] = [];
@@ -207,6 +229,7 @@ export function buildTuft(
             const radius = rules.twig.radius * (1 + 0.45 * segAge) * (order === 0 ? 1.15 : 1);
             const colour = segAge === 0 ? rules.twig.newColour : rules.twig.colour;
             for (let i = 0; i < steps; i++) wood(pts[i]!, pts[i + 1]!, radius, radius, colour);
+            if (order === 0) leader.push(...pts);
             if (segAge < rules.years) {
                 const count = Math.round(rules.perM * len * (rules.keep[segAge] ?? 0.5));
                 for (let k = 0; k < count; k++) {
@@ -224,7 +247,7 @@ export function buildTuft(
                     const toShoot = rad(Math.max(12, (rules.angle[0] + (rules.angle[1] - rules.angle[0]) * share + needleJitter(rules.angleSpread)) * close));
                     const m = unit(add(mul(axis, Math.cos(toShoot)), mul(radial, Math.sin(toShoot))));
                     const scale = (1 + needleJitter(rules.sizeSpread)) * (segAge === 0 ? 0.92 : 1);
-                    bundle(add(at, mul(radial, radius * 0.7)), turn(m, radial, rad(needleJitter(8))), scale, (rules.tone[segAge] ?? 0.9) * (1 + needleJitter(0.07)));
+                    bundle(add(at, mul(radial, radius * 0.7)), turn(m, radial, rad(needleJitter(8))), scale, (rules.tone[segAge] ?? 0.9) * (1 + needleJitter(rules.toneSpread)));
                 }
             }
             p = pts[steps]!;
@@ -239,7 +262,13 @@ export function buildTuft(
                     // side shoots lean into the card's plane, left and right
                     const radial = unit(add(mul(inPlane, Math.cos(az)), mul(out, Math.sin(az) * (1 - rules.flatten))));
                     const fork = rad(spec.fork + jitter(9));
-                    shoot(p, unit(add(mul(d, Math.cos(fork)), mul(radial, Math.sin(fork)))), y - 1, vig * spec.side * (1 + jitter(0.12)), order + 1);
+                    const way = unit(add(mul(d, Math.cos(fork)), mul(radial, Math.sin(fork))));
+                    const sideVig = vig * spec.side * (1 + jitter(0.12));
+                    // a side shoot that would grow out of the card's room is not there: about where its end would be
+                    const reach = rules.growthM * (Math.min(y - 1, rules.years) + Math.max(0, y - 1 - rules.years) * rules.oldWood * sideVig) * 0.9;
+                    const end = add(p, mul(unit(add(way, mul(main, rules.upturn * 0.4))), reach));
+                    if (woodRoom && !woodRoom(end[0], end[1])) continue;
+                    shoot(p, way, y - 1, sideVig, order + 1);
                 }
             }
         }
@@ -265,7 +294,7 @@ export function buildTuft(
     }
     const footTriangles = triangles.length;
     shoot(p, main, spec.age, vigour, 0);
-    return { triangles, leaves, footTriangles };
+    return { triangles, leaves, footTriangles, leader };
 }
 
 /** The part of each sprite's rectangle that another sprite's rectangle also covers, in the atlas' u, v. */
@@ -305,33 +334,76 @@ const inside = (r: ReturnType<typeof room>, pad: number) => (x: number, y: numbe
 };
 
 /**
- * The branchlet of a sprite, grown as large as its room takes: the same seed at a rising vigour until its wood comes
- * within a needle's reach of the room's sides (the bare foot may stand at a side: two of the generator's sprites have
- * their foot in a corner). Needles that would still cross a side are left off.
+ * The branchlet of a sprite, grown as large as its room takes: the same seed at a rising vigour, and the largest at
+ * which its leading shoot stays half a needle clear of the room's sides (the foot may stand at a side: two of the
+ * generator's sprites have their foot in a corner). Side shoots that would leave the room are not grown, and needles
+ * that would cross a side are left off.
  */
 export function fitTuft(sets: LeafSet[], rules: TuftRules, specs: TuftSpec[], i: number, seed: number): { geo: SprayGeometry; vigour: number } {
     const r = room(rules, specs, i);
     const needle = inside(r, rules.cardM * 0.004);
     const woodOk = inside(r, sets[0]!.lengthMetres * 0.5);
+    const nearFoot = rules.cardM * 0.15;
     let best: { geo: SprayGeometry; vigour: number } | undefined;
     for (let vigour = 0.3; vigour <= 3; vigour *= 1.05) {
-        const geo = buildTuft(sets, rules, specs[i]!, seed, vigour, needle);
-        let ok = true;
-        for (let k = geo.footTriangles; k < geo.triangles.length && ok; k++) {
-            const t = geo.triangles[k]!;
-            if (t.leaf < 0) for (const v of [t.a, t.b, t.c]) if (!woodOk(v.p[0], v.p[1])) ok = false;
-        }
-        if (!ok) {
-            if (best) break;
-            continue;
-        }
-        best = { geo, vigour };
+        const geo = buildTuft(sets, rules, specs[i]!, seed, vigour, needle, woodOk);
+        // the leading shoot decides (close to the foot it may stand at a side, as the foot does); a side shoot that
+        // would leave the room was not grown, and what a bend still carries over a side is not drawn
+        const ok = geo.leader.every((q) => Math.hypot(q[0], q[1]) <= nearFoot || woodOk(q[0], q[1]));
+        // not the first that fails: at a larger growth the side shoot that left the room is one of those left out
+        if (ok) best = { geo, vigour };
     }
-    return best ?? { geo: buildTuft(sets, rules, specs[i]!, seed, 0.3, needle), vigour: 0.3 };
+    return best ?? { geo: buildTuft(sets, rules, specs[i]!, seed, 0.3, needle, woodOk), vigour: 0.3 };
+}
+
+/** The rules with the wood toned as the needles' shade asks: a twig inside a crown is not lit as the bark sample was. */
+function toned(rules: TuftRules): TuftRules {
+    const t = (c: [number, number, number]): [number, number, number] => [c[0] * rules.woodTone, c[1] * rules.woodTone, c[2] * rules.woodTone];
+    return { ...rules, twig: { ...rules.twig, colour: t(rules.twig.colour), newColour: t(rules.twig.newColour) } };
+}
+
+/** The bundle sets with the rules' colour: the same pictures, darker and bluer. */
+function graded(sets: LeafSet[], rules: TuftRules): LeafSet[] {
+    const lin = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    const srgb = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+    const grade = (pic: LeafSet['albedo']): LeafSet['albedo'] => ({
+        ...pic,
+        ch: pic.ch.map((c, k) => (k < 3 ? { w: c.w, h: c.h, d: c.d.map((v) => srgb(lin(v) * rules.needleGain[k]!)) } : c)),
+    });
+    return sets.map((s) => ({ ...s, albedo: grade(s.albedo), albedoBack: grade(s.albedoBack) }));
+}
+
+const smooth = (a: number, b: number, v: number): number => {
+    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+};
+
+/**
+ * The shade and the light through a drawn branchlet, from how full the card is round each point: deep in the mass
+ * the occlusion is `shade.inner` and nothing shines through; at the fringe, where needles stand alone, occlusion is 1
+ * and light comes through. Part of the shade goes into the colour.
+ */
+function shadeMass(sp: Sprite, rules: TuftRules, pxPerM: number): void {
+    const w = sp.albedo.w;
+    const h = sp.albedo.h;
+    const alpha: Plane = { w, h, d: sp.albedo.ch[3]!.d };
+    const mass = blur(alpha, rules.shade.radiusM * pxPerM);
+    const near = blur(alpha, rules.through.radiusM * pxPerM);
+    const lin = (v: number): number => Math.pow(v, 2.2);
+    const srgb = (v: number): number => Math.pow(v, 1 / 2.2);
+    for (let i = 0; i < w * h; i++) {
+        const deep = smooth(0.18, 0.8, mass.d[i]!);
+        sp.ao.d[i] = 1 - (1 - rules.shade.inner) * deep;
+        sp.thickness.d[i] = 1 - rules.through.most * (1 - smooth(0.2, 0.6, near.d[i]!));
+        const dim = 1 - rules.shade.bake * deep;
+        for (let c = 0; c < 3; c++) sp.albedo.ch[c]!.d[i] = srgb(lin(sp.albedo.ch[c]!.d[i]!) * dim);
+    }
 }
 
 /** The sprites of a tuft rule set in one square atlas, each in the rectangle the rules name. */
-export function tuftAtlas(sets: LeafSet[], rules: TuftRules, opt: { size?: number; seed?: number } = {}): SprayAtlas {
+export function tuftAtlas(bundles: LeafSet[], given: TuftRules, opt: { size?: number; seed?: number } = {}): SprayAtlas {
+    const rules = toned(given);
+    const sets = graded(bundles, rules);
     const size = opt.size ?? 4096;
     const full = (fill = 0): Plane => plane(size, size, fill);
     const albedo = [full(), full(), full(), full()];
@@ -351,6 +423,7 @@ export function tuftAtlas(sets: LeafSet[], rules: TuftRules, opt: { size?: numbe
         const h = Math.round((1 - v0) * size) - oy;
         const { geo, vigour } = fitTuft(sets, rules, rules.sprites, i, (opt.seed ?? 1) * 1000 + i);
         const sp = drawSpray(geo, sets, rules, spec, w, h, { foot: [(spec.base[0] - u0) / (u1 - u0), (spec.base[1] - v0) / (v1 - v0)], metresHigh: rules.cardM });
+        shadeMass(sp, rules, h / rules.cardM);
         // what lies in another sprite's rectangle is left empty
         let cleared = 0;
         const a = sp.albedo.ch[3]!;
@@ -377,7 +450,6 @@ export function tuftAtlas(sets: LeafSet[], rules: TuftRules, opt: { size?: numbe
         sp.normal.ch.forEach((c, k) => put(normal[k]!, c));
         put(depth, sp.depth);
         put(thickness, sp.thickness);
-        for (let k = 0; k < sp.ao.d.length; k++) sp.ao.d[k] = rules.aoFloor + (1 - rules.aoFloor) * sp.ao.d[k]!;
         put(ao, sp.ao);
         put(roughness, sp.roughness);
         const bands = 16;
@@ -421,7 +493,9 @@ export function tuftAtlas(sets: LeafSet[], rules: TuftRules, opt: { size?: numbe
 }
 
 /** One shoot end by the rules, alone and as large as the sprite takes: what a reference picture of a shoot is held against. */
-export function shootEnd(sets: LeafSet[], rules: TuftRules, w: number, h: number, seed = 1): Sprite {
+export function shootEnd(bundles: LeafSet[], given: TuftRules, w: number, h: number, seed = 1): Sprite {
+    const rules = toned(given);
+    const sets = graded(bundles, rules);
     const geo = buildTuft(sets, rules, { lean: 0, age: 2, whorl: 0, fork: 0, side: 0, bare: 0.035 }, seed, 0.5);
     return drawSpray(geo, sets, rules, { id: 'shoot-end', weight: 0 }, w, h);
 }
