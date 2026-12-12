@@ -13,9 +13,25 @@ own picture in any texture slot, and it goes into the package. You can also load
 
 ## The page
 
-- **Tree**: species, preset, seed, level of detail, and the sliders in four groups. The page's address always holds
+- **Tree**: species, preset, seed, level of detail, and the grouped sliders. The page's address always holds
   the tree (`#species=pine&preset=windswept&seed=7&limbs.windBias=0.6`), so **Copy link** shares it: the same
   settings build the same tree everywhere.
+- **Bark** adjusts the typical pattern size (`bark.size`, a multiplier of `materials.barkTileM`) and local
+  variation (`bark.variation`). The generator fits whole repeats around each stem and keeps the wrap closed.
+  These two controls require a tiling bark texture. For engine exports, **Relief** (`bark.normalScale`) changes
+  normal strength and **Parallax** (`bark.parallax`) shifts the pattern with the view using a height map.
+  Both accept zero. The web preview and legacy package shaders do not simulate these two engine effects.
+  Copy the options under the sliders into the engine command, for example
+  `--bark-size 0.85 --bark-variation 0.18 --bark-relief 2 --bark-parallax 0.012`.
+- **Stem fluting** under **Stem and crown** controls the ridges and hollows along the lower trunk, including
+  when the roots are buried. The preset parameter `flare.fluting` is a fraction of the local stem radius.
+- **Root exposure** under **Stem and crown** sets how much of the surface roots shows above flat ground. At 0
+  they are buried, at 1 they are fully exposed. Only LOD0 draws the individual roots and their forks. To use
+  the same setting in an engine export, pass `--root-exposure 0.8` to `bun run engine`. The preset supplies
+  the default. For a ridged stem, `flare.rootReach` also controls how far the buttresses extend at every LOD.
+  With positive flare amount, roughness, reach and sink depth, the exposed forks grow out of the stem
+  surface and share its bark UVs. Other profiles use separate roots. In Unity HDRP, `barkLook.stemOcclusion`
+  controls how much ambient light the fluted hollows lose (0 to 1, default 0).
 - **Shared models**: the trees in [tree-tool-models](https://github.com/marcusta/tree-tool-models). A model brings
   its settings, and its own pictures and shader profile when it has them; its credits go into the package as
   `CREDITS.txt`.

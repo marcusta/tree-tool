@@ -12,6 +12,8 @@ interface GodotOptions {
     lods: number;
     /** The leaves' colour (the species' leafTint). */
     leafTint?: [number, number, number];
+    /** The leaves' share of their sheen (the species' leafSheen). */
+    leafSheen?: number;
     /** The bark's look (the species' barkLook). */
     barkLook?: { tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number };
 }
@@ -90,6 +92,7 @@ uniform float variation : hint_range(0.0, 0.5) = 0.18;  // brightness from place
 uniform float leaf_variation : hint_range(0.0, 0.8) = 0.12; // brightness from leaf to leaf on a card
 uniform float leaf_cells : hint_range(4.0, 60.0) = 22.0;   // about the atlas' leaves across
 uniform float specular : hint_range(0.0, 0.5) = 0.14;      // low: a backlit leaf's grazing reflection stays dim
+uniform float sheen : hint_range(0.0, 1.0) = ${(o.leafSheen ?? 1).toFixed(3)}; // the share of the sheen kept: 0 = matte (no grey film of sky on the leaves)
 uniform vec3 backlight_color : source_color = vec3(0.42, 0.5, 0.18);
 uniform float ao_strength : hint_range(0.0, 1.0) = 0.8;
 uniform float face_view : hint_range(0.0, 1.0) = 0.2; // keeps the sun's grazing reflection off leaves seen from behind
@@ -124,10 +127,10 @@ void fragment() {
     NORMAL = normalize(NORMAL + VIEW * max(0.0, face_view - dot(NORMAL, VIEW)));
     NORMAL_MAP = texture(normal_tex, UV).rgb;
     NORMAL_MAP_DEPTH = normal_depth;
-    ROUGHNESS = texture(rough_tex, UV).r;
+    ROUGHNESS = mix(1.0, texture(rough_tex, UV).r, sheen);
     // A leaf lit from behind shows its edge to the sun, where a reflection rises to white (Fresnel) and the crown
     // turns cream against the light; a low specular lowers what it rises to.
-    SPECULAR = specular;
+    SPECULAR = specular * sheen;
     AO = mix(1.0, texture(ao_tex, UV).r, ao_strength) * shade;
     AO_LIGHT_AFFECT = 0.25;
     BACKLIGHT = backlight_color * texture(trans_tex, UV).r;

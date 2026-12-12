@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 // Tree lab: a scene of its own for judging one tree in fixed, even light (an overcast gradient sky, a weak high sun,
 // fixed exposure), so that a course scene is never touched and every round is shot in the same light.
 //
@@ -26,7 +27,9 @@ namespace TreeTool.Lab
         [System.Serializable] class Shot { public string name; public float[] from; public float[] at; public int width = 1050; public int height = 1330; public float fov = 40f; }
         [System.Serializable] class Config { public string prefab; public bool woodOnly; public int lod = -1; public string outDir; public Shot[] shots;
             // for finding where a look comes from: the sun and the sky's light scaled for these shots only
-            public float sunScale = 1f, skyScale = 1f; }
+            public float sunScale = 1f, skyScale = 1f; public bool sunShadows = true;
+            // above 0: each shot also timed over this many frames (wall clock, the GPU waited for each frame)
+            public int timeFrames = 0; }
 
         static Vector3 V(float[] a) => new Vector3(a[0], a[1], a[2]);
 
@@ -41,10 +44,11 @@ namespace TreeTool.Lab
             var vol = GameObject.Find("TreeLab volume")?.GetComponent<Volume>();
             GradientSky sky = null;
             if (vol != null) vol.sharedProfile.TryGet(out sky);
+            var shadows0 = sun != null ? sun.shadows : LightShadows.Soft;
             float sun0 = sun != null ? sun.intensity : 0f, sky0 = sky != null ? sky.multiplier.value : 0f;
             try
             {
-                if (sun != null) sun.intensity = sun0 * cfg.sunScale;
+                if (sun != null) { sun.intensity = sun0 * cfg.sunScale; if (!cfg.sunShadows) sun.shadows = LightShadows.None; }
                 if (sky != null) sky.multiplier.value = sky0 * cfg.skyScale;
                 var cam = go.AddComponent<Camera>();
                 var hd = go.AddComponent<HDAdditionalCameraData>();
@@ -61,6 +65,22 @@ namespace TreeTool.Lab
                     // the sky and its ambient probe are built over the first frames
                     for (var i = 0; i < 12; i++) cam.Render();
                     var prev = RenderTexture.active;
+                    if (cfg.timeFrames > 0)
+                    {
+                        var px = new Texture2D(1, 1, TextureFormat.RGB24, false);
+                        RenderTexture.active = rt;
+                        var ms = new List<double>();
+                        for (var i = 0; i < cfg.timeFrames; i++)
+                        {
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            cam.Render();
+                            px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);   // waits for the GPU
+                            ms.Add(sw.Elapsed.TotalMilliseconds);
+                        }
+                        Object.DestroyImmediate(px);
+                        ms.Sort();
+                        Debug.Log($"[TreeLab] time {s.name}: median {ms[ms.Count / 2]:F2} ms, min {ms[0]:F2} ms over {ms.Count} frames");
+                    }
                     RenderTexture.active = rt;
                     var tex = new Texture2D(s.width, s.height, TextureFormat.RGB24, false);
                     tex.ReadPixels(new Rect(0, 0, s.width, s.height), 0, 0);
@@ -77,7 +97,7 @@ namespace TreeTool.Lab
             finally
             {
                 Object.DestroyImmediate(go);
-                if (sun != null) sun.intensity = sun0;
+                if (sun != null) { sun.intensity = sun0; sun.shadows = shadows0; }
                 if (sky != null) sky.multiplier.value = sky0;
             }
         }

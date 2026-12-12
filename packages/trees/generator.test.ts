@@ -2,6 +2,7 @@
 // bark never shivers, cards start still at their stem, bark faces point outwards, and skipWhorls takes limbs
 // away without changing the ones that stay.
 import { expect, test } from 'bun:test';
+import { readParam, writeParam } from './controls';
 import { presetLods, presetParams, species } from './species';
 import { buildSkeleton, DEFAULT_PARAMS, generateTree, triangles, type TreeMesh, type TreeParams } from './generator';
 
@@ -144,6 +145,126 @@ test('skipWhorls takes the lowest limbs away and keeps the rest as they were', (
     // the last vertices are the crown's top cards, the same in both
     const tail = (m: TreeMesh) => m.positions.slice(-300);
     expect(tail(high)).toEqual(tail(whole));
+});
+
+test('root exposure changes the foot alone, with extra wood only at close range', () => {
+    for (const [id, preset] of [['park-broadleaf', 'park'], ['pine', 'full']] as const) {
+        const sp = species(id), params = presetParams(id, preset);
+        const build = (exposure: number) => {
+            writeParam(params, 'flare.rootExposure', exposure);
+            expect(readParam(params, 'flare.rootExposure')).toBe(exposure);
+            return generateTree(params, sp.materials, 1, presetLods(sp, preset));
+        };
+        const buried = build(0), exposed = build(1);
+        expect(exposed.stem).toEqual(buried.stem);
+        expect(exposed.heightM).toBe(buried.heightM);
+        for (const [i, mesh] of exposed.lods.entries()) {
+            const base = buried.lods[i]!;
+            const extra = triangles(mesh) - triangles(base);
+            if (i === 0) {
+                expect(extra).toBeGreaterThan(0);
+                expect(extra).toBeLessThanOrEqual(params.flare.count * (7 * 7 * 2 + 4 * 5 * 2));
+            } else expect(extra).toBe(0);
+            expect(mesh.leaves.length).toBe(base.leaves.length);
+            for (let j = 0; j < mesh.leaves.length; j += 97) {
+                expect(vertex(mesh, mesh.leaves[j]!)).toEqual(vertex(base, base.leaves[j]!));
+            }
+        }
+        // Ground-level reach grows with exposure. Ignore the buried parts of the roots.
+        const reach = (tree: typeof buried) => {
+            const m = tree.lods[0]!;
+            let radius = 0;
+            for (const i of m.bark) {
+                const [x, y, z] = vertex(m, i);
+                if (z >= 0 && z < params.trunkRadiusM * 0.5) radius = Math.max(radius, Math.hypot(x, y));
+            }
+            return radius;
+        };
+        const half = reach(build(0.5));
+        expect(half).toBeGreaterThan(reach(buried));
+        expect(half).toBeLessThan(reach(exposed));
+    }
+});
+
+test('exposed park roots share the stem surface and keep bark UVs facing forward', () => {
+    const sp = species('park-broadleaf'), params = presetParams('park-broadleaf', 'park');
+    for (const exposure of [0.5, 0.8, 1]) {
+        params.flare.rootExposure = exposure;
+        const m = generateTree(params, sp.materials, 1, presetLods(sp, 'park')?.slice(0, 1)).lods[0]!;
+        const neighbours = new Map<number, number[]>();
+        for (let j = 0; j < m.bark.length; j += 3) {
+            const a = m.bark[j]!, b = m.bark[j + 1]!, c = m.bark[j + 2]!;
+            if (m.positions[3 * a + 2]! > 0.4) continue;
+            const du = (i: number) => m.uv[2 * i]! - m.uv[2 * a]!;
+            const dv = (i: number) => m.uv[2 * i + 1]! - m.uv[2 * a + 1]!;
+            expect(du(b) * dv(c) - du(c) * dv(b)).toBeGreaterThan(0);
+            for (const i of [a, b, c]) {
+                if (!neighbours.has(i)) neighbours.set(i, []);
+                neighbours.get(i)!.push(a, b, c);
+            }
+        }
+        // An overlapping tube has separate indices, even when its end is inside the stem.
+        const seen = new Set([m.bark[0]!]);
+        for (const i of seen) for (const j of neighbours.get(i)!) seen.add(j);
+        expect(seen.size).toBe(neighbours.size);
+    }
+});
+
+test('bark pattern controls preserve the wrap, geometry and leaf atlas', () => {
+    const sp = species('park-broadleaf'), params = presetParams('park-broadleaf', 'park');
+    const build = () => generateTree(params, sp.materials, 1, presetLods(sp, 'park')?.slice(0, 1)).lods[0]!;
+    const original = build();
+    writeParam(params, 'bark.variation', 0);
+    const even = build();
+    writeParam(params, 'bark.size', 0.5);
+    const fine = build();
+    const ringEnd = (m: TreeMesh) => {
+        for (let i = 1; i < m.positions.length / 3; i++) {
+            const [x, y, z] = vertex(m, i);
+            if (Math.hypot(x - m.positions[0]!, y - m.positions[1]!, z - m.positions[2]!) < 1e-6) return 2 * i;
+        }
+        throw Error('Open root ring');
+    };
+    const wraps = (m: TreeMesh) => {
+        const last = ringEnd(m), repeats = m.uv[last]! - m.uv[0]!;
+        expect(m.uv[last + 1]!).toBeCloseTo(m.uv[1]!, 8);
+        expect(repeats).toBeCloseTo(Math.round(repeats), 8);
+        return repeats;
+    };
+    expect(wraps(fine)).toBeGreaterThan(wraps(even));
+    expect(wraps(original)).toBeCloseTo(wraps(even), 8);
+    expect(original.uv.slice(0, 32)).not.toEqual(even.uv.slice(0, 32));
+    expect(fine.positions).toEqual(original.positions);
+    expect(fine.bark).toEqual(original.bark);
+    expect(fine.leaves.every(i => fine.uv[i * 2] === original.uv[i * 2] && fine.uv[i * 2 + 1] === original.uv[i * 2 + 1])).toBe(true);
+});
+
+test('stem fluting cuts hollows above buried roots without changing topology or the crown', () => {
+    const sp = species('park-broadleaf'), params = presetParams('park-broadleaf', 'park');
+    writeParam(params, 'flare.rootExposure', 0);
+    const build = (depth: number) => {
+        writeParam(params, 'flare.fluting', depth);
+        return generateTree(params, sp.materials, 1, sp.lods);
+    };
+    const plain = build(0), fluted = build(0.30);
+    expect(fluted.stem).toEqual(plain.stem);
+    for (const [lod, m] of fluted.lods.entries()) {
+        const base = plain.lods[lod]!;
+        expect(triangles(m)).toBe(triangles(base));
+        const changes: number[] = [];
+        expect(m.shade!.length).toBe(m.positions.length / 3);
+        expect(m.shade!.some((s, i) => s < 1 && m.positions[3 * i + 2]! < 0.7)).toBe(true);
+        expect(m.leaves.every(i => m.shade![i] === base.shade![i])).toBe(true);
+        for (let i = 0; i < m.positions.length / 3; i++) {
+            const [x, y, z] = vertex(base, i);
+            const [u, v, w] = vertex(m, i);
+            if (z > 0.4 && z < 0.7) changes.push(Math.hypot(u, v) - Math.hypot(x, y));
+            if (z > params.heightM * params.stemEndsAt && (x !== u || y !== v || z !== w)) throw Error('Crown moved');
+        }
+        expect(changes.length).toBeGreaterThan(0);
+        expect(Math.min(...changes)).toBeLessThan(-0.02);
+        expect(Math.max(...changes)).toBeGreaterThan(0.02);
+    }
 });
 
 test('the park broadleaf keeps its budgets, flares at its foot and trims its cards to the leaves', () => {

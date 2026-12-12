@@ -90,7 +90,7 @@ if (Parallax > 0) {
 BaseColor = SAMPLE_TEXTURE2D(BaseMap.tex, BaseMap.samplerstate, uv).rgb * Tint.rgb;
 NormalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(NormalMap.tex, NormalMap.samplerstate, uv), NormalScale);
 float4 m = SAMPLE_TEXTURE2D(MaskMap.tex, MaskMap.samplerstate, uv);
-Occlusion = lerp(1, m.r, AOStrength);
+Occlusion = lerp(1, m.r, AOStrength) * lerp(1, Color.a, StemOcclusion);
 Smoothness = m.g * SmoothnessScale;`;
 
 /** The wind properties and function, wired to the Position block. */
@@ -165,6 +165,8 @@ export function barkGraph(heightM: number): string {
         ['AOStrength', 'float', g.float('AO Strength', '_AOStrength', 0.8, [x, 720], [0, 1])],
         ['SmoothnessScale', 'float', g.float('Smoothness Scale', '_SmoothnessScale', 1, [x, 780], [0, 2])],
         ['Parallax', 'float', g.float('Parallax', '_Parallax', 0.025, [x, 840], [0, 0.08])],
+        ['Color', 'vec4', g.vertexColor([x, 900])],
+        ['StemOcclusion', 'float', g.float('Stem Occlusion', '_StemOcclusion', 0, [x, 960], [0, 1])],
     ], [['BaseColor', 'vec3'], ['NormalTS', 'vec3'], ['Smoothness', 'float'], ['Occlusion', 'float']], BARK_BODY, [-900, 400], 2);
     for (const k of ['BaseColor', 'NormalTS', 'Smoothness', 'Occlusion']) g.connect(s[k]!, b[k]!);
     return g.toString();
@@ -178,7 +180,8 @@ export interface UnityTreeConfig {
     /** Where each LOD ends, metres from the camera at a 60 degree field of view (the last one culls the tree). */
     lodEndM: number[];
     /** tint: the leaves' colour (the species' leafTint), else the shader's own. */
-    leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string; tint?: number[] };
-    /** look: the species' barkLook (tint, normalScale, parallax, ao), each unset one the shader's own. */
-    bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string; look?: { tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number } };
+    /** sheen: the share of the shader's smoothness and specular the leaves keep (the species' leafSheen). */
+    leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string; tint?: number[]; sheen?: number };
+    /** look: the species' barkLook (tint, normalScale, parallax, ao, stemOcclusion), each unset one the shader's own. */
+    bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string; look?: { overrideRelief?: boolean; tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number; stemOcclusion?: number } };
 }

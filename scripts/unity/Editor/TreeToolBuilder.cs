@@ -22,9 +22,10 @@ using UnityEngine.Rendering.HighDefinition;
 
 namespace TreeTool.EditorTools
 {
-    [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; }
-    // look: the species' own bark values; a value JsonUtility leaves at 0 (or a tint not of 3) keeps the shader's own
-    [Serializable] class BarkLook { public float[] tint; public float normalScale, parallax, ao; }
+    // sheen: the share of the shader's own smoothness and specular (-1 = not given: all of it)
+    [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; }
+    // New exports flag explicit zeros for relief and parallax. Older files use zero for an absent value.
+    [Serializable] class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion; }
     [Serializable] class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; }
     [Serializable] class TreeConfig
     {
@@ -120,17 +121,26 @@ namespace TreeTool.EditorTools
             leaves.SetTexture("_MaskMap", leafMask);
             leaves.SetFloat("_TreeHeight", cfg.heightM);
             if (cfg.leaves.tint != null && cfg.leaves.tint.Length == 3) leaves.SetColor("_Tint", new Color(cfg.leaves.tint[0], cfg.leaves.tint[1], cfg.leaves.tint[2], 1f));
+            {
+                float k = cfg.leaves.sheen >= 0 ? cfg.leaves.sheen : 1f;
+                foreach (var p in new[] { "_SmoothnessScale", "_Specular" })
+                {
+                    int i = leaves.shader.FindPropertyIndex(p);
+                    if (i >= 0) leaves.SetFloat(p, k * leaves.shader.GetPropertyDefaultFloatValue(i));
+                }
+            }
             var bark = Material($"{dir}/{cfg.name}_Bark.mat", $"{Root}/Shaders/TreeToolBark.shadergraph");
             bark.SetTexture("_BaseColorMap", Load<Texture2D>(At(cfg.bark.albedo)));
             bark.SetTexture("_NormalMap", Load<Texture2D>(At(cfg.bark.normal)));
             bark.SetTexture("_MaskMap", barkMask);
             bark.SetFloat("_TreeHeight", cfg.heightM);
             var look = cfg.bark.look;
+            bark.SetFloat("_StemOcclusion", look == null ? 0f : Mathf.Clamp01(look.stemOcclusion));
             if (look != null)
             {
                 if (look.tint != null && look.tint.Length == 3) bark.SetColor("_Tint", new Color(look.tint[0], look.tint[1], look.tint[2], 1f));
-                if (look.normalScale > 0) bark.SetFloat("_NormalScale", look.normalScale);
-                if (look.parallax > 0) bark.SetFloat("_Parallax", look.parallax);
+                if (look.overrideRelief || look.normalScale > 0) bark.SetFloat("_NormalScale", look.normalScale);
+                if (look.overrideRelief || look.parallax > 0) bark.SetFloat("_Parallax", look.parallax);
                 if (look.ao > 0) bark.SetFloat("_AOStrength", look.ao);
             }
             if (string.IsNullOrEmpty(cfg.bark.height)) bark.SetFloat("_Parallax", 0f);

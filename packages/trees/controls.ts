@@ -18,6 +18,8 @@ export const TREE_CONTROL_GROUPS: { title: string; controls: TreeControl[] }[] =
     { title: 'Stem and crown', controls: [
         { path: 'heightM', label: 'Height', min: 0.5, max: 30, step: 0.5, hint: 'Stem height in metres; the top needles reach a little higher' },
         { path: 'trunkRadiusM', label: 'Stem radius', min: 0.02, max: 1.2, step: 0.01, hint: 'Radius at breast height, metres' },
+        { path: 'flare.fluting', label: 'Stem fluting', min: 0, max: 0.35, step: 0.01, hint: 'Depth of the hollows between buttresses, independent of exposed roots' },
+        { path: 'flare.rootExposure', label: 'Root exposure', min: 0, max: 1, step: 0.05, hint: 'How much of the root system shows above ground, from buried (0) to exposed (1)' },
         { path: 'crownBase', label: 'Crown starts', min: 0, max: 0.8, step: 0.01, hint: 'Where the lowest limb leaves the stem, as a part of the height' },
         { path: 'crownRadiusM', label: 'Crown radius', min: 0.3, max: 18, step: 0.1, hint: 'Length of the longest limbs, metres' },
         { path: 'crownSlopeDeg', label: 'Crown slope', min: -25, max: 30, step: 1, hint: 'Rise of a spreading crown towards the leaning side, degrees' },
@@ -26,6 +28,12 @@ export const TREE_CONTROL_GROUPS: { title: string; controls: TreeControl[] }[] =
         { path: 'wobbleM', label: 'Stem wander', min: 0, max: 1.5, step: 0.05, hint: 'How far the stem wanders sideways towards its top, metres' },
         { path: 'skipWhorls', label: 'Skip low limbs', min: 0, max: 8, step: 1, hint: 'The same tree without its lowest limb nodes' },
         { path: 'stubs', label: 'Dead stubs', min: 0, max: 12, step: 1, hint: 'Broken-off stubs on the bare stem' },
+    ] },
+    { title: 'Bark', controls: [
+        { path: 'bark.size', label: 'Pattern size', min: 0.5, max: 2, step: 0.05, hint: 'Average size of the tiling bark pattern, relative to the species setting' },
+        { path: 'bark.variation', label: 'Size variation', min: 0, max: 0.4, step: 0.01, hint: 'Vary the spacing of bark fissures along and around the stem and branches' },
+        { path: 'bark.normalScale', label: 'Relief', min: 0, max: 2, step: 0.05, hint: 'Strength of the normal map in the engine export. Zero gives flat lighting' },
+        { path: 'bark.parallax', label: 'Parallax', min: 0, max: 0.08, step: 0.001, hint: 'View-dependent depth in tiles, for engine exports with a height map. Zero disables it' },
     ] },
     { title: 'Main limbs', controls: [
         { path: 'limbs.windBias', label: 'Wind bias', min: 0, max: 0.8, step: 0.05, hint: 'Longer limbs on the leaning side of the stem and shorter limbs on the exposed side' },

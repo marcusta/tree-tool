@@ -589,7 +589,8 @@
     },
     "park-broadleaf": {
       "leafTint": [0.9, 0.86, 0.4],
-      "barkLook": {"tint": [0.54, 0.5, 0.34], "normalScale": 1.7, "parallax": 0.05, "ao": 1},
+      "leafSheen": 0,
+      "barkLook": {"tint": [0.54, 0.5, 0.34], "ao": 1, "stemOcclusion": 0.65},
       "name": "Park broadleaf",
       "comment": "A mature park tree (elm / beech-like) on its own leaf cards and bark: the pictures are in tree-tool-models/models/park-broadleaf, the atlas and its sprite profiles from golf-map pipeline/tree_card_atlas.py. For engines with a wind shader of their own (Godot, Unity 6): scripts/engine.ts.",
       "lods": [
@@ -600,7 +601,7 @@
       "materials": {
         "bark": "Park Broadleaf Bark",
         "leaves": "Park Broadleaf Leaves",
-        "barkTileM": 1.0,
+        "barkTileM": 1.25,
         "sprites": [
           {"id":"crown","rect":[0,0,0.5,0.5],"base":[0.25,0.002],"weight":4,"profile":[[0.212,0.285],[0.166,0.3485],[0.107,0.389],[0.0615,0.4065],[0.0295,0.4935],[0.029,0.4945],[0.046,0.4945],[0.0515,0.4945],[0.014,0.493],[0.02,0.4945],[0.0105,0.487],[0.0105,0.425],[0.0155,0.3325],[0.0235,0.3165],[0.054,0.283],[0.245,0.255]]},
           {"id":"spray","rect":[0.5,0,1,0.5],"base":[0.75,0.002],"weight":3,"profile":[[0.7415,0.7845],[0.7325,0.819],[0.6555,0.832],[0.6155,0.8545],[0.5835,0.9205],[0.5515,0.9545],[0.544,0.976],[0.5255,0.969],[0.5105,0.969],[0.5225,0.9085],[0.5275,0.8905],[0.5755,0.869],[0.5815,0.8175],[0.727,0.815],[0.745,0.755],[0.745,0.755]]},
@@ -611,8 +612,9 @@
       "unity": {"bark": {"from": "M_Pine_trunk_03"}, "leaves": {"from": "M_Pine_leaves"}},
       "web": {},
       "defaults": {
+        "bark": {"size": 0.85, "variation": 0.18, "normalScale": 2, "parallax": 0.012},
         "heightM": 14, "trunkRadiusM": 0.42, "crownBase": 0.22, "crownRadiusM": 5.1, "wobbleM": 0.15, "stubs": 0, "stemEndsAt": 0.259,
-        "flare": {"count":5,"amount":0.5,"heightM":0.45,"sinkM":0.25,"rough":1},
+        "flare": {"count":5,"amount":0.5,"heightM":0.45,"sinkM":0.25,"rough":1,"irregular":0.07,"rootReach":1.25,"rootExposure":0.8,"fluting":0.30},
         "stemPath": [[0,0,0],[0.004,-0.003,0.5],[-0.006,0.004,1]], "guideWanderM": 0.12, "boughWeld": 3,
         "sides": {"startAt":0.2,"spacingMinM":0.4,"spacingMaxM":0.9,"perNode":[1,1,2],"angleMinDeg":30,"angleMaxDeg":70,"lengthMin":0.25,"lengthMax":0.42,"upDown":0.7,"crooked":0.35,"droop":0.04},
         "twigs": {"perM":5.5,"angleMinDeg":25,"angleMaxDeg":80,"lengthMinM":0.4,"lengthMaxM":1.1},

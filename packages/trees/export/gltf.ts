@@ -4,7 +4,7 @@
 //
 // Per vertex: POSITION, NORMAL (the generator's own: leaves are lit like one rounded crown), TEXCOORD_0, and COLOR_0 =
 // the generator's wind data (r flutter, g sway, b phase; bark of the stem and the main boughs is black: it does not
-// move) and in a its shade, the light reaching the vertex inside the crown (1 without one). Textures are referred to by relative URI, so the engine imports them as files of their own.
+// move) and in a its shade, the light reaching the crown or stem hollows. Textures are referred to by relative URI, so the engine imports them as files of their own.
 import type { TreeMesh } from '../generator';
 
 export interface GltfTexture {

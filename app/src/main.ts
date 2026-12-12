@@ -135,6 +135,9 @@ function previewPictures(): void {
 function rebuild(): void {
     const t0 = performance.now();
     const sp = species(state.species);
+    const { size, variation, normalScale, parallax } = state.params.bark;
+    $('bark-flags').textContent = (sp.materials.barkTileM ? `--bark-size ${size} --bark-variation ${variation} ` : '')
+        + `--bark-relief ${normalScale} --bark-parallax ${parallax}`;
     build = generateTree(state.params, { ...sp.materials, cti: false }, state.seed, presetLods(sp, state.preset));
     buildMs = performance.now() - t0;
     showLod();
@@ -182,6 +185,10 @@ for (const group of TREE_CONTROL_GROUPS) {
         box.append(el('label', { className: 'row', title: c.hint }, el('span', { className: 'label' }, c.label), input, out));
         sliders.push({ path: c.path, input, out });
     }
+    if (group.title === 'Bark') {
+        box.append(el('small', {}, 'Size controls require tiling bark. Judge relief and parallax in Unity HDRP or Godot. Add these options to the engine export command.'),
+            el('div', { className: 'row' }, el('code', { id: 'bark-flags', style: 'user-select: all' })));
+    }
     $('sliders').append(box);
 }
 
@@ -194,7 +201,8 @@ function refreshTreePanel(): void {
     for (const { path, input, out } of sliders) {
         const v = readParam(state.params, path);
         input.value = String(v);
-        out.textContent = String(Number(v.toFixed(2)));
+        out.textContent = String(Number(v.toFixed(3)));
+        if (path === 'bark.size' || path === 'bark.variation') input.disabled = !species(state.species).materials.barkTileM;
     }
 }
 

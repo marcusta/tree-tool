@@ -11,8 +11,7 @@
 //          and limbs take their top; a tiling bark (materials.barkTileM) tiles on stem and limbs alike;
 //          leaves: the card's rectangle in the atlas
 //   uv3    bark detail tiling (the bark shader's third uv set)
-//   shade  per vertex, for a shader of one's own: how much light reaches it inside the crown (1 at the crown's surface
-//          and on the stem below it, down to ~0.45 deep inside and underneath), from the envelope of all the cards
+//   shade  light reaching the leaves inside the crown or the hollows between buttresses, 1 on other wood
 //   wind   per vertex, for a wind shader of one's own (Godot's, Unity 6's): flutter (0 at a card's stem -> 1 at its
 //          far end, 0 on bark), sway (0 on the stem and the main boughs -> 1 at the outermost twig tips; a card takes
 //          its branch's value where it sits, so it moves with the wood), phase (0..1, one per main bough, a little
@@ -57,6 +56,8 @@ export interface TreeMaterials {
 }
 
 export interface TreeParams {
+    /** Tiling bark size multiplier and local spacing variation. Relief and parallax go to the engine materials. */
+    bark: { size: number; variation: number; normalScale: number; parallax: number };
     heightM: number;
     trunkRadiusM: number;
     /** Where the crown starts, as a part of the height. */
@@ -76,8 +77,14 @@ export interface TreeParams {
      *  wider the foot is (1 = twice the radius, ridges on top), heightM = how far up it fades (e-folding), sinkM = how
      *  far the stem goes on below the ground. amount 0 = a round foot, as before.
      *  rough (0..1, optional): the ridges differ in size and spacing, stand sharp with hollows between, run out along
-     *  the ground as roots and on up the stem as faint ribs; the foot's rings lie closer and go round in more sides. */
-    flare: { count: number; amount: number; heightM: number; sinkM: number; rough?: number };
+     *  the ground as roots and on up the stem as faint ribs; the foot's rings lie closer and go round in more sides.
+     *  irregular (optional, a part of the radius): the stem is that much oval and lumpy on its way up, the oval
+     *  turning slowly with height, gone where the boughs grow from it.
+     *  rootReach (optional, in basal radii at amount 0.5): form distinct, tapering roots on the buttress ridges.
+     *  Zero keeps the original flare.
+     *  rootExposure (0..1): lift the surface roots out of the soil without moving the tree.
+     *  fluting (part of the local radius): ridges and hollows above the soil, even with buried roots. */
+    flare: { count: number; amount: number; heightM: number; sinkM: number; rough?: number; irregular?: number; rootReach?: number; rootExposure?: number; fluting?: number };
     /** A spreading crown forks above the clear stem into a few curved boughs. */
     crownForm: 'tiered' | 'spreading';
     /** Inclination of a spreading crown's living shoots towards the leaning side. */
@@ -261,8 +268,9 @@ export interface TreeParams {
 }
 
 export const DEFAULT_PARAMS: TreeParams = {
+    bark: { size: 1, variation: 0, normalScale: 1, parallax: 0.025 },
     heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stubs: 2, stemEndsAt: 1,
-    flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0, rough: 0 },
+    flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0, rough: 0, irregular: 0, rootReach: 0, rootExposure: 0, fluting: 0 },
     crownForm: 'tiered', crownSlopeDeg: 0, barkTopV: 1, stemPath: [], guideWanderM: 0, boughWeld: 0, boughGuides: [],
     limbs: {
         perNode: [1, 1, 1, 2], spacingBottomM: 1.45, spacingTopM: 0.75, spacingJitter: 0.35, topAt: 0.87,
@@ -324,7 +332,7 @@ export interface TreeMesh {
     alpha: number[];
     /** flutter, sway, phase per vertex (see the head of this file). */
     wind: number[];
-    /** Light reaching each vertex inside the crown, 0..1 (see the head of this file). */
+    /** Light reaching each vertex, 0..1 (see the head of this file). */
     shade?: number[];
     /** Triangle indices per sub-mesh. Bark faces point outwards; leaves are drawn two-sided. */
     bark: number[];
@@ -1112,8 +1120,73 @@ function smoothLine(pts: V3[], radii: number[], sway: number[], extra: number): 
     return { pts: out, radii: r, sway: w };
 }
 
+/** Relax the tiling bark over the foot after shaping it. Each triangle wants the same
+ *  scale along both axes. Minimise area * (|J|^2 / 2 - log det J) for the surface-to-UV
+ *  map J, one vertex at a time. The upper rim stays fixed. The two copies of the wrapping
+ *  seam always move together, so its original whole number of tiles is preserved. */
+function relaxBark(m: TreeMesh, rings: number[][], start: number, tile: number): void {
+    const uv = m.uv, end = rings[Math.min(8, rings.length - 1)]![0]!;
+    type Corner = { a: number; b: number; c: number; wb: number; wc: number; area: number };
+    const vertices = new Map<number, { ids: number[]; corners: Corner[] }>();
+    for (const ring of rings) {
+        if (ring[0]! >= end) break;
+        for (let k = 0; k < ring.length - 1; k++) {
+            const ids = k ? [ring[k]!] : [ring[0]!, ring[ring.length - 1]!];
+            const node = { ids, corners: [] };
+            for (const id of ids) vertices.set(id, node);
+        }
+    }
+    const p = (i: number): V3 => [m.positions[3*i]!, m.positions[3*i+1]!, m.positions[3*i+2]!];
+    for (let j = start; j < m.bark.length && m.bark[j]! < end; j += 3) {
+        for (let k = 0; k < 3; k++) {
+            const i = m.bark[j + k]!, node = vertices.get(i);
+            if (!node) continue;
+            const b = m.bark[j + (k + 1) % 3]!, c = m.bark[j + (k + 2) % 3]!;
+            const x = sub(p(b), p(i)), y = sub(p(c), p(i)), area = length(cross(x, y));
+            if (area < 1e-10) return;
+            // Give the buried skirt freedom to follow the visible surface.
+            const weight = m.bark[j]! < rings[1]![0]! ? 0.001 : 1;
+            node.corners.push({ a: 2*i, b: 2*b, c: 2*c, wb: weight * (dot(y,y) - dot(x,y)) / area,
+                wc: weight * (dot(x,x) - dot(x,y)) / area, area: weight * area / (tile * tile) });
+        }
+    }
+    const nodes = [...new Set(vertices.values())];
+    for (let pass = 0; pass < 128; pass++) for (const { ids, corners } of nodes) {
+        let gu = 0, gv = 0, uu = 0, uvh = 0, vv = 0;
+        for (const { a, b, c, wb, wc, area } of corners) {
+            const x = uv[b]! - uv[a]!, y = uv[b+1]! - uv[a+1]!;
+            const s = uv[c]! - uv[a]!, t = uv[c+1]! - uv[a+1]!;
+            const det = x * t - y * s;
+            if (det <= 0) return;
+            const u = (y - t) / det, v = (s - x) / det;
+            gu += wb*x + wc*s + area*u;
+            gv += wb*y + wc*t + area*v;
+            uu += wb + wc + area*u*u;
+            vv += wb + wc + area*v*v;
+            uvh += area*u*v;
+        }
+        const detH = uu*vv - uvh*uvh;
+        if (detH <= 0) continue;
+        const du = (vv*gu - uvh*gv) / detH, dv = (uu*gv - uvh*gu) / detH;
+        // Bound the Newton step so that no incident triangle can turn inside out.
+        let step = 0.9;
+        for (const { a, b, c } of corners) {
+            const delta = (uv[b+1]! - uv[c+1]!) * du + (uv[c]! - uv[b]!) * dv;
+            if (delta >= 0) continue;
+            const det = (uv[b]! - uv[a]!) * (uv[c+1]! - uv[a+1]!) - (uv[c]! - uv[a]!) * (uv[b+1]! - uv[a+1]!);
+            step = Math.min(step, -0.65 * det / delta);
+        }
+        for (const i of ids) {
+            uv[2*i] = uv[2*i]! + step*du;
+            uv[2*i+1] = uv[2*i+1]! + step*dv;
+        }
+    }
+}
+
 function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uvAt: (i: number, l: number, k: number) => [number, number], detailM: number, levelFoot = false,
-    windAt: (i: number) => V3 = () => [0, 0, 0], shapeAt?: (i: number, ang: number) => number): void {
+    windAt: (i: number) => V3 = () => [0, 0, 0], shapeAt?: (i: number, ang: number) => [scale: number, angle: number, along: number],
+    refineFoot = false, barkTile?: number): void {
+    const firstIndex = mb.mesh.bark.length;
     const n = pts.length;
     const tang = pts.map((_, i) => unit(sub(pts[Math.min(i + 1, n - 1)]!, pts[Math.max(i - 1, 0)]!)));
     let nrm = unit(cross(tang[0]!, Math.abs(tang[0]![0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
@@ -1127,27 +1200,57 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
         }
         const bi = cross(tang[i]!, nrm);
         const ring: number[] = [];
-        for (let k = 0; k <= sideCount; k++) {
-            const ang = 2 * Math.PI * k / sideCount;
+        // Subdivide only the lowest rings. Each transition halves the number of spans.
+        const sides = sideCount * (refineFoot && i < 4 ? (i < 2 ? 4 : 2) : 1);
+        for (let k = 0; k <= sides; k++) {
+            const baseAngle = 2 * Math.PI * k / sides;
+            const shape = shapeAt?.(i, baseAngle);
+            const ang = shape?.[1] ?? baseAngle;
             let out = add(mul(nrm, Math.cos(ang)), mul(bi, Math.sin(ang)));
             if (levelFoot && i === 0) out = unit([out[0], out[1], 0]);
-            const [u, v] = uvAt(i, len, k / sideCount);
-            const rr = radii[i]! * (shapeAt ? shapeAt(i, ang) : 1);
-            ring.push(mb.vert(add(pts[i]!, mul(out, rr)), out, u, v, 0, wraps * k / sideCount, len / (12 * detailM), windAt(i)));
+            const [u, v] = uvAt(i, len - (shape?.[2] ?? 0), k / sides);
+            const rr = radii[i]! * (shape?.[0] ?? 1);
+            ring.push(mb.vert(add(pts[i]!, mul(out, rr)), out, u, v, 0, wraps * k / sides, len / (12 * detailM), windAt(i)));
         }
         rings.push(ring);
     }
-    for (let i = 0; i < n - 1; i++)
-        for (let k = 0; k < sideCount; k++) mb.quad(rings[i]![k]!, rings[i]![k + 1]!, rings[i + 1]![k + 1]!, rings[i + 1]![k]!, mb.mesh.bark);
+    if (refineFoot) {
+        // A fork can recede faster than the ring rises. Keep V increasing even at the
+        // midpoint of a join, where the edge above spans two of the finer intervals.
+        const uv = mb.mesh.uv;
+        for (let i = Math.min(3, n - 2); i >= 0; i--) {
+            const lower = rings[i]!, upper = rings[i + 1]!;
+            const stride = lower.length === upper.length ? 1 : 2;
+            for (let k = 0; k < lower.length; k++) {
+                const a = upper[Math.floor(k / stride)]!, b = upper[Math.ceil(k / stride)]!;
+                const v = 2 * lower[k]! + 1;
+                uv[v] = Math.min(uv[v]!, (uv[2 * a + 1]! + uv[2 * b + 1]!) / 2 - 0.004);
+            }
+        }
+    }
+    for (let i = 0; i < n - 1; i++) {
+        const lower = rings[i]!, upper = rings[i + 1]!;
+        for (let k = 0; k < upper.length - 1; k++) {
+            if (lower.length === upper.length) mb.quad(lower[k]!, lower[k + 1]!, upper[k + 1]!, upper[k]!, mb.mesh.bark);
+            else {
+                // Three triangles join two fine spans to one coarse span without a T-junction.
+                const a = lower[2 * k]!, b = lower[2 * k + 1]!, c = lower[2 * k + 2]!;
+                mb.mesh.bark.push(a, b, upper[k]!, b, upper[k + 1]!, upper[k]!, b, c, upper[k + 1]!);
+            }
+        }
+    }
+    if (refineFoot && barkTile) relaxBark(mb.mesh, rings, firstIndex, barkTile);
     if (shapeAt) {
         // the shaped rings' normals from the surface itself: a buttress ridge is lit on its flanks
         const m = mb.mesh;
         const P = (j: number): V3 => [m.positions[3 * j]!, m.positions[3 * j + 1]!, m.positions[3 * j + 2]!];
-        for (let i = 0; i < n; i++) for (let k = 0; k <= sideCount; k++) {
-            const kk = k === sideCount ? 0 : k;
-            const prev = rings[i]![(kk + sideCount - 1) % sideCount]!, next = rings[i]![(kk + 1) % sideCount]!;
-            const down = rings[Math.max(0, i - 1)]![kk]!, up = rings[Math.min(n - 1, i + 1)]![kk]!;
-            let nn = unit(cross(sub(P(next), P(prev)), sub(P(up), P(down))));
+        for (let i = 0; i < n; i++) for (let k = 0; k < rings[i]!.length; k++) {
+            const sides = rings[i]!.length - 1, kk = k === sides ? 0 : k;
+            const prev = rings[i]![(kk + sides - 1) % sides]!, next = rings[i]![(kk + 1) % sides]!;
+            const down = rings[Math.max(0, i - 1)]!, up = rings[Math.min(n - 1, i + 1)]!;
+            const below = P(down[down.length === sides + 1 ? kk : 2 * kk]!);
+            const above = up.length === sides + 1 ? P(up[kk]!) : mix3(P(up[kk >> 1]!), P(up[(kk + 1) >> 1]!), 0.5);
+            let nn = unit(cross(sub(P(next), P(prev)), sub(above, below)));
             const self = rings[i]![k]!, here = P(self), axis = pts[i]!;
             if (dot(nn, sub(here, axis)) < 0) nn = mul(nn, -1);
             m.normals[3 * self] = nn[0]; m.normals[3 * self + 1] = nn[1]; m.normals[3 * self + 2] = nn[2];
@@ -1187,8 +1290,150 @@ function cardLines(sp: TreeSprite, rows: number): [number, number][] {
     return out;
 }
 
-function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, barkTopV: number, levelFoot: boolean, flare: TreeParams['flare'], cup: number): TreeMesh {
-    const sprites = materials.sprites, tile = materials.barkTileM;
+/** Flutes follow the seeded buttresses. Each rib fades at its own height. Put the deepest part of
+ *  each hollow between adjacent ribs, using the full circular gap even across the UV seam. */
+function stemFluting(ridges: Skeleton['ridges'], ang: number, h: number): number {
+    let rib = 0, hollow = 0;
+    const twist = 0.13 * h / (1 + 0.25 * h);
+    for (let i = 0; i < ridges.length; i++) {
+        const { az, k } = ridges[i]!;
+        const next = ridges[(i + 1) % ridges.length]!;
+        const gap = next.az - az + (i + 1 === ridges.length ? 2 * Math.PI : 0);
+        const d = ang - az - twist;
+        const fade = Math.exp(-h / (1.1 + 1.7 * k));
+        rib = Math.max(rib, fade * k * Math.max(0, Math.cos(d)) ** 16);
+        const offset = d - gap * (0.42 + 0.16 * hash01(az + 3));
+        const width = Math.min(0.33, 0.22 * gap);
+        const dip = Math.exp((Math.cos(offset) - 1) / (width * width));
+        hollow = Math.max(hollow, fade * (0.5 + 0.5 * hash01(az + 1)) * dip);
+    }
+    return rib - hollow;
+}
+
+/** Narrow the existing stem rings towards each buttress as it runs out along the ground.
+ *  The buttresses stay part of the stem at every LOD. The close-up fork profile extends the same rings. */
+function buttressRoot(ridges: Skeleton['ridges'], ang: number, height: number, reach: number): [number, number] {
+    let extension = 0, turn = 0;
+    for (const { az, k } of ridges) {
+        // Keep the buttress high on the stem, narrowing it to a rounded toe where it meets the soil.
+        const h = height / (0.55 + 0.60 * k);
+        const run = 0.65 * Math.exp(-6 * h * h) + 0.35 * Math.exp(-1.6 * h);
+        const d = ang - az;
+        const across = 2 * Math.sin(d / 2) / (0.27 + 0.08 * k);
+        const profile = 1 / (1 + across ** 6);
+        const offset = reach * k * run * profile * (0.74 + 0.44 * hash01(az + 5));
+        if (offset <= extension) continue;
+        extension = offset;
+        // A roughly constant width as the root extends, with a slight sideways drift.
+        const bend = (hash01(az) - 0.5) * 0.23 * run;
+        turn = offset / (0.55 + offset) * (bend - Math.sin(d));
+    }
+    return [extension, ang + turn];
+}
+
+/** Draw the exposed roots as a continuation of the stem's own rings. The second crest
+ *  separates from the first close to the soil. Both share the bark chart across the fork. */
+function rootFingers(ridges: Skeleton['ridges'], ang: number, h: number, exposure: number, angle: number): [number, number] {
+    const t = Math.max(0, 1 - h / (0.32 * exposure));
+    if (!t) return [0, angle];
+    const strength = exposure * exposure * t * t * (3 - 2 * t);
+    let extra = 0, turn = 0, nearest = Infinity;
+    for (let i = 0; i < ridges.length; i++) {
+        const { az, k } = ridges[i]!;
+        const drift = hash01(az + 9) - 0.5;
+        const sign = drift < 0 ? 1 : -1;
+        const d = Math.atan2(Math.sin(ang - az), Math.cos(ang - az));
+        const main = (0.60 + 0.98 * hash01(az + 5)) / (1 + ((d - drift * t * 0.15) / 0.15) ** 4);
+        // In a narrow gap, only the shorter of two facing buttresses sends out a fork.
+        const other = ridges[(i + sign + ridges.length) % ridges.length]!;
+        const span = sign * (other.az - az);
+        const gap = span > 0 ? span : span + 2 * Math.PI;
+        const facing = other.k >= 0.8 && sign * (hash01(other.az + 9) - 0.5) > 0;
+        const room = gap > 0.78 && (gap > 1.28 || !facing || hash01(az + 5) < hash01(other.az + 5));
+        const split = sign * d;
+        const forked = k >= 0.8 && room;
+        const fork = forked ? 2.08 / (1 + ((split - 0.41) / 0.079) ** 4)
+            - 0.46 * Math.exp(-(((split - 0.245) / 0.088) ** 2)) : 0;
+        if (Math.abs(d) < nearest) {
+            nearest = Math.abs(d);
+            extra = k * (main + fork);
+            // Narrow the tip about its own axis as it leaves the main root.
+            const offset = split + sign * (angle - ang) - 0.31;
+            turn = forked ? -sign * 0.61 * t * Math.min(1, exposure / 0.8) * offset * Math.exp(-((offset / 0.16) ** 2)) : 0;
+        }
+    }
+    return [extra * strength, angle + turn];
+}
+
+/** Surface roots run from inside each buttress into the soil. Their paths only depend on the
+ *  seeded ridges. Exposure changes their burial depth, never the skeleton or the wind. */
+function surfaceRoots(mb: MeshBuilder, sk: Skeleton, exposure: number, tile?: number): void {
+    const r = sk.trunk.radii[0]!;
+    const bark = (_i: number, l: number, u: number): [number, number] => [u, tile ? l / tile : 0.18 * l / r];
+    for (const { az, k } of sk.ridges) {
+        // The stem tube starts on the positive Y axis, with angles measured towards negative X.
+        const axis: V3 = [-Math.sin(az), Math.cos(az), 0], side: V3 = [-axis[1], axis[0], 0];
+        const bend = (hash01(az) - 0.5) * 0.23;
+        const drift = hash01(az + 9) - 0.5;
+        const run = 1.70 + 1.45 * hash01(az + 5);
+        // Keep the bases inside the stem, the ends below ground and all bends stable as soil cover changes.
+        const point = (t: number, fork = 0): V3 => {
+            const x = 0.48 + run * t;
+            const y = bend * t + drift * Math.sin(t * Math.PI * 2) * t + fork;
+            const z = 0.14 * k * (1 - t) + 0.03 * Math.sin(9 * t + az) - 0.38 * t ** 7
+                - (1 - exposure) * (0.12 + 0.45 * t);
+            return mul(add(add(mul(axis, x), mul(side, y)), [0, 0, z]), r);
+        };
+        const steps = [0, 0.21, 0.41, 0.53, 0.65, 0.76, 0.86, 1];
+        const pts = steps.map(t => point(t));
+        const radii = steps.map(t => r * (0.055 + 0.28 * k * (1 - t) ** 1.16));
+        const last = pts.findIndex((p, i) => p[2] + radii[i]! < 0);
+        if (last < 2) continue;
+        tube(mb, pts.slice(0, last + 1), radii, 7, bark, tile ?? 1);
+        if (last <= 3 || k < 0.8) continue;
+        const sign = drift < 0 ? 1 : -1;
+        const start = pts[2]!;
+        const tip = (t: number, offset: number, down: number): V3 => {
+            const p = point(t, sign * offset);
+            p[2] = start[2] - r * down;
+            return p;
+        };
+        const branch = [start, tip(0.47, 0.20, 0.01), tip(0.58, 0.38, 0.03),
+            tip(0.67, 0.60, 0.07), tip(0.76, 0.72, 0.28)];
+        const sizes = [0.115, 0.105, 0.09, 0.072, 0.035].map(v => r * v);
+        if (branch[1]![2] + sizes[1]! > 0) tube(mb, branch, sizes, 5, bark, tile ?? 1);
+    }
+}
+
+/** Stretch and compress the pattern locally, keeping each full wrap exactly one tile.
+ *  Work one axis at a time so the signed texture area changes linearly with strength.
+ *  Limit each shift on the stem where relaxed UV triangles can be very thin. */
+function varyBark(m: TreeMesh, stemIndices: number, strength: number, phase: number): void {
+    const uv = m.uv;
+    const shift = new Float64Array(uv.length / 2);
+    for (const axis of [0, 1]) {
+        const frequency = axis === 0 ? 2 * Math.PI : 8;
+        for (let i = 0; i < shift.length; i++) {
+            shift[i] = Math.sin(frequency * uv[2 * i + axis]! + phase + axis) / frequency;
+        }
+        let amount = strength;
+        for (let j = 0; j < stemIndices; j += 3) {
+            const a = m.bark[j]!, b = m.bark[j + 1]!, c = m.bark[j + 2]!;
+            const x = uv[2 * b]! - uv[2 * a]!, y = uv[2 * b + 1]! - uv[2 * a + 1]!;
+            const s = uv[2 * c]! - uv[2 * a]!, t = uv[2 * c + 1]! - uv[2 * a + 1]!;
+            const db = shift[b]! - shift[a]!, dc = shift[c]! - shift[a]!;
+            const delta = axis === 0 ? db * t - dc * y : x * dc - s * db;
+            if (delta < 0) amount = Math.min(amount, 0.8 * (x * t - y * s) / -delta);
+        }
+        for (let i = 0; i < shift.length; i++) {
+            const j = 2 * i + axis;
+            uv[j] = uv[j]! + Math.max(0, amount) * shift[i]!;
+        }
+    }
+}
+
+function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, barkTopV: number, levelFoot: boolean, flare: TreeParams['flare'], cup: number, closeUp: boolean, bark: TreeParams['bark']): TreeMesh {
+    const sprites = materials.sprites, tile = materials.barkTileM && materials.barkTileM * bark.size;
     const mb = new MeshBuilder();
     if (materials.cti) mb.mesh.cardPivots = [];
     const tr = sk.trunk;
@@ -1197,24 +1442,47 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     // by the foot it would come out denser than theirs, a ring where they meet.
     const stemWraps = wrapsOf(tr.radii[sk.limbs.some(b => b.stemFoot) ? Math.floor((tr.radii.length - 1) / 6) : 0]!);
     const F = flare;
-    const Fr = F.rough ?? 0;
-    const flareShape = F.amount > 0 ? (i: number, ang: number): number => {
+    const Fr = F.rough ?? 0, Fi = F.irregular ?? 0;
+    const ph = sk.ridges.length > 1 ? [sk.ridges[0]!.az, sk.ridges[1]!.az] : [0.7, 2.1];
+    const reach = F.rootReach ?? 0, exposure = Math.max(0, Math.min(1, F.rootExposure ?? 0));
+    const fluting = F.fluting ?? 0;
+    const joined = closeUp && exposure > 0 && reach > 0 && F.amount > 0 && Fr > 0 && F.sinkM > 0 && sk.ridges.length > 0;
+    const light: number[] = [];
+    const flareShape = F.amount > 0 || fluting > 0 ? (i: number, ang: number): [number, number, number] => {
         const z = Math.max(0, tr.pts[i]![2]), fade = Math.exp(-z / F.heightM);
+        // irregular: an oval and a three-lobed swell, each turning and waxing slowly up the stem, nothing at the
+        // boughs (their feet are welded to a round stem)
+        const hz = z / Math.max(1e-3, sk.stemHeight), toBoughs = Math.max(0, Math.min(1, (0.85 - hz) / 0.3));
+        const relief = fluting > 0 && toBoughs > 0 ? fluting * toBoughs * stemFluting(sk.ridges, ang, z / F.heightM) : 0;
+        // The stem is meshed first, ring by ring. Only the inward part of a flute loses sky light.
+        // A hollow a third of the local radius deep reaches the material's full occlusion.
+        light.push(1 - Math.min(1, Math.max(0, -3 * relief)));
+        const lumps = relief + Fi * toBoughs * ((0.75 + 0.25 * Math.sin(1.3 * z + ph[0]!)) * Math.cos(2 * (ang - ph[0]! - 0.3 * z))
+            + 0.5 * (0.6 + 0.4 * Math.sin(0.9 * z + ph[1]!)) * Math.cos(3 * (ang - ph[1]! + 0.25 * z)));
         let ridge = 0, root = 0;
         for (const rg of sk.ridges) {
             const c = Math.max(0, Math.cos(ang - rg.az));
             ridge = Math.max(ridge, rg.k * Math.pow(c, 6 + 6 * Fr));
             root = Math.max(root, rg.k * Math.pow(c, 4));   // a root on the ground is broader than its ridge up the stem
         }
-        // rough: a lower swell between the ridges (hollows), the ridges running out flat along the ground as roots
-        // (rounded, strongest at the ground, gone in a few decimetres) and on up the stem as faint ribs
-        return 1 + F.amount * fade * (0.3 - 0.15 * Fr + ridge) + 0.25 * F.amount * Math.exp(-z / (2.5 * F.heightM)) * ridge
-            + Fr * (1.1 * F.amount * Math.exp(-z / (0.45 * F.heightM)) * root ** 1.5 + 0.12 * Math.exp(-z / (3.5 * F.heightM)) * ridge);
+        if (reach > 0 && sk.ridges.length) {
+            const [extra, angle] = buttressRoot(sk.ridges, ang, z / F.heightM + (1 - exposure) * 0.45, 2 * F.amount * reach * Math.sqrt(exposure));
+            const scale = 1 + lumps + F.amount * (0.37 * exposure * ridge * fade - (0.18 + 0.49 * exposure) * fade * fade);
+            // Follow the root's length with the tiling bark as the surface turns towards the ground.
+            const [tip, dir] = joined ? rootFingers(sk.ridges, ang, z / F.heightM, exposure, angle) : [0, angle];
+            const extension = extra + tip;
+            return [scale + extension, dir, extension * tr.radii[i]! * 0.82];
+        }
+        // The original rough foot has broader roots and faint ribs running up the stem.
+        return [1 + lumps + F.amount * fade * (0.3 - 0.15 * Fr + ridge) + 0.25 * F.amount * Math.exp(-z / (2.5 * F.heightM)) * ridge
+            + Fr * (1.1 * F.amount * Math.exp(-z / (0.45 * F.heightM)) * root ** 1.5 + 0.12 * Math.exp(-z / (3.5 * F.heightM)) * ridge), ang, 0];
     } : undefined;
     // the rough foot goes round in more sides, so that its ridges and hollows show
     const trunkSides = Fr > 0 ? Math.round(lod.trunk * (1 + 0.8 * Fr)) : lod.trunk;
     tube(mb, tr.pts, tr.radii, trunkSides, tile ? (_i, l, k) => [k * stemWraps, l / tile] : (i, _l, k) => [k * 2, barkTopV * tr.pts[i]![2] / sk.stemHeight], tile ?? 1, levelFoot,
-        () => [0, 0, 0], flareShape);
+        () => [0, 0, 0], flareShape, joined, tile);
+    const stemIndices = mb.mesh.bark.length;
+    if (!joined && closeUp && exposure > 0) surfaceRoots(mb, sk, exposure, tile);
     // only the limbs are rounded between their points: on thin wood a bend shows little and costs as much
     const groups: [Branch[], number, boolean, number][] = [[sk.limbs, lod.limb, false, lod.smooth ?? 0], [sk.stubs, lod.limb, false, 0], [sk.sides, lod.side, true, 0], [sk.twigs, lod.twig, false, 0]];
     for (const [group, sideCount, isSide, smooth] of groups) {
@@ -1232,6 +1500,8 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
                 false, (j) => [0, line.sway[j]!, b.phase ?? 0]);
         }
     }
+    if (tile && bark.variation > 0) varyBark(mb.mesh, stemIndices, bark.variation, ph[0]! * 2 * Math.PI);
+    const firstLeaf = mb.mesh.positions.length / 3;
     for (const c of sk.cards) {
         if (c.keep >= lod.cards) continue;
         mb.mesh.cardPivots?.push(c.p);
@@ -1273,7 +1543,11 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         }
         for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) mb.quad(grid[r]![q]!, grid[r]![q + 1]!, grid[r + 1]![q + 1]!, grid[r + 1]![q]!, mb.mesh.leaves);
     }
-    mb.mesh.shade = crownShade(sk, mb.mesh);
+    const stemVertices = light.length;
+    light.length = mb.mesh.positions.length / 3;
+    light.fill(1, stemVertices, firstLeaf);
+    crownShade(sk, mb.mesh, light, firstLeaf);
+    mb.mesh.shade = light;
     return mb.mesh;
 }
 
@@ -1311,11 +1585,10 @@ function bin(centre: V3, p: V3): [number, number] {
     const el = Math.min(EL - 1, Math.floor((Math.asin(Math.max(-1, Math.min(1, d[2] / (r || 1)))) / Math.PI + 0.5) * EL));
     return [el * AZ + az, r];
 }
-function crownShade(sk: Skeleton, m: TreeMesh): number[] {
-    if (!sk.cards.length) return [];
+function crownShade(sk: Skeleton, m: TreeMesh, out: number[], firstLeaf: number): void {
+    if (firstLeaf === out.length) return;
     const { rmax, low } = envelope(sk);
-    const n = m.positions.length / 3, out = new Array<number>(n);
-    for (let i = 0; i < n; i++) {
+    for (let i = firstLeaf; i < out.length; i++) {
         const p: V3 = [m.positions[3 * i]!, m.positions[3 * i + 1]!, m.positions[3 * i + 2]!];
         if (p[2] < low) { out[i] = 1; continue; }   // the stem below the crown: its own light
         const [b, r] = bin(sk.centre, p), outer = rmax[b]! || r;
@@ -1324,12 +1597,11 @@ function crownShade(sk: Skeleton, m: TreeMesh): number[] {
         const under = Math.max(0, Math.min(1, 0.5 + (p[2] - sk.centre[2]) / sk.crownR));   // the underside gets sky light only
         out[i] = (1 - 0.45 * s * s * (3 - 2 * s)) * (0.85 + 0.15 * under);
     }
-    return out;
 }
 
 export function generateTree(params: TreeParams, materials: TreeMaterials, seed: number, lods: TreeLodSpec[] = DEFAULT_LODS): TreeBuild {
     const sk = buildSkeleton(params, materials.sprites, seed);
-    const meshes = lods.map((lod) => buildLod(sk, materials, lod, params.barkTopV, params.stemPath.length > 0, params.flare, params.needles.cup));
+    const meshes = lods.map((lod, index) => buildLod(sk, materials, lod, params.barkTopV, params.stemPath.length > 0, params.flare, params.needles.cup, index === 0, params.bark ?? DEFAULT_PARAMS.bark));
     let top = 0;
     const z = meshes[0]!.positions;
     for (let i = 2; i < z.length; i += 3) top = Math.max(top, z[i]!);
