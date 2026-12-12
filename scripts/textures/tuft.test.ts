@@ -41,17 +41,17 @@ test('a needle pair is stood on its sheath whichever way up its picture is', () 
     }
 });
 
-test('a shoot: bundles all round it, on the grown length above the bare wood, the older ones standing wider', () => {
+test('a shoot: a bottle brush of bundles all round it, longer than it is thick, the older ones standing wider', () => {
     const sets = [bundle(pair(256))];
     const rules = TUFTS.pine!;
-    const spec = { lean: 0, age: 3, whorl: 0, fork: 0, side: 0, bare: 0.1 };
+    const spec = { lean: 0, age: rules.years, whorl: 0, fork: 0, side: 0, bare: 0.1 };
     const geo = buildTuft(sets, rules, spec, 7);
     const again = buildTuft(sets, rules, spec, 7);
     expect(geo.leaves.length).toBe(again.leaves.length);
     expect(geo.leaves[10]!.at).toEqual(again.leaves[10]!.at);
-    // three years at about 6.5 cm, 760 bundles a metre, half left on the oldest year
-    expect(geo.leaves.length).toBeGreaterThan(70);
-    expect(geo.leaves.length).toBeLessThan(170);
+    // four years at about 8 cm, 2100 bundles a metre, a third left on the oldest year
+    expect(geo.leaves.length).toBeGreaterThan(330);
+    expect(geo.leaves.length).toBeLessThan(620);
     const bare = spec.bare * rules.cardM;
     let toViewer = 0;
     let away = 0;
@@ -60,18 +60,28 @@ test('a shoot: bundles all round it, on the grown length above the bare wood, th
         // on the shoot: near the axis, above the bare wood
         expect(Math.hypot(l.at[0], l.at[2])).toBeLessThan(0.05);
         expect(l.at[1]).toBeGreaterThan(bare - 0.005);
-        expect(l.at[1]).toBeLessThan(bare + 3 * rules.growthM * 1.3);
+        expect(l.at[1]).toBeLessThan(bare + rules.years * rules.growthM * 1.3);
         if (l.along[2] > 0.15) toViewer++;
         if (l.along[2] < -0.15) away++;
-        const third = Math.min(2, Math.floor(((l.at[1] - bare) / (3 * rules.growthM)) * 3));
+        const third = Math.min(2, Math.floor(((l.at[1] - bare) / (rules.years * rules.growthM)) * 3));
         lean[third]!.push((Math.acos(Math.min(1, l.along[1])) * 180) / Math.PI);
     }
     // built in three dimensions: as many point at the viewer as away
     expect(toViewer).toBeGreaterThan(geo.leaves.length * 0.2);
     expect(away).toBeGreaterThan(geo.leaves.length * 0.2);
     const mean = (v: number[]): number => v.reduce((s, x) => s + x, 0) / v.length;
-    // the lowest third is the oldest year: its needles stand out from the shoot, this year's lie along it
+    // the lowest third is the oldest wood: its needles stand out from the shoot, this year's lie along it
     expect(mean(lean[0]!)).toBeGreaterThan(mean(lean[2]!) + 10);
+    // a brush, not a ball: 20 to 34 cm of needled shoot (the oldest year thin), nine needle ends in ten within 6.5 cm of its axis
+    const heights = geo.leaves.map((l) => l.at[1]);
+    const long = Math.max(...heights) - Math.min(...heights);
+    const out = geo.leaves.map((l) => Math.hypot(l.at[0] + l.along[0] * 0.055, l.at[2] + l.along[2] * 0.055)).sort((a, b) => a - b);
+    const thick = out[Math.floor(out.length * 0.9)]! * 2;
+    expect(long).toBeGreaterThan(0.2);
+    expect(long).toBeLessThan(0.34);
+    expect(thick).toBeGreaterThan(0.07);
+    expect(thick).toBeLessThan(0.13);
+    expect(long).toBeGreaterThan(thick * 1.8);
     // wood under the needles: the bare foot, and a bud at the end
     expect(geo.triangles.filter((t) => t.leaf < 0).length).toBeGreaterThan(20);
     expect(geo.footTriangles).toBeGreaterThan(0);

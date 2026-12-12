@@ -1,8 +1,12 @@
 // Needle tufts: a pine's branchlets built in three dimensions out of needle bundles and drawn from the side into
-// sprites. A pine grows one shoot a year, and at the end of each a whorl of side shoots; the needles of the last two
-// or three years stand all round the shoot in a dense spiral, the older wood below is bare. A branchlet is that
+// sprites. A pine grows one shoot a year, and at the end of each a whorl of side shoots; the needles of the last three
+// or four years stand all round the shoot in a dense spiral, the older wood below is bare. A branchlet is that
 // growth run for a few years from one foot. The drawing is spray.ts': every bundle is a card with a known place and
 // pose, so the sprite gets a normal, a depth, a thickness and occlusion from the geometry, and no sunlight.
+//
+// A sprite is made for the card it is shown on: half a metre high, a branch end of one to three tufts, each a
+// bottle brush on its shoot. A whole branchlet on such a card has needles half their length, and from twenty metres
+// each of its round tufts is a flat disc.
 //
 // The sprites go where a tree generator already expects them: every sprite of the rules names its rectangle and its
 // foot in the atlas (packages/trees TreeSprite). The generator makes every card as tall as its setting says whatever
@@ -22,13 +26,13 @@ export interface TuftSpec {
     base: [number, number];
     /** Degrees the branchlet leans from the rectangle's up, to the right. */
     lean: number;
-    /** Years the leader has grown from the top of the bare wood. */
+    /** Years the leader has grown from the top of the bare foot: the needled years and the bare ones under them. */
     age: number;
-    /** Side shoots at a year's node on the leader; side shoots carry about half as many. */
+    /** Side shoots at a node of bare wood on the leader; side shoots carry about half as many. */
     whorl: number;
     /** Degrees a side shoot leaves its parent at. */
     fork: number;
-    /** A side shoot's yearly growth against its parent's. */
+    /** A side shoot's yearly growth against its parent's: its tuft is that much shorter. */
     side: number;
     /** The share of the card's height that is bare older wood below the first needles. */
     bare: number;
@@ -41,12 +45,20 @@ export interface TuftRules {
     /** Bundles on a metre of shoot, and the degrees one stands round the shoot from the one before. */
     perM: number;
     spiral: number;
-    /** Years of needles kept; the share of bundles still there and their brightness, newest year first. */
+    /** Years of needles kept; the share of bundles still there and their brightness, newest year first (the brightness at a year's middle, a line between). */
     years: number;
     keep: number[];
     tone: number[];
     /** Metres a leader grows in a year, and how much that varies. */
     growthM: number;
+    /**
+     * The share of side shoots kept at a node inside the needled length. A real shoot has a whorl at every node; the
+     * young shoots of the upper ones stand inside the brush and round it to a ball, which from afar is a disc. 0 =
+     * side shoots only where the wood is bare: every one a tuft of its own.
+     */
+    innerWhorl: number;
+    /** The widest a branch end is drawn, against the card's height, whatever its rectangle: a wide one is a plate face-on. */
+    maxWide: number;
     /**
      * A year's length on wood that has lost its needles, against a needled year's. Over 1 the tufts stand apart at
      * the ends of bare twigs, which is what a Scots pine shows; a branchlet is fitted to its rectangle by this wood
@@ -75,9 +87,11 @@ export interface TuftRules {
     /**
      * Shade inside the mass of needles, from how much of the card is covered within `radiusM` of a point: `inner` is
      * the occlusion deep inside (the outermost needles get 1), and `bake` is how much of that also goes into the
-     * colour (a sun-lit card shows no occlusion map: without it a tuft is as bright inside as at its tips).
+     * colour (a sun-lit card shows no occlusion map: without it a tuft is as bright inside as at its tips). `foot`
+     * is the colour at the card's foot against its top: the foot is the side towards the limb, the underside of the
+     * crown's shell, and a fall over the whole card is what is left of the shade when the card is twenty pixels.
      */
-    shade: { inner: number; radiusM: number; bake: number };
+    shade: { inner: number; radiusM: number; bake: number; foot: number };
     /** Light through the tuft: only where needles stand alone within `radiusM`, the outer fringe; `most` is its value there. */
     through: { radiusM: number; most: number };
     /** How strongly a side shoot's tip turns back toward the branchlet's own direction, 0 to 1. */
@@ -91,21 +105,22 @@ export interface TuftRules {
 
 export const TUFTS: Record<string, TuftRules> = {
     // Scots pine. The rectangles are the six the generator's pine settings name (packages/trees/species.json, pine,
-    // materials.sprites): whole branchlets with several tufts. Two pairs of them overlap; what lies in an overlap is
-    // left empty in both.
+    // materials.sprites). Two pairs of them overlap; what lies in an overlap is left empty in both. Every sprite is
+    // a branch end for a card of 0.5 to 0.6 m (pine/young-open's cards are 0.5 m, windswept's 0.6): the leader's
+    // tuft and none, one or two side tufts from the node under it, all in the card's plane.
     pine: {
-        name: 'pine', cardM: 0.9, perM: 760, spiral: 137.5, years: 3, keep: [1, 0.9, 0.5], tone: [1.22, 0.9, 0.62],
-        growthM: 0.065, oldWood: 0.95, growthSpread: 0.22, angle: [30, 56], angleSpread: 9, sizeSpread: 0.14, widen: 1.3, upturn: 0.6, flatten: 0.25,
-        needleGain: [0.46, 0.64, 0.86], toneSpread: 0.22, woodTone: 0.62, shade: { inner: 0.34, radiusM: 0.085, bake: 0.3 }, through: { radiusM: 0.012, most: 0.8 },
+        name: 'pine', cardM: 0.55, perM: 2100, spiral: 137.5, years: 4, keep: [1, 0.95, 0.75, 0.3], tone: [1.45, 1.05, 0.72, 0.48],
+        growthM: 0.08, innerWhorl: 0, maxWide: 0.9, oldWood: 0.4, growthSpread: 0.15, angle: [38, 66], angleSpread: 9, sizeSpread: 0.14, widen: 1.3, upturn: 0.6, flatten: 0.85,
+        needleGain: [0.74, 0.97, 1.3], toneSpread: 0.22, woodTone: 0.62, shade: { inner: 0.36, radiusM: 0.035, bake: 0.42, foot: 0.52 }, through: { radiusM: 0.012, most: 0.8 },
         twig: { colour: [112, 92, 70], newColour: [128, 118, 74], radius: 0.0019, wander: 0.1 },
         bud: { colour: [150, 92, 58], lengthM: 0.016, radiusM: 0.0042, side: 3 },
         sprites: [
-            { id: 'tuft-wide', weight: 5, rect: [0.48, 0.04, 0.76, 0.215], base: [0.615, 0.04], lean: 0, age: 6, whorl: 3, fork: 60, side: 0.85, bare: 0.03 },
-            { id: 'fan', weight: 3, rect: [0.085, 0.49, 0.325, 0.715], base: [0.2, 0.495], lean: -15, age: 6, whorl: 3, fork: 50, side: 0.8, bare: 0.04 },
-            { id: 'spire', weight: 4, rect: [0.22, 0.315, 0.385, 0.575], base: [0.3, 0.32], lean: 13.5, age: 6, whorl: 3, fork: 38, side: 0.6, bare: 0.03 },
-            { id: 'twig-a', weight: 2, rect: [0.085, 0.72, 0.245, 0.995], base: [0.098, 0.727], lean: 20, age: 6, whorl: 2, fork: 40, side: 0.65, bare: 0.04 },
-            { id: 'twig-b', weight: 2, rect: [0.245, 0.725, 0.415, 0.995], base: [0.308, 0.73], lean: 4, age: 6, whorl: 2, fork: 42, side: 0.65, bare: 0.05 },
-            { id: 'spray', weight: 2, rect: [0.59, 0.21, 0.745, 0.42], base: [0.74, 0.21], lean: -27, age: 5, whorl: 3, fork: 44, side: 0.75, bare: 0.04 },
+            { id: 'tuft-wide', weight: 5, rect: [0.48, 0.04, 0.76, 0.215], base: [0.615, 0.04], lean: 0, age: 5, whorl: 2, fork: 44, side: 0.72, bare: 0.04 },
+            { id: 'fan', weight: 3, rect: [0.085, 0.49, 0.325, 0.715], base: [0.2, 0.495], lean: -16, age: 5, whorl: 2, fork: 50, side: 0.8, bare: 0.04 },
+            { id: 'spire', weight: 4, rect: [0.22, 0.315, 0.385, 0.575], base: [0.3, 0.32], lean: 13.5, age: 5, whorl: 1, fork: 38, side: 0.58, bare: 0.05 },
+            { id: 'twig-a', weight: 2, rect: [0.085, 0.72, 0.245, 0.995], base: [0.098, 0.727], lean: 14, age: 5, whorl: 1, fork: 42, side: 0.7, bare: 0.04 },
+            { id: 'twig-b', weight: 2, rect: [0.245, 0.725, 0.415, 0.995], base: [0.308, 0.73], lean: 4, age: 5, whorl: 1, fork: 46, side: 0.75, bare: 0.05 },
+            { id: 'spray', weight: 2, rect: [0.59, 0.21, 0.745, 0.42], base: [0.74, 0.21], lean: -24, age: 5, whorl: 1, fork: 44, side: 0.75, bare: 0.04 },
         ],
     },
 };
@@ -208,13 +223,21 @@ export function buildTuft(
     };
 
     /** A shoot grown `age` years from `origin`: a year's length at a time, needles on the last years, a whorl at each node. */
-    const shoot = (origin: Vec, dir: Vec, age: number, vig: number, order: number): void => {
+    /** The colour's tone `years` back from a shoot's tip: the rules' value at the middle of each year, a line between. */
+    const toneAt = (years: number): number => {
+        const t = rules.tone;
+        const k = Math.min(t.length - 1, Math.max(0, years - 0.5));
+        const i = Math.min(t.length - 2, Math.floor(k));
+        return t.length < 2 ? t[0] ?? 1 : t[i]! + (t[i + 1]! - t[i]!) * (k - i);
+    };
+
+    const shoot = (origin: Vec, dir: Vec, age: number, vig: number, order: number, grow = 1): void => {
         let p = origin;
         let d = unit(dir);
         let azimuth = woodRand() * Math.PI * 2;
         for (let y = age; y >= 1; y--) {
             const segAge = y - 1; // years since this length grew
-            const len = rules.growthM * (1 + jitter(rules.growthSpread)) * (segAge === 0 ? 0.85 : segAge >= rules.years ? rules.oldWood * vig : 1);
+            const len = rules.growthM * (1 + jitter(rules.growthSpread)) * (segAge === 0 ? 0.85 * grow : segAge >= rules.years ? rules.oldWood * vig : grow);
             const steps = 5;
             const pts: Vec[] = [p];
             const dirs: Vec[] = [];
@@ -247,28 +270,37 @@ export function buildTuft(
                     const toShoot = rad(Math.max(12, (rules.angle[0] + (rules.angle[1] - rules.angle[0]) * share + needleJitter(rules.angleSpread)) * close));
                     const m = unit(add(mul(axis, Math.cos(toShoot)), mul(radial, Math.sin(toShoot))));
                     const scale = (1 + needleJitter(rules.sizeSpread)) * (segAge === 0 ? 0.92 : 1);
-                    bundle(add(at, mul(radial, radius * 0.7)), turn(m, radial, rad(needleJitter(8))), scale, (rules.tone[segAge] ?? 0.9) * (1 + needleJitter(rules.toneSpread)));
+                    bundle(add(at, mul(radial, radius * 0.7)), turn(m, radial, rad(needleJitter(8))), scale, toneAt(segAge + 1 - s) * (1 + needleJitter(rules.toneSpread)));
                 }
             }
             p = pts[steps]!;
             if (y > 1) {
                 // the node: a whorl of side shoots, each a year younger than what is left of this one
-                const want = order === 0 ? spec.whorl : spec.whorl * 0.5;
+                const want = (order === 0 ? spec.whorl : spec.whorl * 0.5) * (segAge < rules.years ? rules.innerWhorl : 1);
                 const sides = Math.max(0, Math.floor(want + woodRand()) - (order > 1 ? 1 : 0));
                 const [inPlane, out] = frame(d);
-                const start = woodRand() * Math.PI * 2;
+                // flat rules: the side shoots to the left and right in the card's plane, none at the viewer
+                const start = rules.flatten > 0.5 ? (woodRand() < 0.5 ? 0 : Math.PI) : woodRand() * Math.PI * 2;
                 for (let k = 0; k < sides; k++) {
-                    const az = start + (k / sides) * Math.PI * 2 + jitter(0.4);
-                    // side shoots lean into the card's plane, left and right
-                    const radial = unit(add(mul(inPlane, Math.cos(az)), mul(out, Math.sin(az) * (1 - rules.flatten))));
-                    const fork = rad(spec.fork + jitter(9));
-                    const way = unit(add(mul(d, Math.cos(fork)), mul(radial, Math.sin(fork))));
                     const sideVig = vig * spec.side * (1 + jitter(0.12));
-                    // a side shoot that would grow out of the card's room is not there: about where its end would be
-                    const reach = rules.growthM * (Math.min(y - 1, rules.years) + Math.max(0, y - 1 - rules.years) * rules.oldWood * sideVig) * 0.9;
-                    const end = add(p, mul(unit(add(way, mul(main, rules.upturn * 0.4))), reach));
-                    if (woodRoom && !woodRoom(end[0], end[1])) continue;
-                    shoot(p, way, y - 1, sideVig, order + 1);
+                    const sideGrow = grow * spec.side * (1 + jitter(0.1));
+                    const fork = rad(spec.fork + jitter(9));
+                    const turned = jitter(0.4);
+                    // a side shoot that would grow out of the card's room goes to the other side, or is not there
+                    for (const flip of [0, Math.PI]) {
+                        const az = start + (k / sides) * Math.PI * 2 + turned + flip;
+                        const radial = unit(add(mul(inPlane, Math.cos(az)), mul(out, Math.sin(az) * (1 - rules.flatten))));
+                        const way = unit(add(mul(d, Math.cos(fork)), mul(radial, Math.sin(fork))));
+                        const reach = rules.growthM * (Math.min(y - 1, rules.years) * sideGrow + Math.max(0, y - 1 - rules.years) * rules.oldWood * sideVig) * 0.9;
+                        const run = unit(add(way, mul(main, rules.upturn * 0.4)));
+                        // about where it would run: a third, two thirds and all of its length
+                        if (woodRoom && [1 / 3, 2 / 3, 1].some((t) => !woodRoom(p[0] + run[0] * reach * t, p[1] + run[1] * reach * t))) {
+                            if (sides > 1) break; // its place on the other side is another's
+                            continue;
+                        }
+                        shoot(p, way, y - 1, sideVig, order + 1, sideGrow);
+                        break;
+                    }
                 }
             }
         }
@@ -320,8 +352,11 @@ function room(rules: TuftRules, specs: TuftSpec[], i: number): { box: [number, n
     const toM = (u: number, v: number): [number, number] => [(u - s.base[0]) * perV, (v - s.base[1]) * perV];
     const [x0, y0] = toM(u0, v0);
     const [x1, y1] = toM(u1, v1);
+    // no wider than the rules allow, the foot in the middle of what is left where the rectangle gives the room
+    const wide = rules.maxWide * rules.cardM;
+    const left = Math.max(x0, Math.min(-wide / 2, x1 - wide));
     return {
-        box: [x0, y0, x1, y1],
+        box: [left, y0, Math.min(x1, left + wide), y1],
         keepOut: overlaps(specs, i).map(([a, b, c, d]) => [...toM(a, b), ...toM(c, d)] as [number, number, number, number]),
     };
 }
@@ -395,7 +430,8 @@ function shadeMass(sp: Sprite, rules: TuftRules, pxPerM: number): void {
         const deep = smooth(0.18, 0.8, mass.d[i]!);
         sp.ao.d[i] = 1 - (1 - rules.shade.inner) * deep;
         sp.thickness.d[i] = 1 - rules.through.most * (1 - smooth(0.2, 0.6, near.d[i]!));
-        const dim = 1 - rules.shade.bake * deep;
+        const up = 1 - Math.floor(i / w) / h; // 0 at the card's foot, 1 at its top
+        const dim = (1 - rules.shade.bake * deep) * (rules.shade.foot + (1 - rules.shade.foot) * smooth(0.08, 0.8, up));
         for (let c = 0; c < 3; c++) sp.albedo.ch[c]!.d[i] = srgb(lin(sp.albedo.ch[c]!.d[i]!) * dim);
     }
 }
