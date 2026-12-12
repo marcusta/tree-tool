@@ -884,6 +884,18 @@ namespace TreeTool.LabApp
             }
         }
 
+        Label buildLabel;
+
+        /// <summary>Which commit the generator is from, or in amber what of this build is behind the repo and the
+        /// picture library (the whole of it, with the command that helps, as the tooltip).</summary>
+        void ShowBuild()
+        {
+            if (buildLabel == null) return;
+            buildLabel.text = app.BuildShort;
+            buildLabel.tooltip = app.BuildLine;
+            buildLabel.EnableInClassList("tl-build--stale", app.BuildStale || app.NewControls);
+        }
+
         void BuildStatusBar()
         {
             var bar = El("tl-bar tl-status", root);
@@ -895,6 +907,9 @@ namespace TreeTool.LabApp
             bar.Add(budgetField);
             overLabel = Text("", "tl-over", bar);
             El("tl-spacer", bar);
+            buildLabel = Text("", "tl-build", bar);
+            app.BuildChanged += ShowBuild;
+            ShowBuild();
             Text("wood dark, leaves light", "tl-label-3", bar).style.marginRight = 10;
             Btn("Details", () => ShowHide(detailsSheet), "tl-ghost", bar, "The last build's times and numbers");
         }

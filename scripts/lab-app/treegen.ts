@@ -8,6 +8,10 @@
 //       `tree` the mesh buffers scripts/lab-link/tree.ts packs ("TLL2": header JSON, then the meshes).
 //         { "cmd": "controls" }                        species with presets (each with `available`: its bark and leaf
 //                                                      pictures are here, and `missing`), the slider groups, the lab's views
+//         { "cmd": "about" }                           whether this build is behind: the commit its generator is from
+//                                                      and which of the generator's files changed in the repo since
+//                                                      (treegen.json beside the program, written by build.ts), the
+//                                                      species whose pictures differ from the library's; `line` in words
 //         { "cmd": "values", "recipe": {..} }          the recipe's value for every slider, and the tree's measures
 //                                                      as it builds (what the size questions are pre-filled with)
 //         { "cmd": "fit", "recipe": {..}, "size": {..} }   size first (size.ts): the recipe for a tree of the asked
@@ -24,7 +28,7 @@
 //   treegen <species>/<preset> ...        the agent's command: see scripts/lab-app/client.ts
 //
 // A recipe is { species, preset, seed, set } (scripts/lab-link/tree.ts).
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 // @ts-expect-error the export script's own text, not the module: its shadow level is read from it (tree.ts)
 import engineText from '../engine.ts' with { type: 'text' };
@@ -59,6 +63,83 @@ function modelsDir(): string {
     const beside = path.join(path.dirname(process.execPath), 'models');
     if (existsSync(beside)) return beside;
     return path.resolve(import.meta.dir, '..', '..', '..', 'tree-tool-models', 'models');
+}
+
+// ---- whether this build is behind the repo and the picture library ----
+
+/** What build.ts writes beside the treegen.exe it places (treegen.json): the commit the generator was built from, its
+ *  input files with their hashes, the repo and the picture library it came from. */
+type Stamp = { commit: string; uncommitted: string[]; builtAt: string; repo: string; library: string; inputs: Record<string, string> };
+
+function stamp(): Stamp | null {
+    const file = path.join(path.dirname(process.execPath), 'treegen.json');
+    try { return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as Stamp : null; } catch { return null; }
+}
+
+const hashes = new Map<string, { key: string; hash: string }>();
+/** A file's content hash, read again only when its size or write time changed. */
+function hashOf(file: string): string | null {
+    if (!existsSync(file)) return null;
+    const s = statSync(file), key = `${s.size}:${s.mtimeMs}`, known = hashes.get(file);
+    if (known?.key === key) return known.hash;
+    const hash = Bun.hash(readFileSync(file)).toString(16);
+    hashes.set(file, { key, hash });
+    return hash;
+}
+
+/** The picture files of each species in a folder of species folders, as build.ts copies them. */
+function pictureFiles(dir: string): Map<string, string[]> {
+    const out = new Map<string, string[]>();
+    if (!existsSync(dir)) return out;
+    for (const sp of readdirSync(dir)) {
+        const d = path.join(dir, sp);
+        if (!statSync(d).isDirectory()) continue;
+        const files = readdirSync(d).filter(f => f.startsWith(sp) && /\.(png|jpg|json)$/i.test(f));
+        if (files.length) out.set(sp, files.sort());
+    }
+    return out;
+}
+
+/** The commit a repo's HEAD names, read from .git without git. */
+function headOf(repo: string): string | null {
+    try {
+        const git = path.join(repo, '.git'), head = readFileSync(path.join(git, 'HEAD'), 'utf8').trim();
+        if (!head.startsWith('ref: ')) return head.slice(0, 7);
+        const ref = head.slice(5), loose = path.join(git, ref);
+        if (existsSync(loose)) return readFileSync(loose, 'utf8').trim().slice(0, 7);
+        const packed = readFileSync(path.join(git, 'packed-refs'), 'utf8').split(/\r?\n/).find(l => l.endsWith(' ' + ref));
+        return packed ? packed.slice(0, 7) : null;
+    } catch { return null; }
+}
+
+/** This build against the repo it was built from and the picture library: which commit its generator is from,
+ *  which of the generator's files have changed in the repo since, and the species whose pictures here differ from
+ *  the library's. `line` says it in words, with the command that brings the build up to date. */
+function about() {
+    const st = stamp(), here = modelsDir().replace(/\\/g, '/');
+    const library = (st?.library ?? (process.execPath.endsWith('treegen.exe') ? '' : path.resolve(import.meta.dir, '..', '..', '..', 'tree-tool-models', 'models'))).replace(/\\/g, '/');
+    const changed = st && existsSync(st.repo) ? Object.entries(st.inputs).filter(([f, h]) => hashOf(path.join(st.repo, f)) !== h).map(([f]) => f) : [];
+    const differ: string[] = [];
+    if (library && existsSync(library) && path.resolve(library) !== path.resolve(here)) {
+        const mine = pictureFiles(here), theirs = pictureFiles(library);
+        for (const sp of new Set([...mine.keys(), ...theirs.keys()])) {
+            const a = mine.get(sp) ?? [], b = theirs.get(sp) ?? [];
+            if (a.join('|') !== b.join('|') || a.some(f => hashOf(path.join(here, sp, f)) !== hashOf(path.join(library, sp, f)))) differ.push(sp);
+        }
+    }
+    const repoNow = st && existsSync(st.repo) ? headOf(st.repo) : null;
+    const generator = { commit: st ? st.commit + (st.uncommitted.length ? '+' : '') : 'working tree', builtAt: st?.builtAt ?? '', uncommitted: st?.uncommitted ?? [], repo: st?.repo ?? '', repoNow, changed, stale: changed.length > 0 };
+    const pics = { here, library, differ, stale: differ.length > 0 };
+    const stale = generator.stale || pics.stale;
+    const dir = path.dirname(process.execPath).replace(/\\/g, '/');
+    const parts = [
+        generator.stale ? `the generator is from ${generator.commit}, and ${changed.length} of its files changed in ${st!.repo} since (${changed.slice(0, 4).join(', ')}${changed.length > 4 ? ', ...' : ''})` : '',
+        pics.stale ? `its pictures differ from the library's (${library}) for ${differ.join(', ')}` : '',
+    ].filter(Boolean);
+    const line = stale
+        ? `This lab build (${dir}) is out of date: ${parts.join('; ')}. Bring it up to date: cd ${st?.repo ?? 'D:/tree-tool'} && bun scripts/lab-app/build.ts --refresh --out "${dir}"`
+        : `This lab build is up to date: generator ${generator.commit}${library ? ', pictures as the library\'s' : ''}.`;
+    return { ok: true, stale, line, generator, pictures: pics };
 }
 
 // ---- what the tree's materials are made from: scripts/engine.ts' tree.json, with the pictures where they lie ----
@@ -227,6 +308,7 @@ function exportTree(req: Request) {
 function answer(req: Request): Uint8Array | object {
     switch (req.cmd) {
         case 'controls': return controls();
+        case 'about': return about();
         case 'values': return values(checkRecipe(req.recipe));
         case 'sets': return { sets: setsFor(req.views ?? [], { maxPx: req.maxPx || undefined, still: req.still }) };
         case 'tree': return tree(req);
@@ -236,7 +318,7 @@ function answer(req: Request): Uint8Array | object {
             if (!fit) throw Error('fit needs size: { heightM?, crownWidthM?, branchesFromM? }, at least one of them');
             return { ok: true, recipe: fit.recipe, rows: fit.rows, derived: fit.derived, built: fit.built, normal: fit.normal, rounds: fit.rounds, ms: fit.ms };
         }
-        default: throw Error(`No command '${req.cmd}' (controls, values, sets, tree, export, fit)`);
+        default: throw Error(`No command '${req.cmd}' (controls, about, values, sets, tree, export, fit)`);
     }
 }
 

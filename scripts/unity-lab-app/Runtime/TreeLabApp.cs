@@ -52,6 +52,13 @@
 //                     tree in the app's own look (/look), written to outDir/camera-<name>.png
 //   POST /prefab      {}: the built prefab the app was given to compare with, in the shown tree's place
 //   GET  /print       what stands in the lab, as lines (meshes, LOD group, material values)
+//   GET  /build       whether this build is behind (asked now): the commit its generator is from, which of the
+//                     generator's files changed in the repo since, the species whose pictures differ from the library's,
+//                     and `line` in words with the command that brings it up to date. /status carries the last answer
+//                     as `build` (asked again every 20 s).
+//   POST /reload      {}: the generator program started again from treegen.exe and the shown tree built again: what
+//                     build.ts --refresh asks of a running app after it has put a new generator and pictures beside it.
+//                     The panel keeps the sliders it started with: newControls says there are others now (a restart shows them).
 //   POST /save        { recipe, out, name? }: the tree exported for Unity 6 by the generator's own writers
 //   POST /quit        {}
 // A POST needs the header X-Tree-Lab (any value): a web page of another origin cannot send it.
@@ -73,6 +80,9 @@ using Debug = UnityEngine.Debug;
 
 namespace TreeTool.LabApp
 {
+    [Serializable] public class AboutGenerator { public string commit; public bool stale; public string[] changed; }
+    [Serializable] public class AboutPictures { public bool stale; public string[] differ; }
+    [Serializable] public class About { public bool ok, stale; public string line, error; public AboutGenerator generator; public AboutPictures pictures; }
     [Serializable] public class ShowMs { public float fit, generator, measure, tangents, pack, pipe, wait, textures, materials, meshes, objects, frame, picture, total; }
     [Serializable] public class ShowResult
     {
@@ -122,6 +132,18 @@ namespace TreeTool.LabApp
         public string ShownRecipe { get; private set; } = "";
         public ShowResult Last { get; private set; }
         public string ControlsJson { get; private set; }
+
+        /// <summary>The generator's `about` (null until it answers): whether this build is behind the repo and the picture
+        /// library. BuildShort: a few words for the panel; BuildLine: the whole of it, with the command that helps.</summary>
+        public string BuildJson { get; private set; }
+        public bool BuildStale { get; private set; }
+        public string BuildShort { get; private set; } = "";
+        public string BuildLine { get; private set; } = "";
+        /// <summary>A /reload brought sliders the panel does not have (it builds them once): a restart shows them.</summary>
+        public bool NewControls { get; private set; }
+        public event Action BuildChanged;
+        float nextAbout;
+        bool aboutAsked;
         public event Action<ShowResult> Shown;
         /// <summary>The look as it is now; changed with SetLook (the panel's switches and POST /look).</summary>
         public Look Look { get; private set; } = new Look();
@@ -297,6 +319,7 @@ namespace TreeTool.LabApp
             // picture in the app's first frames finds HDRP's own targets without a size
             if (++frames > 4 && (Application.isBatchMode || Screen.width > 0))
                 while (mainQueue.TryDequeue(out var a)) a();
+            if (Time.unscaledTime > nextAbout && !aboutAsked) { nextAbout = Time.unscaledTime + 20f; AskAbout(); }
             var rot = Quaternion.Euler(viewPitch, viewYaw, 0f);
             if (view.rect != ViewRect) view.rect = ViewRect;
             view.fieldOfView = viewFov;
@@ -456,7 +479,7 @@ namespace TreeTool.LabApp
 
         // ---- the generator program ----
 
-        void StartGenerator()
+        void StartGenerator(bool again = false)
         {
             var dir = Path.GetDirectoryName(Application.dataPath);
             var candidates = new[] { Arg("-treelab-gen"), Environment.GetEnvironmentVariable("TREE_LAB_GEN"), Path.Combine(dir, "treegen.exe"), Path.Combine(dir, "TreeLabApp", "treegen.exe") };
@@ -472,7 +495,68 @@ namespace TreeTool.LabApp
             gen.ErrorDataReceived += (_, e) => { if (!string.IsNullOrEmpty(e.Data)) Debug.LogWarning("[treegen] " + e.Data); };
             gen.BeginErrorReadLine();
             // the control list is asked for once, off the main thread; the panel is built when it is here
-            work.Add(() => { var json = Encoding.UTF8.GetString(Ask("{\"cmd\":\"controls\"}")); mainQueue.Enqueue(() => ControlsJson = json); });
+            if (!again) work.Add(() => { var json = Encoding.UTF8.GetString(Ask("{\"cmd\":\"controls\"}")); mainQueue.Enqueue(() => ControlsJson = json); });
+        }
+
+        /// <summary>The generator asked whether this build is behind, off the main thread.</summary>
+        void AskAbout()
+        {
+            aboutAsked = true;
+            work.Add(() => { var json = AboutNow(); mainQueue.Enqueue(() => { aboutAsked = false; SetAbout(json); }); });
+        }
+
+        string AboutNow()
+        {
+            try { return Encoding.UTF8.GetString(Ask("{\"cmd\":\"about\"}")); }
+            catch (Exception e) { return "{\"ok\":false,\"error\":" + Quote(e.Message) + "}"; }
+        }
+
+        void SetAbout(string json)
+        {
+            About a = null;
+            try { a = JsonUtility.FromJson<About>(json); } catch { /* not JSON */ }
+            if (a == null || !a.ok)
+            {
+                // a generator from before `about`, or none running
+                var old = a != null && (a.error ?? "").Contains("No command 'about'");
+                BuildStale = old;
+                BuildShort = old ? "Out of date: generator" : "";
+                BuildLine = old ? "This lab build's generator is older than the check for an out-of-date build: bring it up to date with bun scripts/lab-app/build.ts --refresh --out <this folder> (in the tree-tool repo)." : (a?.error ?? "");
+            }
+            else
+            {
+                BuildStale = a.stale;
+                var what = new List<string>();
+                if (a.generator != null && a.generator.stale) what.Add("generator");
+                if (a.pictures != null && a.pictures.stale) what.Add("pictures: " + string.Join(", ", a.pictures.differ));
+                BuildShort = a.stale ? "Out of date: " + string.Join("; ", what) : "Generator " + a.generator?.commit;
+                BuildLine = a.line;
+            }
+            if (NewControls) { BuildShort += (BuildShort == "" ? "" : " · ") + "new sliders: restart"; BuildLine += " New sliders came with the last reload: restart the app to see them."; }
+            BuildJson = json;
+            BuildChanged?.Invoke();
+        }
+
+        /// <summary>The generator started again from its file (build.ts --refresh has put a new one there) and the shown
+        /// tree built again with it and with the pictures as they are now. Off the main thread.</summary>
+        string Reload()
+        {
+            var before = ControlsJson;
+            lock (genLock)
+            {
+                try { if (gen != null && !gen.HasExited) { gen.Kill(); gen.WaitForExit(5000); } } catch { /* gone */ }
+                gen = null;
+                StartGenerator(true);
+            }
+            var controls = Encoding.UTF8.GetString(Ask("{\"cmd\":\"controls\"}"));
+            if (before != null && controls != before) NewControls = true;
+            string error = null;
+            var recipe = OnMain(() => ShownRecipe);
+            if (!string.IsNullOrEmpty(recipe)) { try { Show("{\"recipe\":" + recipe + "}"); } catch (Exception e) { error = e.Message; } }
+            var about = AboutNow();
+            OnMain(() => { SetAbout(about); return 0; });
+            return "{\"ok\":true,\"reshown\":" + (!string.IsNullOrEmpty(recipe) && error == null ? "true" : "false") + (error != null ? ",\"error\":" + Quote(error) : "") +
+                ",\"newControls\":" + (NewControls ? "true" : "false") + ",\"build\":" + about + "}";
         }
 
         /// <summary>One request to the generator, its answer's bytes. Any thread; one at a time.</summary>
@@ -708,13 +792,15 @@ namespace TreeTool.LabApp
         {
             switch (path)
             {
-                case "status": return OnMain(() => JsonUtility.ToJson(new StatusReply
+                case "status": return OnMain(() => WithBuild(JsonUtility.ToJson(new StatusReply
                 {
                     unity = Application.unityVersion, batchMode = Application.isBatchMode, focused = Application.isFocused, pointerDowns = TreeLabPanel.PointerDowns, startMs = startMs, generator = genPath.Replace('\\', '/'),
                     tree = GameObject.Find(TreeLabCore.TreeRoot) is GameObject root && root.transform.childCount > 0 ? root.transform.GetChild(0).name : "",
                     recipe = ShownRecipe, last = Last?.ms, levels = Last?.levels, fit = Last?.fit, built = Last?.built, look = Look, kept = Kept,
                     view = NowView(),
-                }));
+                })));
+                case "build": { var json = AboutNow(); OnMain(() => { SetAbout(json); return 0; }); return json; }
+                case "reload": return Reload();
                 case "controls": return Encoding.UTF8.GetString(Ask("{\"cmd\":\"controls\"}"));
                 case "values": return Encoding.UTF8.GetString(Ask(WithCmd("values", body)));
                 case "show": return Show(body);
@@ -789,9 +875,12 @@ namespace TreeTool.LabApp
                     return "{\"ok\":true,\"file\":" + Quote(file.Replace('\\', '/')) + "}";
                 }
                 case "quit": return "{\"ok\":true}";
-                default: throw new Exception($"no /{path} here (status, controls, values, show, shoot, look, gallery, keep, compare, panel, view, input, screenshot, prefab, print, save, quit)");
+                default: throw new Exception($"no /{path} here (status, build, reload, controls, values, show, shoot, look, gallery, keep, compare, panel, view, input, screenshot, prefab, print, save, quit)");
             }
         }
+
+        /// <summary>The status with the last `about` in it as `build`.</summary>
+        string WithBuild(string status) => BuildJson == null ? status : status.Substring(0, status.LastIndexOf('}')) + ",\"build\":" + BuildJson + "}";
 
         /// <summary>A request body (a JSON object) as a request to the generator.</summary>
         static string WithCmd(string cmd, string body)

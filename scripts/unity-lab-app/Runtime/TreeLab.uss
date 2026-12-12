@@ -19,6 +19,7 @@
     --danger: #ff6b5e;
     --danger-bg: rgba(255, 107, 94, 0.16);
     --ok: #6ccf7f;
+    --warn: #f0b44c;
     color: var(--text);
     font-size: 13px;
 }
@@ -738,3 +739,7 @@
 .tl .tl-check .unity-toggle__text {
     color: var(--text-2);
 }
+
+/* the status bar's build line: the generator's commit, or in amber what of this build is out of date */
+.tl .tl-build { color: var(--text-3); font-size: 11px; margin-right: 12px; }
+.tl .tl-build--stale { color: var(--warn); -unity-font-style: bold; }

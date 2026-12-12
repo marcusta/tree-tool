@@ -42,6 +42,10 @@
 //   --port <n>        the app's port (default 5194, or TREE_LAB_PORT)
 //   --app <exe>       start the app when none answers (default: TreeLab.exe beside this program)
 //   --headless        when starting it: no window (-batchmode); with --exit it is closed again after the command
+//
+// Every command that talks to the app first asks it whether its build is behind (GET /build): a generator older than
+// the repo's, or pictures that differ from the library's. If so it prints one line saying what and how to bring it up
+// to date (build.ts --refresh) to stderr, and the reply carries it as `outOfDate`.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { checkRecipe, type Recipe } from '../lab-link/tree';
@@ -115,6 +119,18 @@ export async function client(args: string[]): Promise<number> {
     }
 
 
+    // a picture taken with old parts must not pass unseen
+    let outOfDate: string | null = null;
+    if (command !== 'quit') {
+        try {
+            const r = await fetch(`${base}/build`, { signal: AbortSignal.timeout(60_000) });
+            const b = await r.json() as { ok?: boolean; stale?: boolean; line?: string; error?: string };
+            if (b.ok && b.stale) outOfDate = b.line ?? 'this lab build is out of date';
+            else if (!b.ok && /no \/build here/.test(b.error ?? '')) outOfDate = `the tree lab app on port ${port} is older than the check for an out-of-date build: bring it up to date (bun scripts/lab-app/build.ts --refresh --out <its folder>, or a player build)`;
+        } catch { /* no answer: the command's own call says so */ }
+        if (outOfDate) console.error(`[treegen] ${outOfDate}`);
+    }
+
     let reply: any;
     try {
         if (command === 'status' || command === 'controls') reply = await call(command);
@@ -181,6 +197,7 @@ export async function client(args: string[]): Promise<number> {
             for (let i = 0; i < 100 && await up(); i++) await Bun.sleep(100);   // until it no longer answers
         }
     }
+    if (outOfDate && reply && typeof reply === 'object' && !Array.isArray(reply)) reply = { ...reply, outOfDate };
     console.log(JSON.stringify(reply, null, 1));
     return reply?.ok === false ? 1 : 0;
 }

@@ -202,6 +202,34 @@ In the editor the app also runs in play mode in `Assets/TreeToolLabApp/TreeLabAp
 
 The folder `Builds/TreeLab` is the whole program: copy or zip it.
 
+### Keep a build up to date (for every session that judges trees in it)
+
+A build carries its own generator (`treegen.exe`) and its own copy of the pictures (`models/`). Both go out of date
+when someone changes the generator or installs pictures into the library, and the build shows nothing of it unless
+it is refreshed. So:
+
+- **After a change in `packages/trees` (or anything else `treegen.ts` is built from), or an install into the picture
+  library (`../tree-tool-models/models`), refresh the build you judge in before you take a picture:**
+
+  ```
+  bun scripts/lab-app/build.ts --refresh [--out <the player's folder>]
+  ```
+
+  No Unity: the generator is built again and put beside the player, the build's pictures are made the library's
+  (changed files copied, files the library no longer has taken away), and an app running from that folder loads
+  both at once (POST `/reload`: the generator started again, the shown tree built again). About 2 s on this machine.
+  New sliders show in a running app's panel only after a restart; a change in `scripts/unity-lab-app` still needs a
+  player build (`--player`).
+- **Do not keep a private copy of the player with pictures of its own.** Judge in a refreshed build; if you need
+  another copy, refresh it the same way (`--out`), or start it with `-treelab-textures <the library's folder>` so it
+  reads the library's pictures itself.
+- **A build says when it is behind.** `build.ts` writes `treegen.json` beside `treegen.exe` (the commit, the
+  generator's input files and their hashes, the repo, the library). The generator compares against them when asked:
+  `GET /build` (and `/status`'s `build`, asked again every 20 s) tells the commit, which of the generator's files have
+  changed in the repo since, and the species whose pictures differ from the library's, with the refresh command. The
+  panel's status bar shows the commit, or in amber what is out of date. `treegen <command>` prints a
+  `[treegen] This lab build ... is out of date` line to stderr and puts it in the reply as `outOfDate`.
+
 ## The agent's command
 
 ```
@@ -224,8 +252,8 @@ fixed shots), as built into the program: `treegen views` lists them.
 
 ## The API
 
-`GET /status`, `GET /controls`, `GET /print`; `POST /values`, `/show`, `/shoot`, `/look`, `/gallery`, `/keep`, `/compare`, `/panel`, `/view`, `/input`, `/screenshot`, `/save`, `/prefab`,
-`/quit` with a JSON object as body and the header `X-Tree-Lab` (any value). The list with every field is at the top of
+`GET /status`, `GET /build`, `GET /controls`, `GET /print`; `POST /values`, `/show`, `/shoot`, `/look`, `/gallery`, `/keep`, `/compare`, `/panel`, `/view`, `/input`, `/screenshot`, `/save`, `/prefab`,
+`/reload`, `/quit` with a JSON object as body and the header `X-Tree-Lab` (any value). The list with every field is at the top of
 `scripts/unity-lab-app/Runtime/TreeLabApp.cs`.
 
 ```
