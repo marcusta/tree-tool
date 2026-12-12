@@ -6,7 +6,8 @@
 //       The app (scripts/unity-lab-app) starts this and speaks to it over stdin and stdout. One request per line, as
 //       JSON; one answer per request: its byte length (u32, little-endian), then the bytes. An answer is JSON, or for
 //       `tree` the mesh buffers scripts/lab-link/tree.ts packs ("TLL2": header JSON, then the meshes).
-//         { "cmd": "controls" }                        species with presets, the slider groups, the lab's views
+//         { "cmd": "controls" }                        species with presets (each with `available`: its bark and leaf
+//                                                      pictures are here, and `missing`), the slider groups, the lab's views
 //         { "cmd": "values", "recipe": {..} }          the recipe's value for every slider, and the tree's measures
 //                                                      as it builds (what the size questions are pre-filled with)
 //         { "cmd": "fit", "recipe": {..}, "size": {..} }   size first (size.ts): the recipe for a tree of the asked
@@ -65,12 +66,30 @@ function modelsDir(): string {
 const REQUIRED = { leaf: '.png', leafNormal: '-normal.png', leafRough: '-rough.png', bark: '-bark.jpg', barkNormal: '-bark-normal.jpg', barkRough: '-bark-rough.png' };
 const OPTIONAL = { leafAo: '-ao.png', leafTrans: '-trans.png', barkAo: '-bark-ao.jpg', barkHeight: '-bark-height.png' };
 
+/** The pictures a species needs (bark and leaves: REQUIRED) that are not where this program looks for them, by full
+ *  path; none missing: the species can be drawn. Read from the files each time, so a species whose pictures come in
+ *  (scripts/textures/intake.ts, then the build copies them beside the program) is drawn without a change here. */
+function missingPictures(speciesId: string): string[] {
+    const dir = path.join(modelsDir(), speciesId);
+    return Object.values(REQUIRED).map(tail => path.join(dir, speciesId + tail).replace(/\\/g, '/')).filter(f => !existsSync(f));
+}
+
+/** A species that cannot be drawn here stops a request with what is missing and where it was looked for. */
+function requireDrawable(speciesId: string) {
+    const missing = missingPictures(speciesId);
+    if (!missing.length) return;
+    const can = Object.keys(controlList().species).filter(id => !missingPictures(id).length);
+    throw Error(`'${speciesId}' cannot be drawn here: ${missing.length} of its ${Object.keys(REQUIRED).length} bark and leaf pictures are missing ` +
+        `(${missing.map(f => path.basename(f)).join(', ')}), looked for in ${path.join(modelsDir(), speciesId).replace(/\\/g, '/')}. ` +
+        `Species that can be drawn: ${can.join(', ') || 'none'}.`);
+}
+
 function pictures(speciesId: string): Record<keyof typeof REQUIRED, string> & Partial<Record<keyof typeof OPTIONAL, string>> {
+    requireDrawable(speciesId);
     const dir = path.join(modelsDir(), speciesId), out: Record<string, string> = {};
     for (const [key, tail] of Object.entries({ ...REQUIRED, ...OPTIONAL })) {
         const file = path.join(dir, speciesId + tail);
         if (existsSync(file)) out[key] = file.replace(/\\/g, '/');
-        else if (key in REQUIRED) throw Error(`No ${file}: the species' pictures are missing (--textures names the folder of species folders)`);
     }
     return out as ReturnType<typeof pictures>;
 }
@@ -97,7 +116,9 @@ type Request = { cmd: string; recipe?: unknown; seed?: number; size?: Size; view
 /** The recipe a request builds: its own, or with `size` the one fitted to the asked measures. */
 function resolve(req: Request): { recipe: Recipe; fit: Fit | null } {
     // seed: this seed in place of the recipe's (the app's seed gallery asks for one recipe at many seeds)
-    const given = checkRecipe(Number.isInteger(req.seed) && req.recipe && typeof req.recipe === 'object' ? { ...req.recipe, seed: req.seed } : req.recipe), fit = fitSize(given, req.size);
+    const given = checkRecipe(Number.isInteger(req.seed) && req.recipe && typeof req.recipe === 'object' ? { ...req.recipe, seed: req.seed } : req.recipe);
+    requireDrawable(given.species);   // before the fit's rounds: a tree that cannot be drawn is not fitted either
+    const fit = fitSize(given, req.size);
     return { recipe: fit?.recipe ?? given, fit };
 }
 const fitOut = (fit: Fit | null) => fit && { rows: fit.rows, derived: fit.derived, rounds: fit.rounds, ms: fit.ms };
@@ -105,7 +126,9 @@ const fitOut = (fit: Fit | null) => fit && { rows: fit.rows, derived: fit.derive
 function controls() {
     const list = controlList();
     return {
-        species: Object.entries(list.species).map(([id, s]) => ({ id, name: s.name, presets: s.presets })),
+        // every species, each with whether its pictures are here (the app lists only those that are) and if not which
+        species: Object.entries(list.species).map(([id, s]) => { const missing = missingPictures(id); return { id, name: s.name, presets: s.presets, available: !missing.length, missing }; }),
+        pictures: modelsDir().replace(/\\/g, '/'),
         groups: list.groups,
         questions: QUESTIONS, scaleViews: SCALE_VIEWS,
         views: viewList().map(v => { const shot = setsFor([v.view])[0]!.shots[0]!; return { ...v, from: shot.from, at: shot.at }; }),

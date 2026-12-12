@@ -31,12 +31,12 @@ using UnityEngine.UIElements;
 
 namespace TreeTool.LabApp
 {
-    [Serializable] class SpeciesInfo { public string id, name; public string[] presets; }
+    [Serializable] class SpeciesInfo { public string id, name; public string[] presets; public bool available; public string[] missing; }
     [Serializable] class Control { public string path, label, hint; public float min, max, step; }
     [Serializable] class ControlGroup { public string title; public Control[] controls; }
     [Serializable] class ViewInfo { public string view, set, shot; public float fov; public float[] from, at; }
     [Serializable] class Question { public string key, label, unit, hint, param; public float min, max, step; }
-    [Serializable] class ControlList { public SpeciesInfo[] species; public ControlGroup[] groups; public Question[] questions; public ViewInfo[] views; }
+    [Serializable] class ControlList { public string pictures; public SpeciesInfo[] species; public ControlGroup[] groups; public Question[] questions; public ViewInfo[] views; }
     [Serializable] class PathValue { public string path; public float value; }
     [Serializable] class KeyValue { public string key; public float value; }
     [Serializable] class ValuesReply { public PathValue[] controls; public KeyValue[] sizes; }
@@ -122,6 +122,7 @@ namespace TreeTool.LabApp
         TreeLabApp app;
         UIDocument doc;
         ControlList list;
+        SpeciesInfo[] leftOut = new SpeciesInfo[0];
         bool built, dirty, loading, marksDirty;
 
         /// <summary>One slider of the panel: a size question or a generator parameter.</summary>
@@ -409,6 +410,9 @@ namespace TreeTool.LabApp
         {
             built = true;
             list = JsonUtility.FromJson<ControlList>(app.ControlsJson);
+            // only the species whose bark and leaf pictures are here (treegen looks at the files): the others cannot be drawn
+            leftOut = list.species.Where(sp => !sp.available).ToArray();
+            list.species = list.species.Where(sp => sp.available).ToArray();
             root = doc.rootVisualElement;
             root.StretchToParentSize();
             // on the panel's own root: the dropdown menus open there, beside this document
@@ -449,6 +453,11 @@ namespace TreeTool.LabApp
             app.PanelButtons["save-now"] = DoSave;
             app.PanelButtons["save-close"] = CloseSave;
 
+            if (list.species.Length == 0)
+            {
+                SetState(State.Error, "No species has its pictures here", "Looked for the bark and leaf pictures in " + list.pictures);
+                return;
+            }
             FillPresets();
             ApplyShot();
             LoadValues();
@@ -458,7 +467,11 @@ namespace TreeTool.LabApp
         {
             var bar = El("tl-bar tl-top", root);
             Text("Tree lab", "tl-brand", bar);
-            speciesField = new DropdownField(list.species.Select(s => s.name).ToList(), Mathf.Max(0, Array.FindIndex(list.species, s => s.id == "park-broadleaf"))) { tooltip = "The species" };
+            speciesField = new DropdownField(list.species.Select(s => s.name).ToList(), list.species.Length == 0 ? -1 : Mathf.Max(0, Array.FindIndex(list.species, s => s.id == "park-broadleaf")))
+            {
+                tooltip = "The species whose bark and leaf pictures are here" + (leftOut.Length == 0 ? "" :
+                    ". Left out, their pictures missing: " + string.Join(", ", leftOut.Select(s => s.name)) + " (looked for in " + list.pictures + ")"),
+            };
             speciesField.style.width = 180;
             bar.Add(speciesField);
             presetField = new DropdownField(new List<string>(), 0) { tooltip = "The species' preset: a starting point for every slider" };

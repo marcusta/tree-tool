@@ -17,6 +17,14 @@ TreeLab/
   prints one JSON object with the pictures' files, the triangles per level and the times. When no app is running it
   starts one (`--headless`: without a window; `--exit`: and closes it afterwards).
 - Both go through the app's **HTTP API** on 127.0.0.1 (port 5194): the panel calls the same commands.
+- **Only species that can be drawn are offered.** A species can be drawn when its six bark and leaf pictures
+  (`<id>.png`, `<id>-normal.png`, `<id>-rough.png`, `<id>-bark.jpg`, `<id>-bark-normal.jpg`, `<id>-bark-rough.png`)
+  lie in `<pictures>/<id>/`, where `<pictures>` is `--textures`, `models` beside the program (what the build copies
+  from `../tree-tool-models/models`), or that folder itself when run from the repo. It is read from the files, so a
+  species shows by itself once its pictures are there. `controls` gives every species with `available` and `missing`
+  (the pictures not found, by full path) and `pictures` (the folder looked in); the panel lists the available ones and
+  names the others in the species field's hint. `show`, `save` and `seeds` of a species that cannot be drawn answer
+  with the missing pictures and where they were looked for; `values` and `fit` need no pictures and still answer.
 
 ## The window
 
