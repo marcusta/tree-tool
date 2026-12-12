@@ -17,6 +17,11 @@
 //                     size { heightM?, crownWidthM?, branchesFromM? }: the tree fitted to those measures first
 //                     (scripts/lab-app/size.ts); the answer's fit tells asked against built, and built the
 //                     tree's measures either way. /save takes size too.
+//   POST /look        { scale?, leaves?, wind?, lod? }: how the tree is shown from now on; only the fields given
+//                     change. scale: the staff, the person, the lines and the numbers beside the tree (the lab's
+//                     scale overlay); leaves false: the wood alone; wind false: still; lod: one level forced (-1 =
+//                     by distance). Shots keep their own set's look and give this one back. The view `scale` (and
+//                     `scale-bare`) on /show is the lab's scale picture: no perspective, all of it in the frame.
 //   POST /screenshot  { file }: the window as it is, panel and all, as a PNG
 //   POST /shoot       { views, maxPx?, still?, outDir }: pictures of what stands in the lab now
 //   POST /prefab      {}: the built prefab the app was given to compare with, in the shown tree's place
@@ -52,7 +57,10 @@ namespace TreeTool.LabApp
     }
     [Serializable] class ApiRequest { public string[] views; public int maxPx; public bool still, frame; public string outDir, @out, name, file; }
     [Serializable] class SetsReply { public ShotSet[] sets; }
-    [Serializable] class StatusReply { public bool ok = true; public string app = "tree lab", unity, tree, recipe, generator; public bool batchMode, focused; public int pointerDowns; public float startMs; public ShowMs last; public Level[] levels; public Fit fit; public Built built; }
+    /// <summary>How the tree is shown: what stands beside it for scale, its leaves, the wind, one level forced (-1: the
+    /// level its distance gives).</summary>
+    [Serializable] public class Look { public bool scale; public bool leaves = true; public bool wind = true; public int lod = -1; }
+    [Serializable] class StatusReply { public bool ok = true; public string app = "tree lab", unity, tree, recipe, generator; public bool batchMode, focused; public int pointerDowns; public float startMs; public ShowMs last; public Level[] levels; public Fit fit; public Built built; public Look look; }
 
     public class TreeLabApp : MonoBehaviour
     {
@@ -79,10 +87,52 @@ namespace TreeTool.LabApp
         public ShowResult Last { get; private set; }
         public string ControlsJson { get; private set; }
         public event Action<ShowResult> Shown;
+        /// <summary>The look as it is now; changed with SetLook (the panel's switches and POST /look).</summary>
+        public Look Look { get; private set; } = new Look();
+        public event Action LookChanged;
+
+        class ViewPose { public Vector3 at; public float yaw, pitch, distance; }
+        ViewPose viewBeforeScale;
+        /// <summary>The part of the window's width the panel leaves for the view (the panel sets it).</summary>
+        public static float ViewShare = 1f;
+
+        /// <summary>The window's camera square on to the scale with all of it in the part of the window the panel
+        /// leaves; the view it had comes back when the scale is switched off.</summary>
+        void FrameScale()
+        {
+            var f = TreeLabScale.Frame;
+            if (f == null || view == null) return;
+            viewBeforeScale = new ViewPose { at = viewAt, yaw = viewYaw, pitch = viewPitch, distance = viewDistance };
+            var forward = TreeLabScale.Forward;
+            var share = Mathf.Clamp(ViewShare, 0.3f, 1f);
+            float tanV = Mathf.Tan(viewFov * 0.5f * Mathf.Deg2Rad), tanH = tanV * Mathf.Max(0.2f, view.aspect);
+            var d = Mathf.Max(f.halfHeight * 1.06f / tanV, f.halfWidth * 1.06f / (tanH * share));
+            // the middle of the scale in the middle of what the panel leaves
+            var at = new Vector3(f.at[0], f.at[1], f.at[2]) + Vector3.Cross(Vector3.up, forward) * (1f - share) * d * tanH;
+            LookFrom(at - forward * d, at, viewFov);
+        }
+
+        /// <summary>The look with the given fields changed (JSON: any of scale, leaves, wind, lod). Main thread.</summary>
+        public string SetLook(string json)
+        {
+            var scale0 = Look.scale;
+            if (!string.IsNullOrEmpty(json)) JsonUtility.FromJsonOverwrite(json, Look);
+            if (Look.scale && !scale0) FrameScale();
+            else if (!Look.scale && scale0 && viewBeforeScale != null) { var v = viewBeforeScale; viewBeforeScale = null; viewAt = v.at; viewYaw = v.yaw; viewPitch = v.pitch; viewDistance = v.distance; }
+            var levels = Last != null && Last.levels != null ? Last.levels.Count(l => l.name.StartsWith("LOD")) : 0;
+            if (Look.lod < -1 || (levels > 0 && Look.lod >= levels)) Look.lod = -1;
+            TreeLabCore.Rest = new ShotSet { woodOnly = !Look.leaves, still = !Look.wind, lod = Look.lod };
+            TreeLabCore.RestScale = Look.scale;
+            TreeLabCore.ApplyRest();
+            LookChanged?.Invoke();
+            return "{\"ok\":true,\"look\":" + JsonUtility.ToJson(Look) + ",\"scaleBuilt\":" + (TreeLabScale.Built ? "true" : "false") + "}";
+        }
 
         // the view: an orbit round a point
         public Vector3 viewAt = new Vector3(0f, 6f, 0f);
         public float viewYaw, viewPitch = 5f, viewDistance = 30f, viewFov = 40f;
+        /// <summary>The level the window's camera draws now (TreeLabCore.LevelAt), -1 with no tree.</summary>
+        public int ViewLevel => view != null ? TreeLabCore.LevelAt(view.transform.position, viewFov) : -1;
 
         static string Arg(string name)
         {
@@ -235,6 +285,8 @@ namespace TreeTool.LabApp
                 var meshes = TreeLabCore.BuildMeshes(body, head, dataStart);
                 r.ms.meshes = Lap(sw);
                 TreeLabCore.Place(head, meshes, bark, leaves);
+                TreeLabScale.Build(head.overlay, head.scaleFrame);
+                TreeLabCore.ApplyRest();
                 r.ms.objects = Lap(sw);
                 if (head.sets != null && head.sets.Length > 0)
                 {
@@ -368,16 +420,18 @@ namespace TreeTool.LabApp
                 {
                     unity = Application.unityVersion, batchMode = Application.isBatchMode, focused = Application.isFocused, pointerDowns = TreeLabPanel.PointerDowns, startMs = startMs, generator = genPath.Replace('\\', '/'),
                     tree = GameObject.Find(TreeLabCore.TreeRoot) is GameObject root && root.transform.childCount > 0 ? root.transform.GetChild(0).name : "",
-                    recipe = ShownRecipe, last = Last?.ms, levels = Last?.levels, fit = Last?.fit, built = Last?.built,
+                    recipe = ShownRecipe, last = Last?.ms, levels = Last?.levels, fit = Last?.fit, built = Last?.built, look = Look,
                 }));
                 case "controls": return Encoding.UTF8.GetString(Ask("{\"cmd\":\"controls\"}"));
                 case "values": return Encoding.UTF8.GetString(Ask(WithCmd("values", body)));
                 case "show": return Show(body);
                 case "shoot": return Shoot(body);
+                case "look": return OnMain(() => SetLook(body));
                 case "save": return Encoding.UTF8.GetString(Ask(WithCmd("export", body)));
                 case "prefab": return OnMain(() =>
                 {
                     if (comparePrefab == null) throw new Exception("this app was given no built prefab to compare with");
+                    TreeLabScale.Clear();
                     TreeLabCore.PlacePrefab(comparePrefab);
                     ShownRecipe = "";
                     return "{\"ok\":true,\"prefab\":" + Quote(comparePrefab.name) + "}";

@@ -14,7 +14,8 @@
 //         { "cmd": "sets", "views": [..], "maxPx"?, "still"? }   views as shot sets
 //         { "cmd": "tree", "recipe": {..}, "size"?: {..}, "views"?: [..], "maxPx"?, "still"? }
 //             the tree; the header holds its numbers, what its materials are made from (the pictures' paths and the
-//             values scripts/engine.ts writes to tree.json) and the views as shot sets. With `size` the tree is
+//             values scripts/engine.ts writes to tree.json), `overlay` (what stands beside the tree for scale:
+//             scale.ts) and the views as shot sets (the lab's fixed views, and `scale` / `scale-bare`). With `size` the tree is
 //             fitted to it first: the header's recipe is then the fitted one and `fit` tells asked against built
 //         { "cmd": "export", "recipe": {..}, "size"?: {..}, "out": "<folder>", "name"?: "<file name>" }
 //             the tree as scripts/engine.ts exports it for Unity 6 (FBX, tree.json, pictures, shader graphs), with
@@ -39,10 +40,12 @@ import { treeFbx, type ShaderChannels } from '../../packages/trees/export/fbx';
 import type { TreeMesh } from '../../packages/trees/generator';
 import { barkGraph, leavesGraph } from '../engine-unity';
 import { client } from './client';
-import { builtOf, fitSize, measure, QUESTIONS, type Fit, type Size } from './size';
+import { builtFrom, fitSize, measure, QUESTIONS, type Fit, type Size } from './size';
+import { frameOf, measuresOf, scaleSet, sceneOf, SCALE_VIEWS, useScaleSets } from './scale';
 
 useEngineText(engineText as string);
 useLabSets(labSetsJson);
+useScaleSets(JSON.stringify(labSetsJson));
 
 const args = process.argv.slice(2);
 const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
@@ -103,7 +106,7 @@ function controls() {
     return {
         species: Object.entries(list.species).map(([id, s]) => ({ id, name: s.name, presets: s.presets })),
         groups: list.groups,
-        questions: QUESTIONS,
+        questions: QUESTIONS, scaleViews: SCALE_VIEWS,
         views: viewList().map(v => { const shot = setsFor([v.view])[0]!.shots[0]!; return { ...v, from: shot.from, at: shot.at }; }),
     };
 }
@@ -121,16 +124,22 @@ function tree(req: Request): Uint8Array {
     const header = {
         name: made.name, recipe, recipeText: JSON.stringify(recipe), heightM: made.heightM, trunkRadiusM: made.trunkRadiusM, lodEndM: made.lodEndM,
         triangles: made.triangles, levels: Object.entries(made.triangles).map(([name, t]) => ({ name, ...t })), counts: made.counts,
-        config: materialConfig(made), sets: req.views?.length ? setsFor(req.views, { maxPx: req.maxPx || undefined, still: req.still }) : [],
-        fit: fitOut(fit), built: null as unknown,
+        config: materialConfig(made), sets: [] as unknown[],
+        fit: fitOut(fit), built: null as unknown, overlay: null as unknown, scaleFrame: null as unknown,
         ms: { fit: Math.round(t0 - tFit), generator: made.ms.generator, measure: 9999999, tangents: 9999999, pack: 9999999 },
     };
     // the times are part of the header, and the buffers are laid out after it: packed with room for them, then
     // written again with the times in
     // the tree's measures as it stands, whether or not a size was asked
     const tMeasure = performance.now();
-    const b = fit?.built ?? builtOf(made.levels[0]!.mesh, made.parts.spans, made.parts.skeleton, made.parts.scale);
-    header.built = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, Number(v.toFixed(2))]));
+    const { full, measures } = measuresOf(made), scene = sceneOf(measures, recipe);
+    header.built = Object.fromEntries(Object.entries(builtFrom(full)).map(([k, v]) => [k, Number(v.toFixed(2))]));
+    // what stands beside it for scale (the app draws it when its Scale switch is on), and the views asked for: the
+    // lab's fixed cameras, and the scale pictures, which are laid out round this tree
+    header.overlay = scene.overlay;
+    header.scaleFrame = frameOf(scene);
+    const o = { maxPx: req.maxPx || undefined, still: req.still }, views = req.views ?? [];
+    header.sets = [...setsFor(views.filter(v => !SCALE_VIEWS.includes(v)), o), ...views.filter(v => SCALE_VIEWS.includes(v)).map(v => scaleSet(v, scene, o))];
     header.ms.measure = Math.round(performance.now() - tMeasure);
     const packed = packTree(made, header, ms);
     const room = new DataView(packed.buffer).getUint32(4, true);

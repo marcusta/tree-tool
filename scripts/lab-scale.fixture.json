@@ -1,0 +1,763 @@
+{
+ "comment": "The measures of park-broadleaf/park seed 1 (variant mount12whole24) as scripts/engine.ts --measures wrote them on 2026-12-12, and the overlay scripts/lab.ts laid out from them before its layout moved to lab-scale.ts.",
+ "az": -18.5,
+ "title": "park-broadleaf/park seed 1, mount12whole24",
+ "measures": {
+  "target": "park-broadleaf/park",
+  "seed": 1,
+  "heightM": 14,
+  "crown": {
+   "baseM": 2.89,
+   "widestM": 13.45,
+   "acrossM": 12.26,
+   "meanM": 12.6,
+   "hullUnity": [
+    [
+     6.0681,
+     -0.436
+    ],
+    [
+     5.9779,
+     1.109
+    ],
+    [
+     3.5706,
+     5.1812
+    ],
+    [
+     2.6272,
+     6.259
+    ],
+    [
+     2.3985,
+     6.4039
+    ],
+    [
+     1.4248,
+     6.3399
+    ],
+    [
+     -0.1294,
+     6.1473
+    ],
+    [
+     -1.1864,
+     5.7716
+    ],
+    [
+     -2.1447,
+     5.3368
+    ],
+    [
+     -4.1377,
+     4.1968
+    ],
+    [
+     -4.997,
+     3.5855
+    ],
+    [
+     -5.1728,
+     3.169
+    ],
+    [
+     -5.2406,
+     2.8716
+    ],
+    [
+     -5.7257,
+     0.0782
+    ],
+    [
+     -5.9371,
+     -1.7335
+    ],
+    [
+     -6.1807,
+     -3.8894
+    ],
+    [
+     -4.9028,
+     -4.8505
+    ],
+    [
+     -3.5775,
+     -5.6432
+    ],
+    [
+     0.2042,
+     -5.7965
+    ],
+    [
+     1.9816,
+     -5.824
+    ],
+    [
+     2.4271,
+     -5.7531
+    ],
+    [
+     3.914,
+     -4.9044
+    ],
+    [
+     5.4607,
+     -2.9328
+    ],
+    [
+     5.8423,
+     -2.0033
+    ]
+   ]
+  },
+  "firstBranchM": 2.7,
+  "firstBranch": "limb0",
+  "trunk": [
+   {
+    "atM": 1.3,
+    "diameterM": 0.901,
+    "centreUnity": [
+     -0.0176,
+     0.0091
+    ]
+   },
+   {
+    "atM": 0.3,
+    "diameterM": 1.153,
+    "centreUnity": [
+     -0.0332,
+     -0.0024
+    ]
+   }
+  ],
+  "branches": {
+   "limbs": 16,
+   "sides": 151,
+   "twigs": 612,
+   "leafTwigs": 6928,
+   "stubs": 0
+  },
+  "cards": 14020,
+  "triangles": {
+   "LOD0": {
+    "wood": 67076,
+    "leaves": 28040
+   },
+   "LOD1": {
+    "wood": 6024,
+    "leaves": 8554
+   },
+   "LOD2": {
+    "wood": 1068,
+    "leaves": 3516
+   },
+   "Shadow": {
+    "wood": 798,
+    "leaves": 5166
+   }
+  },
+  "joints": {
+   "LOD0": {
+    "joints": 7707,
+    "open": 323,
+    "worstM": 0.0631,
+    "worst": "limb2",
+    "byKind": {
+     "limb": {
+      "joints": 16,
+      "open": 1,
+      "worstM": 0.0631,
+      "worst": "limb2"
+     },
+     "side": {
+      "joints": 151,
+      "open": 66,
+      "worstM": 0.0101,
+      "worst": "side75"
+     },
+     "twig": {
+      "joints": 612,
+      "open": 251,
+      "worstM": 0.005,
+      "worst": "twig123"
+     },
+     "leafTwig": {
+      "joints": 6928,
+      "open": 5,
+      "worstM": 0.0013,
+      "worst": "twig6949"
+     }
+    }
+   },
+   "LOD1": {
+    "joints": 167,
+    "open": 75,
+    "worstM": 0.0529,
+    "worst": "limb2",
+    "byKind": {
+     "limb": {
+      "joints": 16,
+      "open": 2,
+      "worstM": 0.0529,
+      "worst": "limb2"
+     },
+     "side": {
+      "joints": 151,
+      "open": 73,
+      "worstM": 0.0101,
+      "worst": "side75"
+     }
+    }
+   },
+   "LOD2": {
+    "joints": 16,
+    "open": 4,
+    "worstM": 0.0559,
+    "worst": "limb2",
+    "byKind": {
+     "limb": {
+      "joints": 16,
+      "open": 4,
+      "worstM": 0.0559,
+      "worst": "limb2"
+     }
+    }
+   }
+  },
+  "cardGaps": {
+   "LOD0": {
+    "drawn": 14020,
+    "medianGapM": 0.0122,
+    "worstGapM": 0.0164
+   },
+   "LOD1": {
+    "drawn": 4277,
+    "medianGapM": 0.0122,
+    "worstGapM": 0.0166
+   },
+   "LOD2": {
+    "drawn": 1758,
+    "medianGapM": 0.0122,
+    "worstGapM": 0.0167
+   }
+  }
+ },
+ "overlay": {
+  "forward": [
+   -0.9483236552061993,
+   0,
+   0.31730465640509214
+  ],
+  "bars": [
+   {
+    "from": [
+     2.4298,
+     0,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     1,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "red"
+   },
+   {
+    "from": [
+     2.4298,
+     1,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     2,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "dark"
+   },
+   {
+    "from": [
+     2.4298,
+     2,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     3,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "red"
+   },
+   {
+    "from": [
+     2.4298,
+     3,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     4,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "dark"
+   },
+   {
+    "from": [
+     2.4298,
+     4,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     5,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "red"
+   },
+   {
+    "from": [
+     2.4298,
+     5,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     6,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "dark"
+   },
+   {
+    "from": [
+     2.4298,
+     6,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     7,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "red"
+   },
+   {
+    "from": [
+     2.4298,
+     7,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     8,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "dark"
+   },
+   {
+    "from": [
+     2.4298,
+     8,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     9,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "red"
+   },
+   {
+    "from": [
+     2.4298,
+     9,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     10,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "dark"
+   },
+   {
+    "from": [
+     2.4298,
+     10,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     11,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "red"
+   },
+   {
+    "from": [
+     2.4298,
+     11,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     12,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "dark"
+   },
+   {
+    "from": [
+     2.4298,
+     12,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     13,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "red"
+   },
+   {
+    "from": [
+     2.4298,
+     13,
+     7.2618
+    ],
+    "to": [
+     2.4298,
+     14,
+     7.2618
+    ],
+    "width": 0.1167,
+    "color": "dark"
+   },
+   {
+    "from": [
+     0.3442,
+     1.3,
+     -0.587
+    ],
+    "to": [
+     0.6301,
+     1.3,
+     0.2674
+    ],
+    "width": 0.0622,
+    "color": "yellow"
+   },
+   {
+    "from": [
+     -2.3196,
+     0,
+     -6.9325
+    ],
+    "to": [
+     2.9465,
+     0,
+     8.8061
+    ],
+    "width": 0.0311,
+    "color": "dark"
+   },
+   {
+    "from": [
+     0.1439,
+     1.3,
+     0.4301
+    ],
+    "to": [
+     2.4298,
+     1.3,
+     7.2618
+    ],
+    "width": 0.0311,
+    "color": "dark"
+   },
+   {
+    "from": [
+     0.001,
+     2.7,
+     0.0029
+    ],
+    "to": [
+     2.4298,
+     2.7,
+     7.2618
+    ],
+    "width": 0.0311,
+    "color": "dark"
+   },
+   {
+    "from": [
+     0.001,
+     2.89,
+     0.0029
+    ],
+    "to": [
+     2.4298,
+     2.89,
+     7.2618
+    ],
+    "width": 0.0311,
+    "color": "dark"
+   },
+   {
+    "from": [
+     -2.0583,
+     14,
+     -6.1515
+    ],
+    "to": [
+     2.4298,
+     14,
+     7.2618
+    ],
+    "width": 0.0311,
+    "color": "dark"
+   },
+   {
+    "from": [
+     -2.0583,
+     14.6588,
+     -6.1515
+    ],
+    "to": [
+     2.1685,
+     14.6588,
+     6.4809
+    ],
+    "width": 0.0311,
+    "color": "dark"
+   },
+   {
+    "from": [
+     -2.0583,
+     14.4118,
+     -6.1515
+    ],
+    "to": [
+     -2.0583,
+     14.9059,
+     -6.1515
+    ],
+    "width": 0.0311,
+    "color": "dark"
+   },
+   {
+    "from": [
+     2.1685,
+     14.4118,
+     6.4809
+    ],
+    "to": [
+     2.1685,
+     14.9059,
+     6.4809
+    ],
+    "width": 0.0311,
+    "color": "dark"
+   }
+  ],
+  "labels": [
+   {
+    "at": [
+     2.4298,
+     -0.4941,
+     7.2618
+    ],
+    "text": "1 m bands",
+    "size": 0.2882,
+    "anchor": "center"
+   },
+   {
+    "at": [
+     2.6413,
+     2.0471,
+     7.8941
+    ],
+    "text": "1.80 m",
+    "size": 0.2882,
+    "anchor": "center"
+   },
+   {
+    "at": [
+     2.3928,
+     2,
+     7.1512
+    ],
+    "text": "2 m",
+    "size": 0.3294,
+    "anchor": "right"
+   },
+   {
+    "at": [
+     2.3928,
+     4,
+     7.1512
+    ],
+    "text": "4 m",
+    "size": 0.3294,
+    "anchor": "right"
+   },
+   {
+    "at": [
+     2.3928,
+     6,
+     7.1512
+    ],
+    "text": "6 m",
+    "size": 0.3294,
+    "anchor": "right"
+   },
+   {
+    "at": [
+     2.3928,
+     8,
+     7.1512
+    ],
+    "text": "8 m",
+    "size": 0.3294,
+    "anchor": "right"
+   },
+   {
+    "at": [
+     2.3928,
+     10,
+     7.1512
+    ],
+    "text": "10 m",
+    "size": 0.3294,
+    "anchor": "right"
+   },
+   {
+    "at": [
+     2.3928,
+     12,
+     7.1512
+    ],
+    "text": "12 m",
+    "size": 0.3294,
+    "anchor": "right"
+   },
+   {
+    "at": [
+     2.9465,
+     1.3,
+     8.8061
+    ],
+    "text": "Stem 90 cm at 1.3 m",
+    "size": 0.4118,
+    "anchor": "left"
+   },
+   {
+    "at": [
+     2.9465,
+     2.7,
+     8.8061
+    ],
+    "text": "First branch 2.7 m",
+    "size": 0.4118,
+    "anchor": "left"
+   },
+   {
+    "at": [
+     2.9465,
+     3.2353,
+     8.8061
+    ],
+    "text": "Lowest leaves 2.9 m",
+    "size": 0.4118,
+    "anchor": "left"
+   },
+   {
+    "at": [
+     2.9465,
+     14,
+     8.8061
+    ],
+    "text": "Height 14.0 m",
+    "size": 0.4118,
+    "anchor": "left"
+   },
+   {
+    "at": [
+     0.0551,
+     15.0294,
+     0.1647
+    ],
+    "text": "Crown 13.3 m",
+    "size": 0.4118,
+    "anchor": "center"
+   }
+  ],
+  "props": [
+   {
+    "kind": "figure",
+    "at": [
+     2.6413,
+     0,
+     7.8941
+    ],
+    "size": 1.8
+   }
+  ],
+  "panel": {
+   "at": [
+    -6.1739,
+    14,
+    -18.4518
+   ],
+   "size": 0.4118,
+   "title": "park-broadleaf/park seed 1, mount12whole24",
+   "keys": [
+    "Height",
+    "Crown width",
+    "Lowest leaves",
+    "First branch",
+    "Stem at 1.3 m",
+    "Stem at 0.3 m",
+    "Branches",
+    "Leaf twigs, cards",
+    "LOD0 triangles",
+    "LOD1 triangles",
+    "LOD2 triangles",
+    "Open feet",
+    "",
+    "",
+    "Card off its twig"
+   ],
+   "values": [
+    "14.0 m",
+    "12.6 m  (widest 13.4, across it 12.3)",
+    "2.9 m",
+    "2.7 m  (limb0)",
+    "90 cm",
+    "115 cm",
+    "16 boughs, 151 side branches, 612 twigs",
+    "6 928, 14 020",
+    "95 116  (wood 67 076, leaves 28 040)",
+    "14 578  (wood 6 024, leaves 8 554)",
+    "4 584  (wood 1 068, leaves 3 516)",
+    "LOD0 323 of 7 707, worst 63 mm",
+    "LOD1 75 of 167, worst 53 mm",
+    "LOD2 4 of 16, worst 56 mm",
+    "12 mm (the middle one)"
+   ],
+   "valueOffset": 4.1176
+  }
+ }
+}

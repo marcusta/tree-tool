@@ -12,6 +12,11 @@
 //   treegen fit <species>/<preset> --height <m> [--width <m>] [--branches-from <m>] [--seed ..] [--set ..]...
 //       Size first, without the app: the recipe for a tree of those measures, and asked against built (size.ts).
 //
+//   treegen look [--scale on|off] [--leaves on|off] [--wind on|off] [--lod <n>|auto]
+//       How the app shows the tree from now on (its panel's switches): the scale beside it (a staff, a person, the
+//       level lines and the numbers), the wood alone, no wind, one detail level forced. Without flags: the look as
+//       it is. The views `scale` and `scale-bare` of show are the lab's scale pictures of the tree.
+//
 //   --height <m> --width <m> --branches-from <m>
 //       with show and save: the tree fitted to these measures first (how tall, how wide a crown, how high the
 //       lowest branch leaves the stem); any of them may be left out. The reply's `fit` tells asked against built.
@@ -29,7 +34,7 @@ export async function client(args: string[]): Promise<number> {
     const port = Number(flag('port') ?? process.env.TREE_LAB_PORT ?? 5194), base = `http://127.0.0.1:${port}`;
     const command = args[0];
     if (!command || command === '--help' || command === 'help') {
-        console.log('treegen show|save|values <species>/<preset> [--seed n] [--set path=value]... [--height m] [--width m] [--branches-from m] [--views a,b] [--out folder] [--max-px n] [--still]\ntreegen fit <species>/<preset> --height m [--width m] [--branches-from m] [--seed n] [--set path=value]...   (no app needed)\ntreegen status|controls|views|quit   [--port n] [--app TreeLab.exe] [--headless] [--exit]');
+        console.log('treegen show|save|values <species>/<preset> [--seed n] [--set path=value]... [--height m] [--width m] [--branches-from m] [--views a,b] [--out folder] [--max-px n] [--still]\ntreegen fit <species>/<preset> --height m [--width m] [--branches-from m] [--seed n] [--set path=value]...   (no app needed)\ntreegen look [--scale on|off] [--leaves on|off] [--wind on|off] [--lod n|auto]\ntreegen status|controls|views|quit   [--port n] [--app TreeLab.exe] [--headless] [--exit]');
         return command ? 0 : 1;
     }
     const call = async (route: string, body?: unknown, timeoutS = 300): Promise<any> => {
@@ -95,9 +100,24 @@ export async function client(args: string[]): Promise<number> {
     let reply: any;
     try {
         if (command === 'status' || command === 'controls') reply = await call(command);
-        else if (command === 'views') reply = (await call('controls')).views;
+        else if (command === 'views') { const c = await call('controls'); reply = [...c.views, ...(c.scaleViews ?? []).map((view: string) => ({ view, scale: true }))]; }
         else if (command === 'quit') reply = await call('quit', {});
         else if (command === 'values') reply = await call('values', { recipe: recipe() });
+        else if (command === 'look') {
+            const look: Record<string, boolean | number> = {};
+            for (const name of ['scale', 'leaves', 'wind']) {
+                const v = flag(name);
+                if (v === undefined) continue;
+                if (v !== 'on' && v !== 'off') throw Error(`--${name} takes on or off, not '${v}'`);
+                look[name] = v === 'on';
+            }
+            const lod = flag('lod');
+            if (lod !== undefined) {
+                if (lod !== 'auto' && !Number.isInteger(Number(lod))) throw Error(`--lod takes a level's number or auto, not '${lod}'`);
+                look.lod = lod === 'auto' ? -1 : Number(lod);
+            }
+            reply = await call('look', look);
+        }
         else if (command === 'show') reply = await call('show', {
             recipe: recipe(), size: size(), views: (flag('views') ?? 'form-front').split(',').filter(Boolean), maxPx: flag('max-px') ? Number(flag('max-px')) : 0, still: args.includes('--still'),
             outDir: path.resolve(flag('out') ?? 'treelab-pictures').replace(/\\/g, '/'),
@@ -105,7 +125,7 @@ export async function client(args: string[]): Promise<number> {
         else if (command === 'save') {
             if (!flag('out')) throw Error('save needs --out <folder>');
             reply = await call('save', { recipe: recipe(), size: size(), out: path.resolve(flag('out')!).replace(/\\/g, '/'), name: flag('name') ?? '' });
-        } else throw Error(`No command '${command}' (show, save, values, fit, status, controls, views, quit)`);
+        } else throw Error(`No command '${command}' (show, save, values, fit, look, status, controls, views, quit)`);
     } catch (e) {
         reply = { ok: false, error: (e as Error).message };
     }

@@ -52,6 +52,33 @@ treegen fit park-broadleaf/park --height 18 --width 20            the recipe and
 treegen show birch/slender --height 15 --width 8 --branches-from 5 --views form-front
 ```
 
+## Lab tools
+
+Under the size questions the panel has the lab's own tools, each a switch. The agent sets the same with
+`treegen look` (POST `/look`); only what is given changes, and the look stays until it is changed again.
+
+| Switch | What it does |
+|---|---|
+| **Scale** | What `scripts/lab.ts` puts beside a tree for scale, from the same layout (`scripts/lab-scale.ts`): a staff in 1 m bands, a person 1.80 m tall, lines with labels at the top, the first branch and the lowest leaves, a tape round the stem at 1.3 m, a bar as wide as the crown, and a panel of numbers (measures, branches, triangles per level). Laid out again for every tree shown. Switching it on turns the window square on to the scale with all of it in view beside the panel; switching it off gives the view back. |
+| **Leaves** | Off: the wood alone. |
+| **Wind** | Off: the tree stands still. |
+| **Level** | One detail level drawn whatever the distance, or the one the distance gives. |
+
+- The meter shows every level's triangles as a bar, wood dark and leaves light, with the level the window draws
+  now in bold. A budget for the nearest level can be typed in (kept between runs); over it the bar is red and the
+  line under it says by how much.
+- The views `scale` and `scale-bare` are the lab's scale pictures: no perspective, square on to the staff, the tree
+  and the numbers all in the frame (`treegen show park-broadleaf/park --views scale`). The lab's other views leave
+  the scale out of their pictures, as in the lab.
+- Not in the scale's numbers here: open feet and card gaps, which `scripts/lab.ts` looks for in every level's mesh
+  (too slow for a slider).
+
+```
+treegen look --scale on --leaves off        the wood alone beside the staff
+treegen look --lod 2                         the third level forced
+treegen look --scale off --leaves on --lod auto
+```
+
 ## Build it
 
 ```
@@ -80,6 +107,7 @@ treegen show <species>/<preset> [--seed n] [--set path=value]... [--views a,b] [
 treegen save <species>/<preset> [--seed n] [--set path=value]... --out <folder> [--name <file name>]
 treegen values <species>/<preset> [--seed n] [--set path=value]...
 treegen fit <species>/<preset> --height m [--width m] [--branches-from m] [--seed n] [--set path=value]...
+treegen look [--scale on|off] [--leaves on|off] [--wind on|off] [--lod n|auto]
         show and save take --height, --width and --branches-from too
 treegen status | controls | views | quit
         [--port n] [--app <TreeLab.exe>] [--headless] [--exit]
@@ -90,7 +118,7 @@ fixed shots), as built into the program: `treegen views` lists them.
 
 ## The API
 
-`GET /status`, `GET /controls`, `GET /print`; `POST /values`, `/show`, `/shoot`, `/screenshot`, `/save`, `/prefab`,
+`GET /status`, `GET /controls`, `GET /print`; `POST /values`, `/show`, `/shoot`, `/look`, `/screenshot`, `/save`, `/prefab`,
 `/quit` with a JSON object as body and the header `X-Tree-Lab` (any value). The list with every field is at the top of
 `scripts/unity-lab-app/Runtime/TreeLabApp.cs`.
 

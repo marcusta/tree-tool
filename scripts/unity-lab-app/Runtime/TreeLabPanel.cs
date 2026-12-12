@@ -6,6 +6,10 @@
 // (marked with a dot, the cross beside it lets go of it again), the generator program fits the tree to what is asked,
 // and the lines under them tell asked against built. A slider below moved by hand is marked the same way and wins
 // over the fit: the tree is then built with it, and the lines show where that leaves the measures.
+// Under them the lab's own tools, each a switch: Scale (the staff, the person, the level lines and the panel of numbers
+// that scripts/lab.ts puts beside a tree), Leaves (off: the wood alone), Wind (off: still), and Level (one detail
+// level forced, or the one the distance gives). The meter shows every level's triangles, wood and leaves, the level
+// being drawn in bold, and the nearest level against a budget when one is typed in.
 // A change is sent when the pointer is let go, never while a slider is dragged; the newest change wins.
 // The rest of the window is the lab's view: drag turns it, shift-drag or right-drag lifts it, the wheel moves it
 // nearer.
@@ -41,7 +45,15 @@ namespace TreeTool.LabApp
         DropdownField speciesField, presetField, viewField;
         IntegerField seedField;
         TextField nameField;
-        Label status, saved, fitLabel;
+        Label status, saved, fitLabel, meterNote;
+        Toggle scaleToggle, leavesToggle, windToggle;
+        DropdownField levelField;
+        IntegerField budgetField;
+        VisualElement meter;
+        readonly List<Label> meterNames = new List<Label>();
+        Level[] shownLevels = new Level[0];
+        float nextLevelCheck;
+        const string BudgetKey = "treelab.budget";
         readonly Dictionary<string, Slider> questions = new Dictionary<string, Slider>();
         readonly HashSet<string> asked = new HashSet<string>();
         readonly Dictionary<string, string> labels = new Dictionary<string, string>();
@@ -65,6 +77,54 @@ namespace TreeTool.LabApp
         {
             if (!built && app.ControlsJson != null) Build();
             if (built && dirty && !Held() && !loading) { dirty = false; app.ShowLatest(RecipeJson(), SizeJson()); status.text = "making the tree ..."; }
+            if (built && Time.unscaledTime > nextLevelCheck)
+            {
+                // the level the window draws now, in bold in the meter
+                nextLevelCheck = Time.unscaledTime + 0.25f;
+                var drawn = app.ViewLevel;
+                for (var i = 0; i < meterNames.Count; i++) meterNames[i].style.unityFontStyleAndWeight = i == drawn ? FontStyle.Bold : FontStyle.Normal;
+            }
+        }
+
+        string LookJson() => string.Format(CI, "{{\"scale\":{0},\"leaves\":{1},\"wind\":{2},\"lod\":{3}}}",
+            scaleToggle.value ? "true" : "false", leavesToggle.value ? "true" : "false", windToggle.value ? "true" : "false", levelField.index - 1);
+
+        /// <summary>The switches as the look is now (it may have been set through the API).</summary>
+        void OnLook()
+        {
+            if (scaleToggle == null) return;
+            var l = app.Look;
+            scaleToggle.SetValueWithoutNotify(l.scale); leavesToggle.SetValueWithoutNotify(l.leaves); windToggle.SetValueWithoutNotify(l.wind);
+            levelField.SetValueWithoutNotify(levelField.choices[Mathf.Clamp(l.lod + 1, 0, levelField.choices.Count - 1)]);
+        }
+
+        /// <summary>Every level's triangles as a bar, wood dark and leaves light, to the scale of the largest of the
+        /// nearest level and the budget; the nearest level red when it is over the budget.</summary>
+        void DrawMeter()
+        {
+            meter.Clear(); meterNames.Clear();
+            var budget = Mathf.Max(0, budgetField.value);
+            var top = Mathf.Max(1, budget, shownLevels.Length > 0 ? shownLevels.Max(l => l.total) : 1);
+            foreach (var l in shownLevels)
+            {
+                var row = new VisualElement();
+                row.style.flexDirection = FlexDirection.Row; row.style.alignItems = Align.Center; row.style.height = 16;
+                var name = new Label(l.name); name.style.width = 58; name.style.fontSize = 11; name.style.color = new Color(0.86f, 0.88f, 0.9f);
+                var track = new VisualElement();
+                track.style.flexGrow = 1; track.style.height = 9; track.style.flexDirection = FlexDirection.Row; track.style.backgroundColor = new Color(1f, 1f, 1f, 0.08f);
+                var over = budget > 0 && l.name == "LOD0" && l.total > budget;
+                var wood = new VisualElement(); wood.style.width = Length.Percent(100f * l.wood / top); wood.style.backgroundColor = over ? new Color(0.62f, 0.16f, 0.12f) : new Color(0.47f, 0.36f, 0.25f);
+                var leaves = new VisualElement(); leaves.style.width = Length.Percent(100f * l.leaves / top); leaves.style.backgroundColor = over ? new Color(0.86f, 0.3f, 0.24f) : new Color(0.42f, 0.62f, 0.3f);
+                track.Add(wood); track.Add(leaves);
+                var count = new Label(l.total.ToString("N0", CI).Replace(",", " ")); count.style.width = 62; count.style.fontSize = 11; count.style.color = new Color(0.86f, 0.88f, 0.9f); count.style.unityTextAlign = TextAnchor.MiddleRight;
+                row.Add(name); row.Add(track); row.Add(count);
+                meter.Add(row);
+                if (l.name.StartsWith("LOD")) meterNames.Add(name);
+            }
+            var lod0 = shownLevels.FirstOrDefault(l => l.name == "LOD0");
+            meterNote.text = lod0 == null ? "" : budget <= 0 ? "triangles per level: wood dark, leaves light"
+                : string.Format(CI, "LOD0 is {0:0} % of the budget{1}", 100f * lod0.total / budget, lod0.total > budget ? string.Format(CI, ": {0} over", (lod0.total - budget).ToString("N0", CI).Replace(",", " ")) : "");
+            nextLevelCheck = 0f;
         }
 
         string Species => list.species[Mathf.Max(0, speciesField.index)].id;
@@ -134,6 +194,7 @@ namespace TreeTool.LabApp
             panel.style.paddingLeft = panel.style.paddingRight = 10; panel.style.paddingTop = 8;
             root.Add(panel);
 
+            panel.RegisterCallback<GeometryChangedEvent>(_ => { if (root.resolvedStyle.width > 0f) TreeLabApp.ViewShare = 1f - panel.resolvedStyle.width / root.resolvedStyle.width; });
             panel.RegisterCallback<GeometryChangedEvent>(_ => panel.Query<Label>().ForEach(l => { if (l.resolvedStyle.color.grayscale < 0.5f) l.style.color = new Color(0.86f, 0.88f, 0.9f); }));
             var title = new Label("Tree lab");
             title.style.fontSize = 18; title.style.unityFontStyleAndWeight = FontStyle.Bold; title.style.color = Color.white; title.style.marginBottom = 6;
@@ -181,6 +242,38 @@ namespace TreeTool.LabApp
             fitLabel = new Label("");
             fitLabel.style.whiteSpace = WhiteSpace.Normal; fitLabel.style.fontSize = 11; fitLabel.style.marginTop = 4; fitLabel.style.marginBottom = 6;
             panel.Add(fitLabel);
+
+            // the lab's tools, each a switch
+            var toolsTitle = new Label("Lab tools");
+            toolsTitle.style.marginTop = 4; toolsTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
+            panel.Add(toolsTitle);
+            var switches = new VisualElement();
+            switches.style.flexDirection = FlexDirection.Row; switches.style.flexWrap = Wrap.Wrap;
+            Toggle Switch(string text, bool on, string hint)
+            {
+                var t = new Toggle { text = text, value = on, tooltip = hint };
+                t.style.marginRight = 12;
+                t.RegisterValueChangedCallback(_ => app.SetLook(LookJson()));
+                switches.Add(t);
+                return t;
+            }
+            scaleToggle = Switch("Scale", app.Look.scale, "A staff in 1 m bands, a person 1.80 m tall, lines at the top, the first branch and the lowest leaves, and the tree's numbers");
+            leavesToggle = Switch("Leaves", app.Look.leaves, "Off: the wood alone");
+            windToggle = Switch("Wind", app.Look.wind, "Off: the tree stands still");
+            panel.Add(switches);
+            levelField = new DropdownField("Level", new List<string> { "By distance", "LOD0", "LOD1", "LOD2" }, Mathf.Clamp(app.Look.lod + 1, 0, 3)) { tooltip = "One detail level drawn whatever the distance" };
+            levelField.RegisterValueChangedCallback(_ => { if (!loading) app.SetLook(LookJson()); });
+            panel.Add(levelField);
+            meter = new VisualElement();
+            meter.style.marginTop = 4;
+            panel.Add(meter);
+            budgetField = new IntegerField("Budget (LOD0 triangles)") { value = PlayerPrefs.GetInt(BudgetKey, 0), isDelayed = true, tooltip = "0: no budget" };
+            budgetField.RegisterValueChangedCallback(e => { PlayerPrefs.SetInt(BudgetKey, Mathf.Max(0, e.newValue)); DrawMeter(); });
+            panel.Add(budgetField);
+            meterNote = new Label("");
+            meterNote.style.fontSize = 11; meterNote.style.marginBottom = 6; meterNote.style.color = new Color(0.82f, 0.86f, 0.9f); meterNote.style.whiteSpace = WhiteSpace.Normal;
+            panel.Add(meterNote);
+            app.LookChanged += OnLook;
 
             viewField = new DropdownField("View", list.views.Select(v => v.view).ToList(), 0);
             viewField.RegisterValueChangedCallback(_ => Look());
@@ -273,6 +366,8 @@ namespace TreeTool.LabApp
             if (status == null) return;
             if (!r.ok) { status.text = "error: " + r.error; return; }
             ShowFit(r);
+            shownLevels = r.levels ?? new Level[0];
+            DrawMeter();
             var ms = r.ms;
             status.text = string.Format(CI, "release to picture {0:0} ms: fit {11:0}, generator {1:0}, measure {12:0}, tangents {2:0}, pack + pipe {3:0}, wait {4:0}, textures {5:0}, meshes {6:0}, frame {7:0}\n{8}\nheight {9:0.0} m, {10:0.0} MB of mesh",
                 ms.total, ms.generator, ms.tangents, ms.pack + ms.pipe, ms.wait, ms.textures + ms.materials, ms.meshes + ms.objects, ms.frame,

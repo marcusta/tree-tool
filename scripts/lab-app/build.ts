@@ -14,7 +14,7 @@
 // shader graphs in Assets/TreeTool/Shaders): default C:/gspro_courses/TreeLabLink or TREE_LAB_LINK_PROJECT.
 // --models: the folder of species folders (default ../tree-tool-models/models). Only pictures whose licence allows
 // passing them on may go into an app that is shared.
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const args = process.argv.slice(2);
@@ -83,7 +83,13 @@ if (args.includes('--player')) {
     const r = Bun.spawnSync([unity, '-batchmode', '-quit', '-projectPath', project, '-logFile', log,
         '-executeMethod', 'TreeTool.LabApp.EditorTools.TreeLabAppBuild.BuildFromCommandLine', ...(flag('compare') ? ['-treelab-compare', flag('compare')!] : [])], { stdout: 'inherit', stderr: 'inherit' });
     say(`Unity ended with ${r.exitCode} after ${((performance.now() - t0) / 1000).toFixed(0)} s`);
-    if (r.exitCode !== 0) { console.error(`The player build failed: see ${log}`); process.exit(1); }
+    if (r.exitCode !== 0) {
+        // a batch run that ends on compile errors leaves its lock behind: the project would look open the next time
+        rmSync(path.join(project, 'Temp', 'UnityLockfile'), { force: true });
+        const errors = [...new Set(readFileSync(log, 'utf8').split(/\r?\n/).filter(l => /error CS\d+/.test(l)))];
+        console.error(`The player build failed: see ${log}${errors.length ? `\n${errors.slice(0, 12).join('\n')}${errors.length > 12 ? `\n... and ${errors.length - 12} more` : ''}` : ''}`);
+        process.exit(1);
+    }
 }
 if (existsSync(path.join(playerDir, 'TreeLab.exe'))) {
     beside(playerDir);

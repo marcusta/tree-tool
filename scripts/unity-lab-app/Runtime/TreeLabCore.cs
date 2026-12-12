@@ -21,17 +21,29 @@ namespace TreeTool.LabApp
     [Serializable] public class MeshInfo { public string name; public int vertices, bark, leaves, offset; }
     [Serializable] public class Level { public string name; public int total, wood, leaves; }
     [Serializable] public class Prop { public string name; public float value; public float[] vector; }
-    [Serializable] public class Shot { public string name; public float[] from; public float[] at; public int width = 1050; public int height = 1330; public float fov = 40f; }
+    [Serializable] public class Shot { public string name; public float[] from; public float[] at; public int width = 1050; public int height = 1330; public float fov = 40f;
+        // above 0: no perspective, the picture this many metres from its middle to its top
+        public float ortho; }
     [Serializable] public class ShotSet
     {
         public string name; public bool woodOnly; public int lod = -1; public float sunScale = 1f, skyScale = 1f; public bool sunShadows = true;
         public float near = 0.1f; public bool hideGround, still; public Prop[] leafProps; public Shot[] shots;
+        // these shots draw what stands beside the tree for scale (TreeLabScale)
+        public bool showScale;
     }
     // scripts/unity/Editor/TreeToolBuilder.cs' TreeConfig, the pictures by full path
     [Serializable] public class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; }
     [Serializable] public class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion, crownShade, crownBaseM; }
     [Serializable] public class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; }
     [Serializable] public class TreeConfig { public string name; public float heightM, trunkRadiusM; public float[] lodEndM; public LeafFiles leaves; public BarkFiles bark; }
+    // what stands beside the tree for scale (scripts/lab-scale.ts): forward is the way the reader looks
+    [Serializable] public class ScaleBar { public float[] from, to; public float width; public string color; }
+    [Serializable] public class ScaleLabel { public float[] at; public string text; public float size; public string anchor; }
+    [Serializable] public class ScaleProp { public string kind; public float[] at; public float size; }
+    [Serializable] public class ScalePanel { public float[] at; public float size; public string title; public string[] keys, values; public float valueOffset; }
+    [Serializable] public class Overlay { public float[] forward; public ScaleBar[] bars; public ScaleLabel[] labels; public ScaleProp[] props; public ScalePanel panel; }
+    // the room the overlay takes: its middle, half its width and half its height
+    [Serializable] public class ScaleFrame { public float[] at; public float halfWidth, halfHeight; }
     [Serializable] public class GenMs { public float fit, generator, measure, tangents, pack; }
     /// <summary>Size first (scripts/lab-app/size.ts): one asked measure against the built tree, and the parameter the fit turned.</summary>
     [Serializable] public class FitRow { public string key, label, unit, param; public float asked, built, value; public bool given, pinned, atLimit, @fixed; }
@@ -42,7 +54,7 @@ namespace TreeTool.LabApp
     [Serializable] public class TreeHeader
     {
         public string name, recipeText; public float heightM, trunkRadiusM; public float[] lodEndM; public MeshInfo[] meshes; public Level[] levels;
-        public TreeConfig config; public ShotSet[] sets; public GenMs ms; public Fit fit; public Built built;
+        public TreeConfig config; public ShotSet[] sets; public GenMs ms; public Fit fit; public Built built; public Overlay overlay; public ScaleFrame scaleFrame;
     }
     [Serializable] public class ShotOut { public string set, name, file; public int width, height, lod; public float screenHeight; }
 
@@ -203,6 +215,30 @@ namespace TreeTool.LabApp
 
         static Vector3 V(float[] a) => new Vector3(a[0], a[1], a[2]);
 
+        /// <summary>How the tree stands between shots: the app's own look (leaves, wind, one level forced, the scale
+        /// beside it). Shots put their set's look on it and give it back like this.</summary>
+        public static ShotSet Rest = new ShotSet();
+        public static bool RestScale;
+        public static void ApplyRest()
+        {
+            var root = GameObject.Find(TreeRoot);
+            if (root != null) ApplySet(root, Rest);
+            TreeLabScale.Show(RestScale);
+        }
+
+        /// <summary>The level a camera at `from` draws, as the LOD group picks it (a forced level: that one).</summary>
+        public static int LevelAt(Vector3 from, float fov)
+        {
+            var group = GameObject.Find(TreeRoot)?.GetComponentInChildren<LODGroup>(true);
+            if (group == null) return -1;
+            if (!group.enabled) return Rest.lod;
+            var dist = Vector3.Distance(from, group.transform.TransformPoint(group.localReferencePoint));
+            var height = group.size * Mathf.Abs(group.transform.lossyScale.y) / (2f * dist * Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad)) * QualitySettings.lodBias;
+            var lods = group.GetLODs();
+            for (var i = 0; i < lods.Length; i++) if (height >= lods[i].screenRelativeTransitionHeight) return i;
+            return lods.Length;
+        }
+
         /// <summary>The lab's camera as TreeLab.Shoot sets it up (also the app's own view).</summary>
         public static void SetUpCamera(Camera cam, float near)
         {
@@ -242,6 +278,7 @@ namespace TreeTool.LabApp
                 foreach (var set in sets)
                 {
                     ApplySet(root, set);
+                    TreeLabScale.Show(set.showScale);
                     if (ground != null) ground.enabled = ground0 && !set.hideGround;
                     if (sun != null) { sun.intensity = sun0 * set.sunScale; sun.shadows = set.sunShadows ? shadows0 : LightShadows.None; }
                     if (sky != null) sky.multiplier.value = sky0 * set.skyScale;
@@ -261,6 +298,8 @@ namespace TreeTool.LabApp
                         var rt = new RenderTexture(s.width, s.height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 1 };
                         cam.targetTexture = rt;
                         cam.fieldOfView = s.fov;
+                        cam.orthographic = s.ortho > 0f;
+                        if (s.ortho > 0f) cam.orthographicSize = s.ortho;
                         go.transform.position = V(s.from);
                         go.transform.LookAt(V(s.at));
                         for (var i = 0; i < 12; i++) cam.Render();
@@ -287,7 +326,8 @@ namespace TreeTool.LabApp
                 if (sun != null) { sun.intensity = sun0; sun.shadows = shadows0; }
                 if (sky != null) sky.multiplier.value = sky0;
                 if (ground != null) ground.enabled = ground0;
-                ApplySet(root, new ShotSet());
+                ApplySet(root, Rest);
+                TreeLabScale.Show(RestScale);
             }
             return outs;
         }

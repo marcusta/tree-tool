@@ -73,7 +73,10 @@ type Parts = ReturnType<typeof generateTreeParts>;
 
 /** A built tree's measures: its first level's mesh, where the skeleton's branches lie in it, and the meshes' scale. */
 export function builtOf(mesh: TreeMesh, spans: Parts['spans'][number], skeleton: Parts['skeleton'], scale: number): Built {
-    const m = treeMeasures(mesh, spans, treeParts(skeleton), scale);
+    return builtFrom(treeMeasures(mesh, spans, treeParts(skeleton), scale));
+}
+/** The summary of a tree's measures (packages/trees/parts.ts treeMeasures). */
+export function builtFrom(m: ReturnType<typeof treeMeasures>): Built {
     return {
         heightM: m.heightM, crownWidthM: m.crown?.meanM ?? 0, branchesFromM: m.firstBranchM ?? 0,
         lowestLeavesM: m.crown?.baseM ?? 0, stemDiameterM: m.trunk[0]?.diameterM ?? 0,
