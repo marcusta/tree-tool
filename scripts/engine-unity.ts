@@ -227,7 +227,7 @@ export function leavesGraph(heightM: number): string {
         ['BaseMap', 'tex', g.texture('Base Map', '_BaseColorMap', 0, [x, 360], true)],
         ['NormalMap', 'tex', g.texture('Normal Map', '_NormalMap', 3, [x, 420])],
         ['MaskMap', 'tex', g.texture('Mask Map (AO, Smoothness, Translucency)', '_MaskMap', 0, [x, 480])],
-        ['Tint', 'vec4', g.color('Tint', '_Tint', [0.86, 0.86, 0.84, 1], [x, 540])],
+        ['Tint', 'vec4', g.color('Tint', '_Tint', [1, 1, 1, 1], [x, 540])],
         ['NormalScale', 'float', g.float('Normal Scale', '_NormalScale', 1, [x, 600], [0, 2])],
         ['AOStrength', 'float', g.float('AO Strength', '_AOStrength', 0.8, [x, 660], [0, 1])],
         ['SmoothnessScale', 'float', g.float('Smoothness Scale', '_SmoothnessScale', 0.35, [x, 720], [0, 2])],
@@ -267,7 +267,7 @@ export function barkGraph(heightM: number): string {
         ['BaseMap', 'tex', g.texture('Base Map', '_BaseColorMap', 0, [x, 420], true)],
         ['NormalMap', 'tex', g.texture('Normal Map', '_NormalMap', 3, [x, 480])],
         ['MaskMap', 'tex', g.texture('Mask Map (AO, Smoothness, Height)', '_MaskMap', 0, [x, 540])],
-        ['Tint', 'vec4', g.color('Tint', '_Tint', [0.45, 0.5, 0.52, 1], [x, 600])],
+        ['Tint', 'vec4', g.color('Tint', '_Tint', [1, 1, 1, 1], [x, 600])],
         ['NormalScale', 'float', g.float('Normal Scale', '_NormalScale', 1, [x, 660], [0, 2])],
         ['AOStrength', 'float', g.float('AO Strength', '_AOStrength', 0.8, [x, 720], [0, 1])],
         ['SmoothnessScale', 'float', g.float('Smoothness Scale', '_SmoothnessScale', 1, [x, 780], [0, 2])],
@@ -292,7 +292,7 @@ export interface UnityTreeConfig {
     trunkRadiusM: number;
     /** Where each LOD ends, metres from the camera at a 60 degree field of view (the last one culls the tree). */
     lodEndM: number[];
-    /** tint: the leaves' colour (the species' leafTint), else the shader's own. */
+    /** tint: the leaves' colour (the species' leafTint); unset = white, the atlas as it is. */
     /** sheen: the share of the shader's smoothness and specular the leaves keep (the species' leafSheen). */
     /** backFaceView: the leaf shader's Back Face View (0..1; unset = 0, off): Face View turns back faces' normals towards
      *  the eye too, so a card seen from behind against the sun does not go cream (see LEAF_BODY). */
@@ -301,6 +301,7 @@ export interface UnityTreeConfig {
     /** underLift: the leaf shader's Under Lift (0..1; unset = 0, off); safeView: its Safe View (0..0.9; unset = 0, off);
      *  worldFaceView: its World Face View (0 or 1; unset = 0, off). */
     leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string; tint?: number[]; sheen?: number; backFaceView?: number; crownShade?: number; underLift?: number; safeView?: number; worldFaceView?: number };
-    /** look: the species' barkLook (tint, normalScale, parallax, ao, stemOcclusion), each unset one the shader's own. */
+    /** look: the species' barkLook (tint, normalScale, parallax, ao, stemOcclusion), each unset one the shader's own;
+     *  tint unset = white, the bark picture as it is. */
     bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string; look?: { overrideRelief?: boolean; tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number; stemOcclusion?: number; crownShade?: number; crownBaseM?: number } };
 }

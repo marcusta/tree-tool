@@ -82,7 +82,7 @@ uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform sampler2D rough_tex : hint_roughness_gray, filter_linear_mipmap, repeat_disable;
 uniform sampler2D ao_tex : hint_default_white, filter_linear_mipmap, repeat_disable;
 uniform sampler2D trans_tex : hint_default_white, filter_linear_mipmap, repeat_disable;
-uniform vec3 tint : source_color = vec3(${(o.leafTint ?? [0.86, 0.86, 0.84]).map(v => v.toFixed(3)).join(', ')});
+uniform vec3 tint : source_color = vec3(${(o.leafTint ?? [1, 1, 1]).map(v => v.toFixed(3)).join(', ')});
 uniform float alpha_cut : hint_range(0.05, 0.95) = 0.66;
 uniform float distance_fill : hint_range(0.0, 1.0) = 0.1; // keeps the crown dense in small mip levels
 uniform float normal_depth : hint_range(0.0, 2.0) = 1.0;

@@ -122,7 +122,8 @@ namespace TreeTool.EditorTools
             leaves.SetTexture("_NormalMap", Load<Texture2D>(At(cfg.leaves.normal)));
             leaves.SetTexture("_MaskMap", leafMask);
             leaves.SetFloat("_TreeHeight", cfg.heightM);
-            if (cfg.leaves.tint != null && cfg.leaves.tint.Length == 3) leaves.SetColor("_Tint", new Color(cfg.leaves.tint[0], cfg.leaves.tint[1], cfg.leaves.tint[2], 1f));
+            // a species that states no tint shows its atlas as it is (white), whatever the shader or an older material holds
+            leaves.SetColor("_Tint", cfg.leaves.tint != null && cfg.leaves.tint.Length == 3 ? new Color(cfg.leaves.tint[0], cfg.leaves.tint[1], cfg.leaves.tint[2], 1f) : Color.white);
             {
                 float k = cfg.leaves.sheen >= 0 ? cfg.leaves.sheen : 1f;
                 foreach (var p in new[] { "_SmoothnessScale", "_Specular" })
@@ -151,9 +152,10 @@ namespace TreeTool.EditorTools
             // crownShade, crownBaseM: the bark shader's Crown Shade from the lowest leaf up (0 or absent = off)
             if (bark.HasProperty("_CrownShade")) bark.SetFloat("_CrownShade", look == null ? 0f : Mathf.Clamp01(look.crownShade));
             if (bark.HasProperty("_CrownBase")) bark.SetFloat("_CrownBase", look == null ? 0f : look.crownBaseM);
+            // likewise the bark: no tint stated, the bark picture as it is
+            bark.SetColor("_Tint", look != null && look.tint != null && look.tint.Length == 3 ? new Color(look.tint[0], look.tint[1], look.tint[2], 1f) : Color.white);
             if (look != null)
             {
-                if (look.tint != null && look.tint.Length == 3) bark.SetColor("_Tint", new Color(look.tint[0], look.tint[1], look.tint[2], 1f));
                 if (look.overrideRelief || look.normalScale > 0) bark.SetFloat("_NormalScale", look.normalScale);
                 if (look.overrideRelief || look.parallax > 0) bark.SetFloat("_Parallax", look.parallax);
                 if (look.ao > 0) bark.SetFloat("_AOStrength", look.ao);
