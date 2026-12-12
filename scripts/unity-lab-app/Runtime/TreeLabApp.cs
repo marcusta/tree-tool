@@ -39,7 +39,7 @@
 //                     middle's height, high = 35 degrees above it, top = straight over it; distance: metres from the
 //                     camera to the tree's middle. What is left out stays as it is. {}: nothing moved. The answer
 //                     tells where the camera stands, and in words (name: "front-right, low, 30.0 m").
-//   POST /input       { x?, y?, dx?, dy?, wheel?, left?, right?, middle?, keys?: ["W", "LeftShift"] }: a mouse and a
+//   POST /input       { x?, y?, dx?, dy?, wheel?, left?, right?, middle?, keys?: ["W", "LeftShift"], text? }: a mouse and a
 //                     keyboard state handed to the app's own input (window pixels from the bottom left), as if the
 //                     person held them, until the next one; nothing of the machine's own pointer is touched. For
 //                     checking the view's handling without a hand on the mouse.
@@ -96,6 +96,8 @@ namespace TreeTool.LabApp
         [Tooltip("Copies of these wear the tree's pictures and values (made by the app's scene builder from the Tree Tool shader graphs).")]
         public Material leavesTemplate, barkTemplate;
         public PanelSettings panelSettings;
+        [Tooltip("The panel's look (Runtime/TreeLab.uss).")]
+        public StyleSheet panelStyle;
         [Tooltip("Optional: a built tree to put in the shown tree's place (POST /prefab), for comparing the two.")]
         public GameObject comparePrefab;
         public int port = 5194;
@@ -214,23 +216,21 @@ namespace TreeTool.LabApp
 
         class ViewPose { public Vector3 at; public float yaw, pitch, distance; }
         ViewPose viewBeforeScale;
-        /// <summary>The part of the window's width the panel leaves for the view (the panel sets it).</summary>
-        public static float ViewShare = 1f;
+        /// <summary>The part of the window the view is drawn in, as the camera's viewport (the panel sets it to the
+        /// space its bars and side panel leave).</summary>
+        public static Rect ViewRect = new Rect(0f, 0f, 1f, 1f);
 
         /// <summary>The window's camera square on to the tree, the scale while it is on and the kept tree, all of it
-        /// in the part of the window the panel leaves. remember: the view it had comes back when the scale is switched
+        /// in view. remember: the view it had comes back when the scale is switched
         /// off.</summary>
         void FrameAll(bool remember)
         {
             if (view == null || !TreeLabCore.Room(Look.scale, true, out var middle, out var halfWidth, out var halfHeight)) return;
             if (remember) viewBeforeScale = new ViewPose { at = viewAt, yaw = viewYaw, pitch = viewPitch, distance = viewDistance };
             var forward = TreeLabCore.Forward;
-            var share = Mathf.Clamp(ViewShare, 0.3f, 1f);
             float tanV = Mathf.Tan(viewFov * 0.5f * Mathf.Deg2Rad), tanH = tanV * Mathf.Max(0.2f, view.aspect);
-            var d = Mathf.Max(halfHeight * 1.06f / tanV, halfWidth * 1.06f / (tanH * share));
-            // its middle in the middle of what the panel leaves
-            var at = middle + Vector3.Cross(Vector3.up, forward) * (1f - share) * d * tanH;
-            LookFrom(at - forward * d, at, viewFov);
+            var d = Mathf.Max(halfHeight * 1.06f / tanV, halfWidth * 1.06f / tanH);
+            LookFrom(middle - forward * d, middle, viewFov);
         }
 
         /// <summary>The look with the given fields changed (JSON: any of scale, leaves, wind, lod). Main thread.</summary>
@@ -293,12 +293,18 @@ namespace TreeTool.LabApp
             if (++frames > 4 && (Application.isBatchMode || Screen.width > 0))
                 while (mainQueue.TryDequeue(out var a)) a();
             var rot = Quaternion.Euler(viewPitch, viewYaw, 0f);
+            if (view.rect != ViewRect) view.rect = ViewRect;
             view.fieldOfView = viewFov;
             view.transform.position = viewAt - rot * Vector3.forward * viewDistance;
             view.transform.rotation = rot;
         }
 
-        Vector3 ViewFrom => viewAt - Quaternion.Euler(viewPitch, viewYaw, 0f) * Vector3.forward * viewDistance;
+        /// <summary>Where the window's camera stands.</summary>
+        public Vector3 ViewFrom => viewAt - Quaternion.Euler(viewPitch, viewYaw, 0f) * Vector3.forward * viewDistance;
+
+        /// <summary>Where the camera stands, seen from the tree's middle: degrees round it from the front (90: the
+        /// right side), degrees over the middle, metres off.</summary>
+        public void StandingNow(out float sideDeg, out float over, out float distance) => Standing(out sideDeg, out over, out distance);
 
         /// <summary>The camera turned where it stands (degrees): the point it orbits swings with it.</summary>
         public void TurnInPlace(float yaw, float pitch)

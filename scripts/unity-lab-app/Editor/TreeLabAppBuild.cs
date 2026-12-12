@@ -83,6 +83,8 @@ namespace TreeTool.LabApp.EditorTools
             app.leavesTemplate = leaves;
             app.barkTemplate = bark;
             app.panelSettings = panel;
+            app.panelStyle = AssetDatabase.LoadAssetAtPath<StyleSheet>(Dir + "/Runtime/TreeLab.uss");
+            if (app.panelStyle == null) Debug.LogWarning("[TreeLab app] no " + Dir + "/Runtime/TreeLab.uss: the panel keeps Unity's own look");
             var compareFile = Path.Combine(Path.GetDirectoryName(Application.dataPath), "TreeLabApp", "compare.txt");
             var compare = Arg("-treelab-compare") ?? Environment.GetEnvironmentVariable("TREE_LAB_COMPARE") ?? (File.Exists(compareFile) ? File.ReadAllText(compareFile).Trim() : null);
             if (!string.IsNullOrEmpty(compare))

@@ -17,7 +17,7 @@ namespace TreeTool.LabApp
         /// <summary>The state held now came from Feed: the machine's pointer is not locked or moved for it.</summary>
         public static bool Fed;
 
-        [Serializable] class State { public float x = -1f, y = -1f, dx, dy, wheel; public bool left, right, middle; public string[] keys; }
+        [Serializable] class State { public float x = -1f, y = -1f, dx, dy, wheel; public bool left, right, middle; public string[] keys; public string text; }
 
 #if ENABLE_INPUT_SYSTEM
         static Mouse M => Mouse.current;
@@ -49,6 +49,8 @@ namespace TreeTool.LabApp
                 .WithButton(MouseButton.Left, f.left).WithButton(MouseButton.Right, f.right).WithButton(MouseButton.Middle, f.middle);
             InputSystem.QueueStateEvent(M, mouse);
             InputSystem.QueueStateEvent(K, new KeyboardState(keys));
+            // typed text: what a text field takes (keys alone type nothing)
+            foreach (var ch in f.text ?? "") InputSystem.QueueTextEvent(K, ch);
             return (f.right ? "right " : "") + (f.left ? "left " : "") + (f.middle ? "middle " : "") + string.Join(" ", keys.Select(k => k.ToString()));
         }
 #else

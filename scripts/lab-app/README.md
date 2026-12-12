@@ -10,14 +10,40 @@ TreeLab/
   models/<species>/    the species' pictures (leaf atlas, bark, normal, roughness ...)
 ```
 
-- **A person** starts `TreeLab.exe`: the tree stands in the lab's light, the panel on the right has species, preset,
-  seed, the size questions (below) and every slider of `packages/trees/controls.ts`. A change is sent when the pointer is let go. The view is
-  turned, flown and stood at fixed places (Moving in the view, below). **Save tree** writes the tree as `scripts/engine.ts` exports
-  it for Unity 6 (FBX, tree.json, pictures, shader graphs, the builder script) with `recipe.json` beside it.
+- **A person** starts `TreeLab.exe`: the tree stands in the lab's light (The window, below). A change is sent when
+  the pointer is let go. **Save tree** writes the tree as `scripts/engine.ts` exports it for Unity 6 (FBX, tree.json,
+  pictures, shader graphs, the builder script) with `recipe.json` beside it.
 - **An agent** uses `treegen.exe`: `treegen show park-broadleaf/park --seed 3 --set crownRadiusM=6 --views form-front`
   prints one JSON object with the pictures' files, the triangles per level and the times. When no app is running it
   starts one (`--headless`: without a window; `--exit`: and closes it afterwards).
 - Both go through the app's **HTTP API** on 127.0.0.1 (port 5194): the panel calls the same commands.
+
+## The window
+
+```
+ top bar     Tree lab | species | preset | Seed [ ] New seed | Seed gallery          * Built in 0.8 s, 14.0 m high | Save tree ...
+ view        chips: Scale Leaves Wind | Detail | Keep (+ the kept tree's card)                            Keys | Frame
+             the view compass (bottom left): eight sides, four heights, the distance, where the camera stands, Lab shot
+             (the seed gallery as a strip under the view while it is open)
+ side panel  Find a slider; cards: Size, then the generator's groups, each opened and closed by its head
+ status bar  every level's triangles (wood, leaves), the level drawn in bold | Budget | Details (the build's times)
+```
+
+- The camera draws only in the view (`TreeLabApp.ViewRect`), so the bars and the side panel hide nothing of the tree.
+  The look is `Runtime/TreeLab.uss` (dark, one blue for what is on or moved, green for what the size fit set).
+- A slider row: name, slider, the value (typed, Enter), the unit, a reset. A slider moved by hand is blue and its
+  group's head says how many are changed, with a reset for the group; one set by the size fit is green. **Reset every
+  slider** at the bottom puts the preset back and keeps the sizes asked. The cards stay open or closed between runs.
+- **Find a slider** shows only the sliders (and groups) whose name has the letters typed, their groups opened.
+- A hint shows when the pointer rests on a control (Unity's own tooltips do not show in a player).
+- **Keys** lists how to move in the view and sets the interface size (80 to 175 %, on top of the screen's scaling,
+  kept between runs).
+- **Save tree** (Ctrl+S) opens a dialog: a name made from the species, preset, seed and height; a folder (kept
+  between runs, at first `saved` beside the app) with **Browse** for Windows' own folder dialog; what is written; a
+  warning and **Replace** when a tree is already saved under the name; **Open the folder afterwards**. After saving
+  it says where the tree is and how to use it, with **Open folder**. Esc closes it, Enter saves.
+- The build's state in the top bar: blue while the tree is made, green when it is shown, red with the error's first
+  line (the whole error as its hint) when it was not.
 
 ## Size first
 
@@ -29,9 +55,9 @@ wide a crown, how high the branches start**. Any of the three may be left out.
   `crownBase` until the measures are within 2 %, in at most 12 rounds or 2 s (`scripts/lab-app/size.ts`).
 - A measure not given follows the height: the tree's own proportions are kept, so a taller tree gets a wider crown
   and a higher first branch. A crown width given alone leaves the height. The stem's radius follows the size.
-- In the panel each question shows the tree's own measure until it is moved. A moved one is asked for (a dot by its
-  name; the cross lets go of it). The lines under the questions tell asked against built.
-- A slider further down moved by hand (dot by its name) wins over the fit: the tree is built with it, and the lines
+- In the panel each question shows the tree's own measure until it is moved. A moved one is asked for (blue; its
+  cross lets go of it). The lines under the questions tell asked against built.
+- A slider further down moved by hand (blue) wins over the fit: the tree is built with it, and the lines
   show where that leaves the measures.
 - Every answer carries `built` (the tree's measures) and, with a size asked, `fit`: a row per measure with `asked`,
   `built`, the parameter turned and its value, and `pinned` (hand-set), `atLimit` (slider at its end) or `fixed`.
@@ -54,7 +80,7 @@ treegen show birch/slender --height 15 --width 8 --branches-from 5 --views form-
 
 ## Lab tools
 
-Under the size questions the panel has the lab's own tools, each a switch. The agent sets the same with
+Over the view's top left the lab's own tools are chips, each a switch. The agent sets the same with
 `treegen look` (POST `/look`); only what is given changes, and the look stays until it is changed again.
 
 | Switch | What it does |
@@ -62,11 +88,11 @@ Under the size questions the panel has the lab's own tools, each a switch. The a
 | **Scale** | What `scripts/lab.ts` puts beside a tree for scale, from the same layout (`scripts/lab-scale.ts`): a staff in 1 m bands, a person 1.80 m tall, lines with labels at the top, the first branch and the lowest leaves, a tape round the stem at 1.3 m, a bar as wide as the crown, and a panel of numbers (measures, branches, triangles per level). Laid out again for every tree shown. Switching it on turns the window square on to the scale with all of it in view beside the panel; switching it off gives the view back. |
 | **Leaves** | Off: the wood alone. |
 | **Wind** | Off: the tree stands still. |
-| **Level** | One detail level drawn whatever the distance, or the one the distance gives. |
+| **Detail** | One detail level drawn whatever the distance, or the one the distance gives. |
 
-- The meter shows every level's triangles as a bar, wood dark and leaves light, with the level the window draws
+- The status bar shows every level's triangles as a bar, wood dark and leaves light, with the level the window draws
   now in bold. A budget for the nearest level can be typed in (kept between runs); over it the bar is red and the
-  line under it says by how much.
+  text beside it says by how much.
 - The views `scale` and `scale-bare` are the lab's scale pictures: no perspective, square on to the staff, the tree
   and the numbers all in the frame (`treegen show park-broadleaf/park --views scale`). The lab's other views leave
   the scale out of their pictures, as in the lab.
@@ -98,7 +124,8 @@ For agents: `treegen keep` (POST `/keep`), `treegen keep --drop`, and `treegen c
 `/status` carries `kept` (its recipe; an empty one: none kept). Swap is the panel's own; an agent has the recipes.
 
 `treegen press <button>` (POST `/panel`) presses one of the panel's buttons in the window: `another`, `gallery`,
-`gallery-next`, `gallery-earlier`, `gallery-close`, `keep`, `swap`, `drop`, `frame`. It sets the window up for the person
+`gallery-next`, `gallery-earlier`, `gallery-close`, `keep`, `swap`, `drop`, `frame`, `keys`, `details`, `save` (opens
+the dialog), `save-now` (presses its Save), `save-close`. It sets the window up for the person
 at it, and tests the panel without a mouse.
 
 ```
@@ -119,23 +146,24 @@ treegen look --scale off --leaves on --lod auto
 | Left and right arrow | 45 degrees round the tree, to the next of the eight sides |
 | Up and down arrow | one height up or down |
 
-In the view's corner:
+The view compass in the view's bottom left:
 
-- **From** `Front` `Right` `Back` `Left`: the side of the tree the camera stands on, turned to the tree's middle
-  (front: where the scale's reader stands). `< 45°` and `45° >` step round the tree to the next of the eight sides
-  (front, front-right, right ...). The height and the distance stay.
-- **Height** `Low` (a person's eye, 1.7 m over the ground, looking up at the middle), `Level` (the middle's height),
-  `High` (35 degrees above the middle), `Top` (straight over it). The side and the distance stay.
-- **Distance**: the metres from the camera to the tree's middle, as it is flown and turned; a number typed in (Enter)
-  stands the camera that far off on the same line.
-- Under them **where the camera stands, in words**: `Front-right, low, 30.0 m`; off a step `Front +12°, 8° above,
-  24.3 m`; `Free, ...` when it does not look at the tree's middle (after flying). The side and the height stood at
-  are lit among the buttons. Then the camera's height over the ground.
+- **The ring**: the tree seen from above, front at the bottom (where the scale's reader stands). Its eight dots are
+  the sides to stand on, turned to the tree's middle; the line is the camera's way to the tree (grey when the camera
+  looks past it). The height and the distance stay.
+- **Heights** `Top` (straight over the middle), `High` (35 degrees above it), `Level` (the middle's height),
+  `Eye height` (a person's eye, 1.7 m over the ground, looking up at the middle). The side and the distance stay.
+- **Where the camera stands, in words**: `Front-right, low, 30.0 m`; off a step `Front +12°, 8° above, 24.3 m`;
+  `Free, ...` when it does not look at the tree's middle (after flying). The side and the height stood at are lit.
+- **Distance**: steps of 10, 30, 60, 120 and 150 m, and the metres from the camera to the tree's middle as it is
+  flown and turned; a number typed in (Enter) stands the camera that far off on the same line. Under it the
+  camera's height over the ground (and the fly speed while flying).
+- **Lab shot**: the camera where one of the lab's fixed shots stands; the name goes back to `none` once it moves.
 
 For an agent `treegen view --from front-right --height low --distance 40` or `treegen view --turn 45` (POST `/view`)
 does the same, and without flags tells where the camera stands, also in words (`name`); `/status` carries it as
 `view`. POST `/input` hands the app a mouse and a keyboard
-state (`{ x, y, right: true, dx, dy, keys: ["W", "LeftShift"] }`, window pixels from the bottom left) as if a person
+state (`{ x, y, right: true, dx, dy, keys: ["W", "LeftShift"], text: "birch" }`, window pixels from the bottom left) as if a person
 held them, until the next one: the view's handling checked from a script, the machine's own pointer left alone. A
 window in front also hears the real mouse, which takes the state back: hand states to a window that is not in front.
 
@@ -205,7 +233,7 @@ without a window when none answers, as `treegen show --headless` does.
   buffers, places them as `TreeToolBuilder.SavePrefab` sets up a prefab and shoots as `TreeLab.Shoot` does;
   `TreeLabMaterials.cs` is the run-time twin of `TreeToolBuilder.Build`'s textures and materials (pictures read from
   disk, mask maps packed, mip levels made as the importer makes them); `TreeLabApp.cs` holds the generator, the API and
-  the view; `TreeLabPanel.cs` is the panel (run-time UI Toolkit), built from the generator's control list.
+  the view; `TreeLabPanel.cs` is the panel (run-time UI Toolkit), built from the generator's control list, and `TreeLab.uss` its look.
 - **The editor is needed once**, to build (`scripts/unity-lab-app/Editor/TreeLabAppBuild.cs`): the app's scene is the
   lab scene with the app's object in it, two material templates made from the Tree Tool shader graphs, so that
   the player holds the shaders with the right keywords, and an event system with the Input System package's module
