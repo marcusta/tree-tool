@@ -100,24 +100,24 @@ export const RULES: Record<string, SprayRules> = {
     },
 };
 
-type Vec = [number, number, number];
-const add = (a: Vec, b: Vec): Vec => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const mul = (a: Vec, k: number): Vec => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: Vec): Vec => {
+export type Vec = [number, number, number];
+export const add = (a: Vec, b: Vec): Vec => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const mul = (a: Vec, k: number): Vec => [a[0] * k, a[1] * k, a[2] * k];
+export const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const unit = (a: Vec): Vec => {
     const l = Math.hypot(a[0], a[1], a[2]) || 1;
     return [a[0] / l, a[1] / l, a[2] / l];
 };
 /** `v` turned about the unit axis `k` by `angle` radians. */
-const turn = (v: Vec, k: Vec, angle: number): Vec => {
+export const turn = (v: Vec, k: Vec, angle: number): Vec => {
     const c = Math.cos(angle);
     const s = Math.sin(angle);
     return add(add(mul(v, c), mul(cross(k, v), s)), mul(k, dot(k, v) * (1 - c)));
 };
-const rad = (deg: number): number => (deg * Math.PI) / 180;
+export const rad = (deg: number): number => (deg * Math.PI) / 180;
 
-interface Vertex {
+export interface Vertex {
     p: Vec;
     /** Leaf: the square's u, v. Twig: across (-1..1) and unused. */
     u: number;
@@ -128,7 +128,7 @@ interface Vertex {
     n: Vec;
 }
 
-interface Triangle {
+export interface Triangle {
     a: Vertex;
     b: Vertex;
     c: Vertex;
@@ -136,6 +136,10 @@ interface Triangle {
     leaf: number;
     /** Leaf: metres the leaf's square covers here (for the choice of mip). Twig: its radius. */
     size: number;
+    /** Leaf: its colour times this (an older needle is darker). */
+    tint?: number;
+    /** Twig: its colour (sRGB, 0..255) in place of the rules' (a bud, green new wood). */
+    colour?: [number, number, number];
 }
 
 export interface PlacedLeaf {
@@ -154,7 +158,7 @@ export interface SprayGeometry {
 }
 
 /** The extent of a leaf picture's alpha, as shares of its square (u0, v0, u1, v1; v up). */
-function alphaBox(set: LeafSet): [number, number, number, number] {
+export function alphaBox(set: LeafSet): [number, number, number, number] {
     const a = set.albedo.ch[3]!;
     const S = set.size;
     let x0 = S;
@@ -408,8 +412,17 @@ export interface Sprite {
     cover: number;
 }
 
-/** Draws a spray straight down into a sprite `w` x `h` px, its foot at the bottom centre. */
-export function drawSpray(geo: SprayGeometry, sets: LeafSet[], rules: SprayRules, spec: SpraySpec, w: number, h: number): Sprite {
+/** Where a spray goes in its sprite when it is not fitted to it: the foot as shares of the rectangle from its bottom left, and the metres its height stands for. */
+export interface SpriteFit {
+    foot: [number, number];
+    metresHigh: number;
+}
+
+/**
+ * Draws a spray straight down into a sprite `w` x `h` px. Without `fit`: its foot at the bottom centre, as large as
+ * the rectangle takes. With `fit`: at that scale and place, whatever falls outside cut off.
+ */
+export function drawSpray(geo: SprayGeometry, sets: LeafSet[], rules: { twig: { colour: [number, number, number] } }, spec: { id: string; weight: number }, w: number, h: number, fit?: SpriteFit): Sprite {
     const ss = 2;
     const W = w * ss;
     const H = h * ss;
@@ -427,8 +440,9 @@ export function drawSpray(geo: SprayGeometry, sets: LeafSet[], rules: SprayRules
         }
     }
     const margin = 0.03;
-    const mpp = Math.max((2 * reachX) / (W * (1 - 2 * margin)), top / (H * (1 - 2 * margin))); // metres per sub-pixel
-    const footY = H * (1 - margin * 0.25);
+    const mpp = fit ? fit.metresHigh / H : Math.max((2 * reachX) / (W * (1 - 2 * margin)), top / (H * (1 - 2 * margin))); // metres per sub-pixel
+    const footY = fit ? H * (1 - fit.foot[1]) : H * (1 - margin * 0.25);
+    const footX = fit ? W * fit.foot[0] : W / 2;
     const mips = sets.map(leafMips);
     const n = W * H;
     const depth = new Float32Array(n).fill(-Infinity);
@@ -439,11 +453,11 @@ export function drawSpray(geo: SprayGeometry, sets: LeafSet[], rules: SprayRules
     const rough = new Float32Array(n);
     const twigLin = rules.twig.colour.map((c) => srgbToLinear(c / 255)) as Vec;
     for (const t of geo.triangles) {
-        const ax = t.a.p[0] / mpp + W / 2;
+        const ax = t.a.p[0] / mpp + footX;
         const ay = footY - t.a.p[1] / mpp;
-        const bx = t.b.p[0] / mpp + W / 2;
+        const bx = t.b.p[0] / mpp + footX;
         const by = footY - t.b.p[1] / mpp;
-        const cx = t.c.p[0] / mpp + W / 2;
+        const cx = t.c.p[0] / mpp + footX;
         const cy = footY - t.c.p[1] / mpp;
         const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
         if (Math.abs(area) < 1e-9) continue;
@@ -481,8 +495,9 @@ export function drawSpray(geo: SprayGeometry, sets: LeafSet[], rules: SprayRules
                     if (z <= depth[o]!) continue;
                     depth[o] = z;
                     const nn = unit(add(mul(T, across), mul(N, rise)));
+                    const wood = t.colour ? (t.colour.map((c) => srgbToLinear(c / 255)) as Vec) : twigLin;
                     for (let c = 0; c < 3; c++) {
-                        col[c]![o] = twigLin[c]! * (0.85 + 0.3 * rise);
+                        col[c]![o] = wood[c]! * (0.85 + 0.3 * rise);
                         nrm[c]![o] = nn[c]!;
                     }
                     thickTop[o] = 1;
@@ -511,7 +526,7 @@ export function drawSpray(geo: SprayGeometry, sets: LeafSet[], rules: SprayRules
                     sgn * T[2] * tx + B[2] * ty + sgn * N[2] * tz,
                 ]);
                 for (let c = 0; c < 3; c++) {
-                    col[c]![o] = tex(rgb[c]!, uu, v);
+                    col[c]![o] = tex(rgb[c]!, uu, v) * (t.tint ?? 1);
                     nrm[c]![o] = world[c]!;
                 }
                 thickTop[o] = th;
@@ -623,7 +638,8 @@ export interface SprayAtlas {
         leaves: number;
         cover: number;
     }[];
-    rules: SprayRules;
+    /** The rules the atlas was built by (spray rules, or a tuft's). */
+    rules: { name: string };
     report: string[];
     parts: Sprite[];
 }

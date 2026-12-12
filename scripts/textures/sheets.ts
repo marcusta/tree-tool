@@ -41,7 +41,7 @@ export const UNITS: Record<Unit, UnitKind> = {
         shows: 'one single needle bundle: the needles that grow together from one sheath',
         pose: 'The needles lie spread a little apart, the sheath end pointing down; they fill most of the picture\'s height.',
         becomes: 'a bundle set; a tuft is bundles set all round a twig by rule',
-        today: 'intake built: `leaf --unit needle-bundle`. Not built: the spray rules for a tuft (dense spiral, bundles all round)',
+        today: 'built for Scots pine: `leaf --unit needle-bundle`, then `spray --rules pine` (tuft.ts: branchlets of bundles all round the shoots). Not built: the tuft rules of the other pines',
     },
     'scale-spray': {
         shows: 'one single spray tip of scale-leaved shoots, cut off',
@@ -310,7 +310,7 @@ export const SHEETS: Sheet[] = [
             look: 'two stiff, slightly twisted needles 5 cm long joined at their foot in a short grey-brown sheath, fine pale lines along them; blue-grey-green',
             lengthM: 0.055, count: 4, backs: 0,
         }],
-        arrangement: 'needle pairs all round the shoot in a dense spiral, the last two or three years\' needles kept', rules: 'none yet (a tuft: bundles all round a twig)',
+        arrangement: 'needle pairs all round the shoot in a dense spiral, the last two or three years\' needles kept', rules: 'pine',
         reference: 'One shoot end of a Scots pine (Pinus sylvestris), 15 cm long, with its needle pairs standing all round the twig',
         bark: [
             { id: 'lower', where: 'the lower trunk', look: 'thick grey-brown to red-brown plates with deep dark fissures between them, the plates built of thin flaking layers', pictureWidthM: 0.7, radiusM: 0.25 },
@@ -419,7 +419,7 @@ export const SHEETS: Sheet[] = [
             look: 'three slender needles 10 to 14 cm long joined at their foot in a sheath; bright grass green',
             lengthM: 0.125, count: 4, backs: 0,
         }],
-        arrangement: 'bundles of three all round the shoot, dense', rules: 'none yet (a tuft: bundles all round a twig)',
+        arrangement: 'bundles of three all round the shoot, dense', rules: 'none yet (a tuft as `pine` in tuft.ts, with this pine\'s growth and its own sprite list)',
         bark: [
             { id: 'trunk', where: 'trunk', look: 'dark grey-brown to nearly black, thick, deeply furrowed into long rough ridges', pictureWidthM: 0.8, radiusM: 0.35, albedoRange: [0.02, 0.15] },
             { id: 'bough', where: 'boughs and the upper trunk', look: 'grey-brown, thinner, in scaly plates', pictureWidthM: 0.4, radiusM: 0.1 },
@@ -496,7 +496,7 @@ export const SHEETS: Sheet[] = [
             look: 'two stout needles 12 to 15 cm long joined at their foot in a sheath; mid green',
             lengthM: 0.14, count: 4, backs: 0,
         }],
-        arrangement: 'needle pairs all round the shoot, dense', rules: 'none yet (a tuft: bundles all round a twig)',
+        arrangement: 'needle pairs all round the shoot, dense', rules: 'none yet (a tuft as `pine` in tuft.ts, with this pine\'s growth and its own sprite list)',
         bark: [
             { id: 'trunk', where: 'trunk', look: 'large flat plates of orange-brown to red-brown separated by deep dark fissures, the plates\' faces flaking in thin layers', pictureWidthM: 1.0, radiusM: 0.35 },
             { id: 'bough', where: 'boughs', look: 'thinner red-brown scaly plates', pictureWidthM: 0.5, radiusM: 0.12 },

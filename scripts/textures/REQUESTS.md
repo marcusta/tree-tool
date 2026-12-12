@@ -37,7 +37,7 @@ A picture shows one unit. Which unit depends on how the species carries its gree
 | `leaf` | oak, birch, aspen, lime, maple, willow; the small leathery evergreen leaves (coast live oak, cork oak, holm oak, olive, blue gum) | one leaf with its whole stalk | built end to end: `leaf`, then `spray` |
 | `leaflet` | ash | one leaflet; plus one reference picture of the whole compound leaf, not converted | built: `leaf --unit leaflet`, then `spray --rules ash` builds each compound leaf from leaflets along its middle stalk |
 | `needle-shoot` | spruce, common juniper | one shoot with its needles, cut end down | intake built (`--unit needle-shoot`: gaps stay open, each needle rounded). Not built: the rules that set shoots on a twig |
-| `needle-bundle` | Scots pine, Monterey pine, stone pine | one bundle: the two or three needles from one sheath; plus a reference picture of a shoot end | intake built (`--unit needle-bundle`). Not built: the rules for a tuft, bundles all round a twig |
+| `needle-bundle` | Scots pine, Monterey pine, stone pine | one bundle: the two or three needles from one sheath; plus a reference picture of a shoot end | Scots pine built: `leaf --unit needle-bundle`, then `spray --rules pine` builds branchlets of bundles all round the shoots. Not built: the tufts of the other pines |
 | `scale-spray` | Monterey cypress (and any cypress or scale-leaved juniper) | one spray tip of scale-leaved cords | intake built (`--unit scale-spray`). Not built: the rules that set tips on a twig |
 | `frond-leaflet` | palms | one leaflet of the frond | later: the leaflet is taken as a leaf; the frond is the tree generator's geometry, not a card |
 
@@ -55,7 +55,7 @@ One picture is one kind of bark. A sheet lists one picture for each kind the tre
 - **Cork oak**: the cork, the stripped red-brown trunk below the harvest line, the thin cork of boughs.
 - **Aspen, blue gum**: the smooth upper trunk and the rough base.
 
-Where one bark gives way to the next (by height, by thickness, at a harvest line) is the tree generator's to place and blend. The intake delivers each as its own set, with the stem radius it is meant for in `set.json`.
+Where one bark gives way to the next (by height, by thickness, at a harvest line) is the tree generator's to place and blend. The intake delivers each as its own set, with the stem radius it is meant for in `set.json`. Until the generator has a place for each, `install --trunk` draws two barks into the one picture a stem takes (README, "`install`").
 
 ## Checking a picture before it is converted
 

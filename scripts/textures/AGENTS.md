@@ -7,7 +7,7 @@ You take a source picture into a finished set and judge the result. The program 
 - A set is done when its `check.json` has no `fail`, every `warn` is either mended or explained in your report, and you have looked at `sheet.png` and answered every line of `judge`.
 - The species is your judgement against the sheet's features, picture by picture. No number stands in for it. A set of the wrong species goes back however well it measures.
 - Repair what the program can repair; send back what only a new picture can. The list under "Send back" decides.
-- Write sets to a folder of their own. `tree-tool-models/models/` is what the generator reads: a set goes there when the person says so.
+- Write sets to a folder of their own. `tree-tool-models/models/` is what the generator reads: a set goes there, with `install`, when the person says so.
 - Carry the provenance: `--request <species>/<piece>` (or `--species`), `--model`, `--date`, and `--prompt-file` when the words given were not the sheet's. Ask the person for the model and the date; the file's time is a stand-in the check warns about.
 - The licence is the person's to state. Take in their own pictures, CC0, CC BY or CC BY-SA; a file from an asset pack or a texture site stays out.
 
@@ -41,10 +41,11 @@ Foliage, `sheet.png`:
 | source against albedo | one whole piece, its stalk there, nothing of a neighbour, nothing cut off |
 | colour without alpha | the leaf's own colour running out past the edge, no pale or dark rim |
 | normal | veins where the colour has veins; a needle shoot: each needle rounded, gaps open |
+| the piece stands on its foot | a bundle on its sheath, a shoot on its cut end: `foot` in the report says which end was taken |
 | thickness | midrib and stalk white, blade dark |
 | lit from behind | veins and stalk dark against a bright blade |
 
-Atlas, `sheet.png`: each spray against the sheet's "leaves on the twig" line; overlaps darker when lit from behind.
+Atlas, `sheet.png`: each spray against the sheet's "leaves on the twig" line; overlaps darker when lit from behind. A tuft atlas (`--rules pine`) also writes `proof-shoot.png`: one shoot end beside the reference picture. Look for needles all round the shoot, bare wood below, a bud at the end.
 
 ## Faults
 
@@ -53,8 +54,9 @@ Atlas, `sheet.png`: each spray against the sheet's "leaves on the twig" line; ov
 | The pattern is repeated inside the picture | `repeat-in-source` names a period | None needed: one period is cut out. Check `source-detail`: under 1 the unique tile was enlarged; ask for a larger picture or lower `--size`. |
 | The source normal is not unit length | `normal-unit-source` | None needed: the written normal is rebuilt from the height. |
 | The normal is not a surface | `normal-is-a-surface` warn or fail | Warn: go on, the height leans on the colour's cracks. Under 0.35: run without `--normal` and compare the two sheets; keep the better. |
-| The normal disagrees with the colour | `normal-fits-colour` low, `normal-kept` low | The two pictures were not made together: send back, asking for the normal of that exact picture. |
-| Green channel the other way | `normal-green` fail | `--flip-green`. |
+| The normal disagrees with the colour | `normal-fits-colour` fail ("do not show the same bark") | The two pictures were not made together: send back, asking for the normal of that exact picture. A turned channel is not this fault: `normal-reading` handles it. |
+| The normal's directions are stored another way | `normal-reading` says which way was found and how (pass, with a note) | None needed: the channels are turned on the way in. |
+| The picture does not say which side is up | `normal-reading` warn: the cracks say neither (a flaking bark) | Look at the height cell and the stem: cracks and the gaps under flakes must be dark in the height. Inside out: `--flip-red` or `--flip-green` (the note names the way taken). |
 | The normal picture is grey or a colour picture | `normal-is-a-normal-map` fail | Run without `--normal`. |
 | A grey map is the colour picture in grey | `grey-map-*` warn (a height, AO or roughness map that came with the source) | Leave it out: the set's own maps come from the height. |
 | Shadow baked into the colour | `shadow-in-colour`, `light-in-colour` warn; cracks black on the stem | The intake takes out what the height explains; what is left is kept as the cracks' own colour. Cracks still black on the stem, or cast shadows from one side (`light-in-colour` over 1.2): send back, asking for even light. |
@@ -67,6 +69,7 @@ Atlas, `sheet.png`: each spray against the sheet's "leaves on the twig" line; ov
 | Uneven light on a leaf | `light-even`, `tilt` warn | Divided out. `tilt` over 0.9: send back. |
 | A cluster where one leaf was asked for | `one-shape` fail, or `whole`, `tilt`, `stalk`, `midrib` together | Send back. A cut with `--crop` and `--seed` is for a look only: touching leaves do not separate. |
 | Stalk not found | `stalk` warn | `--petiole bottom` (or where it is). Stalk hidden or cut: send back. |
+| A bundle or shoot stood on its points | the cell shows the sheath or cut end at the top | `--petiole top` (or where the foot is in the source). |
 | Wrong species | your look against the sheet's features | Send back, naming the feature that failed. |
 
 ## Send back

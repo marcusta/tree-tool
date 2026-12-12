@@ -283,12 +283,14 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
                     lo = Math.min(lo, f);
                     hi = Math.max(hi, f);
                 }
+                // thin parts are not levelled: along a bundle the tilt is its sheath against its needles, not the light
+                if (!blade) continue;
                 const k = Math.exp(-f);
                 for (const c of lin) c.d[i]! *= k;
             }
         }
         tilt = Math.exp(hi - lo) - 1;
-        report.push(`brightness tilt over the leaf: ${(tilt * 100).toFixed(0)} % from its darkest side to its lightest, levelled`);
+        report.push(`brightness tilt over the ${blade ? 'leaf' : 'shape'}: ${(tilt * 100).toFixed(0)} % from its darkest side to its lightest, ${blade ? 'levelled' : 'left as it is (thin parts: the tilt is as likely their own colour)'}`);
     }
     // the rim as the source has it: a pale halo of background shows as a rim lighter than the colour inside
     let sourceRim = 1;
@@ -371,7 +373,23 @@ export function leafIntake(source: Picture, opt: LeafOptions): LeafSet {
     let baseAtStart: boolean; // the stalk is at tMin
     let stalkFound = false;
     const want = opt.petiole ?? 'auto';
-    if (want === 'auto') {
+    if (want === 'auto' && !blade) {
+        // thin parts: the foot is where they join (a bundle's sheath, a shoot's cut twig), the end the shape is
+        // narrow across; at the other end the needles stand apart. A needle's point is thin too, so the thin end says nothing.
+        const end = Math.max(2, Math.round(slices * 0.1));
+        const mean = (from: number): number => width.slice(from, from + end).reduce((s, v) => s + v, 0) / end;
+        const spanStart = mean(0);
+        const spanEnd = mean(slices - end);
+        if (Math.min(spanStart, spanEnd) < Math.max(spanStart, spanEnd) * 0.7) {
+            baseAtStart = spanStart < spanEnd;
+            stalkFound = true;
+            report.push(`foot: found as the end where the parts join (${Math.round(Math.min(spanStart, spanEnd))} px across there, ${Math.round(Math.max(spanStart, spanEnd))} px at the other end)`);
+        } else {
+            baseAtStart = ay < 0;
+            if (Math.abs(ay) < 0.3) baseAtStart = ax > 0 ? true : false;
+            report.push('foot: both ends are as wide; taken as the lower end of the picture (say --petiole when that is wrong)');
+        }
+    } else if (want === 'auto') {
         if (Math.max(runStart, runEnd) >= 3 && runStart !== runEnd) {
             baseAtStart = runStart > runEnd;
             stalkFound = true;

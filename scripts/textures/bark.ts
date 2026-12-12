@@ -12,7 +12,10 @@ import {
     crackPrior,
     decodeNormal,
     delight,
+    edgesTogether,
+    findNormalReading,
     luminanceSpread,
+    type NormalReading,
     normalPicture,
     occlusion,
     plateSpacing,
@@ -34,6 +37,13 @@ export interface BarkOptions {
      */
     plateWidth?: number;
     pictureWidth?: number;
+    /**
+     * How the normal picture stores its directions. Default `find`: read off the picture (maps.ts findNormalReading).
+     * `told`: as `flipRed` and `flipGreen` say (both false: the picture is Unity's as it stands).
+     */
+    normalReading?: 'find' | 'told';
+    /** The normal picture's red channel points left: turn it. */
+    flipRed?: boolean;
     /** The normal picture's green channel points down the picture (DirectX convention): turn it. */
     flipGreen?: boolean;
     /** Side of the unique tile in px, a power of two. */
@@ -60,9 +70,11 @@ export interface BarkNumbers {
         unitErrorAfter: number;
         /** Share of the source normal map's slopes that any surface can have. */
         integrableBefore: number | null;
+        /** How the source normal picture's channels were read, and what in the picture said so. */
+        reading: NormalReading | null;
         /**
-         * Correlation of the source normal's slopes with the slopes of the colour's crack structure, across and down,
-         * at the scale of a plate. Down negative while across is positive: the green channel points the other way.
+         * Correlation of the source normal's slopes, as read, with the slopes of the colour's crack structure, across
+         * and down, at the scale of a plate.
          */
         colourSlopes: { x: number; y: number } | null;
         /** Correlation of the source normal's slopes with the slopes of the best height it allows (x, y). */
@@ -73,6 +85,8 @@ export interface BarkNumbers {
         keptFromSource: { x: number; y: number } | null;
         /** Correlation of the normal map's own height with the colour's cracks, at plate scale. */
         crackAgreement: number;
+        /** Whether the source normal is steep where the colour has its edges (maps.ts edgesTogether): the two show the same bark. */
+        edgesTogether: number | null;
     };
     reliefMetres: number;
     /** Metres from crack to crack: given, or the counted spacing at the picture's scale. */
@@ -120,6 +134,7 @@ interface Surface {
     colourSlopes: { x: number; y: number } | null;
     metresPerPx: number;
     agreementBefore: { x: number; y: number } | null;
+    together: number | null;
     kept: { x: number; y: number } | null;
     crackAgreement: number;
     shadow: BarkNumbers['shadow'];
@@ -136,8 +151,7 @@ function surface(rgb: Plane[], normal: [Plane, Plane, Plane] | undefined, opt: B
     const h = rgb[0]!.h;
     const colour: Picture = { w, h, ch: rgb };
     const lum = luminance(colour);
-    // The plates' spacing, from the colour's cracks at a first guess of their scale.
-    const spacing = fixed.spacing ?? (opt.platesAcross ? w / opt.platesAcross : plateSpacing(blur(crackPrior(lum, w / 24), 2, true)));
+    const spacing = fixed.spacing ?? spacingOf(lum, opt);
     const prior = crackPrior(lum, spacing / 2);
     const metresPerPx = fixed.metresPerPx ?? opt.plateWidth! / spacing;
     let slopes: Slopes;
@@ -147,7 +161,9 @@ function surface(rgb: Plane[], normal: [Plane, Plane, Plane] | undefined, opt: B
     const height = solved.height;
     let agreementBefore: Surface['agreementBefore'] = null;
     let colourSlopes: Surface['colourSlopes'] = null;
+    let together: number | null = null;
     if (normal) {
+        together = edgesTogether(lum, slopes);
         const fromColour = slopesFromHeight(prior);
         const soft = Math.max(1, spacing / 8);
         colourSlopes = {
@@ -189,6 +205,7 @@ function surface(rgb: Plane[], normal: [Plane, Plane, Plane] | undefined, opt: B
         colourSlopes,
         metresPerPx,
         agreementBefore,
+        together,
         kept: normal ? slopeAgreement(slopes, out) : null,
         crackAgreement: solved.priorAgreement,
         shadow: { occlusionPower: shade.occlusionPower, removedPower: shade.removedPower, bakedLight: shade.bakedLight },
@@ -196,6 +213,9 @@ function surface(rgb: Plane[], normal: [Plane, Plane, Plane] | undefined, opt: B
         relief: depth,
     };
 }
+
+/** The plates' spacing in px, from the colour's cracks at a first guess of their scale. */
+const spacingOf = (lum: Plane, opt: BarkOptions): number => (opt.platesAcross ? lum.w / opt.platesAcross : plateSpacing(blur(crackPrior(lum, lum.w / 24), 2, true)));
 
 export function barkIntake(colour: Picture, normalPic: Picture | undefined, opt: BarkOptions): BarkResult {
     const size = opt.size ?? 1024;
@@ -215,7 +235,6 @@ export function barkIntake(colour: Picture, normalPic: Picture | undefined, opt:
                 : { w: colour.w, h: colour.h, ch: normalPic.ch.map((c) => resizePlane(c, colour.w, colour.h)) };
         const dec = decodeNormal(sized);
         unitBefore = dec.unitError;
-        if (opt.flipGreen) for (let i = 0; i < dec.ny.d.length; i++) dec.ny.d[i] = -dec.ny.d[i]!;
         nrm = [dec.nx, dec.ny, dec.nz];
     }
     const guides = nrm ? [...rgb, nrm[0], nrm[1]] : rgb;
@@ -225,6 +244,21 @@ export function barkIntake(colour: Picture, normalPic: Picture | undefined, opt:
     const tileRgb = sized.slice(0, 3);
     const tileNrm = nrm ? (sized.slice(3, 6) as [Plane, Plane, Plane]) : undefined;
     if (tileNrm) renormalise(...tileNrm);
+    let reading: NormalReading | null = null;
+    if (nrm && tileNrm) {
+        const tileLum = luminance({ w: size, h: size, ch: tileRgb });
+        const spacing = spacingOf(tileLum, opt);
+        const found = findNormalReading(...tileNrm, crackPrior(tileLum, spacing / 2), spacing);
+        reading = opt.normalReading === 'told' || opt.flipRed || opt.flipGreen ? { ...found, flipRed: !!opt.flipRed, flipGreen: !!opt.flipGreen, by: 'told' } : found;
+        // the source's planes too: the laid tile is quilted out of them
+        const turn = (p: Plane): void => {
+            for (let i = 0; i < p.d.length; i++) p.d[i] = -p.d[i]!;
+        };
+        if (reading.flipRed) for (const p of [nrm[0], tileNrm[0]]) turn(p);
+        if (reading.flipGreen) for (const p of [nrm[1], tileNrm[1]]) turn(p);
+        // what the picture itself said, kept beside what was told
+        if (reading.by === 'told') reading = { ...reading, found: { flipRed: found.flipRed, flipGreen: found.flipGreen, by: found.by } };
+    }
     // a picture given by its width: a tile px is that many source px, and a source px that many metres
     const pictureScale = opt.pictureWidth !== undefined ? { metresPerPx: (opt.pictureWidth / colour.w) * (cut.w / size) } : {};
     const tile = surface(tileRgb, tileNrm, opt, pictureScale);
@@ -275,11 +309,13 @@ export function barkIntake(colour: Picture, normalPic: Picture | undefined, opt:
                 unitErrorBefore: unitBefore,
                 unitErrorAfter: written.unitError,
                 integrableBefore: tile.integrable,
+                reading,
                 colourSlopes: tile.colourSlopes,
                 agreementBefore: tile.agreementBefore,
                 agreementAfter,
                 keptFromSource: tile.kept,
                 crackAgreement: tile.crackAgreement,
+                edgesTogether: tile.together,
             },
             reliefMetres: tile.relief,
             plateWidthMetres: tile.spacing * tile.metresPerPx,

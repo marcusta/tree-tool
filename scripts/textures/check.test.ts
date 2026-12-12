@@ -140,7 +140,7 @@ test('the set json carries species, source, prompt, licence; a missing part warn
     expect(atlasChecks([{ id: 'shoot', leaves: 2, cover: 0.05 }], whole).verdict).toBe('fail');
 });
 
-test('bark checks: a true normal passes, green turned is caught and mended, a grey copy is named', () => {
+test('bark checks: a true normal passes, its channels are found however they are stored, the normal of another bark fails, a grey copy is named', () => {
     const b = blocks();
     const colour = twice(b.colour);
     const normal = twice(b.normal);
@@ -164,7 +164,9 @@ test('bark checks: a true normal passes, green turned is caught and mended, a gr
     expect(good.numbers.normal.colourSlopes!.y).toBeGreaterThan(0.2);
     const report = barkChecks(facts(good.numbers, normal));
     const of = (id: string): string => report.checks.find((c) => c.id === id)!.verdict;
-    expect(of('normal-green')).toBe('pass');
+    expect(of('normal-reading')).toBe('pass');
+    expect(good.numbers.normal.reading).toMatchObject({ flipRed: false, flipGreen: false, by: 'slopes', upDecided: true });
+    expect(of('normal-fits-colour')).toBe('pass');
     expect(of('normal-is-a-surface')).toBe('pass');
     expect(of('normal-is-a-normal-map')).toBe('pass');
     expect(of('normal-unit')).toBe('pass');
@@ -174,16 +176,42 @@ test('bark checks: a true normal passes, green turned is caught and mended, a gr
     expect(report.checks.find((c) => c.id === 'repeat-in-source')!.note).toContain('64 x 64');
     expect(report.judge.join(' ')).toContain('species');
 
-    // the same normal with its green channel the other way: caught, and --flip-green mends it
-    const turned: Picture = { w: normal.w, h: normal.h, ch: [normal.ch[0]!, { w: normal.w, h: normal.h, d: normal.ch[1]!.d.map((v) => 1 - v) }, normal.ch[2]!] };
-    const bad = barkIntake(colour, turned, { pictureWidth: 0.6, size: 64, platesAcross: 4 });
-    expect(bad.numbers.normal.colourSlopes!.y).toBeLessThan(-0.2);
-    const badReport = barkChecks(facts(bad.numbers, turned));
-    expect(badReport.checks.find((c) => c.id === 'normal-green')!.verdict).toBe('fail');
-    expect(badReport.verdict).toBe('fail');
-    expect(checkLines(badReport).join('\n')).toContain('--flip-green');
-    const mended = barkIntake(colour, turned, { pictureWidth: 0.6, size: 64, platesAcross: 4, flipGreen: true });
-    expect(mended.numbers.normal.colourSlopes!.y).toBeCloseTo(good.numbers.normal.colourSlopes!.y, 3);
+    // the same normal map stored the three other ways: each is found from the picture and gives the same set
+    const stored = (red: boolean, green: boolean): Picture => ({
+        w: normal.w,
+        h: normal.h,
+        ch: [red ? { w: normal.w, h: normal.h, d: normal.ch[0]!.d.map((v) => 1 - v) } : normal.ch[0]!, green ? { w: normal.w, h: normal.h, d: normal.ch[1]!.d.map((v) => 1 - v) } : normal.ch[1]!, normal.ch[2]!],
+    });
+    for (const [red, green, words] of [[true, false, 'red left, green up'], [false, true, 'red right, green down'], [true, true, 'red left, green down']] as const) {
+        const res = barkIntake(colour, stored(red, green), { pictureWidth: 0.6, size: 64, platesAcross: 4 });
+        expect(res.numbers.normal.reading).toMatchObject({ flipRed: red, flipGreen: green, upDecided: true });
+        expect(res.numbers.normal.colourSlopes!.x).toBeCloseTo(good.numbers.normal.colourSlopes!.x, 3);
+        expect(res.numbers.normal.colourSlopes!.y).toBeCloseTo(good.numbers.normal.colourSlopes!.y, 3);
+        expect(res.numbers.reliefMetres).toBeCloseTo(good.numbers.reliefMetres, 6);
+        const line = barkChecks(facts(res.numbers, stored(red, green))).checks.find((c) => c.id === 'normal-reading')!;
+        expect(line.verdict).toBe('pass');
+        expect(String(line.value)).toContain(words);
+        expect(line.note).toContain('turned on the way in');
+    }
+    // told to read it another way than the picture says: done as told, and the line says what the picture says
+    const told = barkIntake(colour, stored(true, false), { pictureWidth: 0.6, size: 64, platesAcross: 4, normalReading: 'told' });
+    expect(told.numbers.normal.reading).toMatchObject({ flipRed: false, flipGreen: false, by: 'told', found: { flipRed: true, flipGreen: false } });
+    expect(told.numbers.normal.colourSlopes!.x).toBeLessThan(-0.2);
+    const toldLine = barkChecks(facts(told.numbers, stored(true, false))).checks.find((c) => c.id === 'normal-reading')!;
+    expect(toldLine.verdict).toBe('warn');
+    expect(toldLine.note).toContain('the picture itself says red left, green up');
+    const mended = barkIntake(colour, stored(true, false), { pictureWidth: 0.6, size: 64, platesAcross: 4, flipRed: true });
+    expect(mended.numbers.normal.reading!.by).toBe('told');
+    expect(mended.numbers.normal.colourSlopes!.x).toBeCloseTo(good.numbers.normal.colourSlopes!.x, 3);
+    expect(barkChecks(facts(mended.numbers, stored(true, false))).checks.find((c) => c.id === 'normal-reading')!.verdict).toBe('pass');
+
+    // the normal map of another bark (this one's, moved a third of a tile): no reading fits, and the line that says so fails
+    const moved: Picture = { w: normal.w, h: normal.h, ch: normal.ch.map((c) => ({ w: c.w, h: c.h, d: Float32Array.from({ length: c.d.length }, (_, i) => c.d[((Math.floor(i / c.w) + 21) % c.h) * c.w + (((i % c.w) + 21) % c.w)]!) })) };
+    const other = barkIntake(colour, moved, { pictureWidth: 0.6, size: 64, platesAcross: 4 });
+    expect(other.numbers.normal.edgesTogether!).toBeLessThan(0.12);
+    const otherReport = barkChecks(facts(other.numbers, moved));
+    expect(otherReport.checks.find((c) => c.id === 'normal-fits-colour')!.verdict).toBe('fail');
+    expect(checkLines(otherReport).join('\n')).toContain('do not show the same bark');
 
     // a colour picture given as the normal map
     expect(normalColour(colour)).toBeLessThan(0.1);

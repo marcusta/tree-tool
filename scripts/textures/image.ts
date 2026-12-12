@@ -564,6 +564,175 @@ export function decodeJpeg(bytes: Uint8Array): Picture {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// JPEG out: baseline, 8 bit, no subsampling, the standard's own tables. For the pictures a program asks for as .jpg.
+
+const hex = (s: string): number[] => s.trim().split(/\s+/).map((v) => parseInt(v, 16));
+const Q_LUM = [16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99];
+const Q_CHROMA = [17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99, ...new Array<number>(32).fill(99)];
+const DC_BITS = [[0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], [0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]];
+const DC_VALS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const AC_BITS = [[0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 0x7d], [0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 0x77]];
+const AC_VALS = [
+    hex(`01 02 03 00 04 11 05 12 21 31 41 06 13 51 61 07 22 71 14 32 81 91 a1 08 23 42 b1 c1 15 52 d1 f0
+         24 33 62 72 82 09 0a 16 17 18 19 1a 25 26 27 28 29 2a 34 35 36 37 38 39 3a 43 44 45 46 47 48 49
+         4a 53 54 55 56 57 58 59 5a 63 64 65 66 67 68 69 6a 73 74 75 76 77 78 79 7a 83 84 85 86 87 88 89
+         8a 92 93 94 95 96 97 98 99 9a a2 a3 a4 a5 a6 a7 a8 a9 aa b2 b3 b4 b5 b6 b7 b8 b9 ba c2 c3 c4 c5
+         c6 c7 c8 c9 ca d2 d3 d4 d5 d6 d7 d8 d9 da e1 e2 e3 e4 e5 e6 e7 e8 e9 ea f1 f2 f3 f4 f5 f6 f7 f8
+         f9 fa`),
+    hex(`00 01 02 03 11 04 05 21 31 06 12 41 51 07 61 71 13 22 32 81 08 14 42 91 a1 b1 c1 09 23 33 52 f0
+         15 62 72 d1 0a 16 24 34 e1 25 f1 17 18 19 1a 26 27 28 29 2a 35 36 37 38 39 3a 43 44 45 46 47 48
+         49 4a 53 54 55 56 57 58 59 5a 63 64 65 66 67 68 69 6a 73 74 75 76 77 78 79 7a 82 83 84 85 86 87
+         88 89 8a 92 93 94 95 96 97 98 99 9a a2 a3 a4 a5 a6 a7 a8 a9 aa b2 b3 b4 b5 b6 b7 b8 b9 ba c2 c3
+         c4 c5 c6 c7 c8 c9 ca d2 d3 d4 d5 d6 d7 d8 d9 da e2 e3 e4 e5 e6 e7 e8 e9 ea f2 f3 f4 f5 f6 f7 f8
+         f9 fa`),
+];
+
+/** Code and length for every symbol of a Huffman table given as the file stores it. */
+function huffCodes(bits: number[], vals: number[]): { code: Uint16Array; size: Uint8Array } {
+    if (bits.reduce((s, v) => s + v, 0) !== vals.length || new Set(vals).size !== vals.length) throw new Error('a JPEG Huffman table is not whole');
+    const code = new Uint16Array(256);
+    const size = new Uint8Array(256);
+    let c = 0;
+    let k = 0;
+    for (let len = 1; len <= 16; len++) {
+        for (let i = 0; i < bits[len - 1]!; i++) {
+            code[vals[k]!] = c++;
+            size[vals[k]!] = len;
+            k++;
+        }
+        c <<= 1;
+    }
+    return { code, size };
+}
+
+/** A picture (grey, or RGB; alpha is dropped) as a baseline JPEG. `quality` 1..100. */
+export function encodeJpeg(pic: Picture, quality = 92): Uint8Array {
+    const { w, h } = pic;
+    const grey = pic.ch.length < 3;
+    const comps = grey ? 1 : 3;
+    const scale = quality < 50 ? 5000 / quality : 200 - 2 * quality;
+    const qt = [Q_LUM, Q_CHROMA].map((t) => t.map((v) => Math.min(255, Math.max(1, Math.floor((v * scale + 50) / 100)))));
+    const dc = DC_BITS.map((b) => huffCodes(b, DC_VALS));
+    const ac = AC_BITS.map((b, i) => huffCodes(b, AC_VALS[i]!));
+    const out: number[] = [];
+    const u16be = (v: number): void => void out.push((v >> 8) & 255, v & 255);
+    const marker = (m: number, body: number[]): void => {
+        out.push(0xff, m);
+        u16be(body.length + 2);
+        for (const v of body) out.push(v);
+    };
+    out.push(0xff, 0xd8);
+    marker(0xe0, [0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]);
+    for (let t = 0; t < (grey ? 1 : 2); t++) marker(0xdb, [t, ...ZIGZAG.map((z) => qt[t]![z]!)]);
+    marker(0xc0, [8, h >> 8, h & 255, w >> 8, w & 255, comps, ...Array.from({ length: comps }, (_, i) => [i + 1, 0x11, i === 0 ? 0 : 1]).flat()]);
+    for (let t = 0; t < (grey ? 1 : 2); t++) {
+        marker(0xc4, [t, ...DC_BITS[t]!, ...DC_VALS]);
+        marker(0xc4, [0x10 | t, ...AC_BITS[t]!, ...AC_VALS[t]!]);
+    }
+    marker(0xda, [comps, ...Array.from({ length: comps }, (_, i) => [i + 1, i === 0 ? 0 : 0x11]).flat(), 0, 63, 0]);
+    // the planes as Y, Cb, Cr in 0..255 less 128
+    const n = w * h;
+    const planes: Float32Array[] = [];
+    const to255 = (v: number): number => Math.min(255, Math.max(0, v * 255));
+    if (grey) planes.push(Float32Array.from(pic.ch[0]!.d, (v) => to255(v) - 128));
+    else {
+        const y = new Float32Array(n);
+        const cb = new Float32Array(n);
+        const cr = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+            const r = to255(pic.ch[0]!.d[i]!);
+            const g = to255(pic.ch[1]!.d[i]!);
+            const b = to255(pic.ch[2]!.d[i]!);
+            y[i] = 0.299 * r + 0.587 * g + 0.114 * b - 128;
+            cb[i] = -0.168736 * r - 0.331264 * g + 0.5 * b;
+            cr[i] = 0.5 * r - 0.418688 * g - 0.081312 * b;
+        }
+        planes.push(y, cb, cr);
+    }
+    const cosT = new Float32Array(64);
+    for (let u = 0; u < 8; u++) for (let x = 0; x < 8; x++) cosT[u * 8 + x] = Math.cos(((2 * x + 1) * u * Math.PI) / 16) * (u === 0 ? Math.SQRT1_2 : 1) * 0.5;
+    let acc = 0;
+    let nbits = 0;
+    const put = (code: number, len: number): void => {
+        acc = (acc << len) | (code & ((1 << len) - 1));
+        nbits += len;
+        while (nbits >= 8) {
+            const byte = (acc >> (nbits - 8)) & 255;
+            out.push(byte);
+            if (byte === 255) out.push(0);
+            nbits -= 8;
+        }
+        acc &= (1 << nbits) - 1;
+    };
+    const category = (v: number): number => {
+        let a = Math.abs(v);
+        let c = 0;
+        while (a) {
+            a >>= 1;
+            c++;
+        }
+        return c;
+    };
+    const block = new Float32Array(64);
+    const tmp = new Float32Array(64);
+    const coef = new Int32Array(64);
+    const last = new Int32Array(comps);
+    for (let by = 0; by < h; by += 8) {
+        for (let bx = 0; bx < w; bx += 8) {
+            for (let ci = 0; ci < comps; ci++) {
+                const src = planes[ci]!;
+                const t = ci === 0 ? 0 : 1;
+                for (let y = 0; y < 8; y++) {
+                    const row = Math.min(h - 1, by + y) * w;
+                    for (let x = 0; x < 8; x++) block[y * 8 + x] = src[row + Math.min(w - 1, bx + x)]!;
+                }
+                // rows, then columns
+                for (let y = 0; y < 8; y++) {
+                    for (let u = 0; u < 8; u++) {
+                        let sum = 0;
+                        for (let x = 0; x < 8; x++) sum += block[y * 8 + x]! * cosT[u * 8 + x]!;
+                        tmp[y * 8 + u] = sum;
+                    }
+                }
+                for (let u = 0; u < 8; u++) {
+                    for (let v = 0; v < 8; v++) {
+                        let sum = 0;
+                        for (let y = 0; y < 8; y++) sum += tmp[y * 8 + u]! * cosT[v * 8 + y]!;
+                        coef[v * 8 + u] = Math.round(sum / qt[t]![v * 8 + u]!);
+                    }
+                }
+                const diff = coef[0]! - last[ci]!;
+                last[ci] = coef[0]!;
+                const cat = category(diff);
+                put(dc[t]!.code[cat]!, dc[t]!.size[cat]!);
+                if (cat) put(diff < 0 ? diff + (1 << cat) - 1 : diff, cat);
+                let run = 0;
+                for (let k = 1; k < 64; k++) {
+                    const v = coef[ZIGZAG[k]!]!;
+                    if (v === 0) {
+                        run++;
+                        continue;
+                    }
+                    while (run > 15) {
+                        put(ac[t]!.code[0xf0]!, ac[t]!.size[0xf0]!);
+                        run -= 16;
+                    }
+                    const c = category(v);
+                    const sym = (run << 4) | c;
+                    put(ac[t]!.code[sym]!, ac[t]!.size[sym]!);
+                    put(v < 0 ? v + (1 << c) - 1 : v, c);
+                    run = 0;
+                }
+                if (run) put(ac[t]!.code[0]!, ac[t]!.size[0]!);
+            }
+        }
+    }
+    if (nbits) put(0x7f, 8 - nbits);
+    out.push(0xff, 0xd9);
+    return Uint8Array.from(out);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Files
 
 export function readPicture(path: string): Picture {
@@ -575,6 +744,10 @@ export function readPicture(path: string): Picture {
 
 export function writePng(path: string, pic: Picture, bits: 8 | 16 = 8): void {
     writeFileSync(path, encodePng(pic, bits));
+}
+
+export function writeJpeg(path: string, pic: Picture, quality = 92): void {
+    writeFileSync(path, encodeJpeg(pic, quality));
 }
 
 // ---------------------------------------------------------------------------------------------------------------

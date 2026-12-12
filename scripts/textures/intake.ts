@@ -11,14 +11,17 @@ import { basename, join, resolve } from 'node:path';
 import { ageSeries } from './ages';
 import { barkIntake, type BarkSet, writeBarkSet } from './bark';
 import { atlasChecks, barkChecks, type CheckReport, checkLines, greyCopy, leafChecks, normalColour, type Provenance, writeCheck } from './check';
-import { contactSheet, cropPlane, type Picture, type Plane, readPicture, writePng } from './image';
+import { contactSheet, cropPlane, type Picture, type Plane, readPicture, resizePicture, writePng } from './image';
+import { readingWords } from './maps';
 import { leafIntake, type LeafUnit, readLeafSet, writeLeafSet } from './leaf';
 import { BARK_CELLS, barkProof, barkSheet, LEAF_CELLS, leafSheet, materialOf } from './proof';
 import { renderCylinder, strip } from './render';
 import { type Asked, asked, listing, requestMarkdown } from './request';
 import { SHEETS, sheet } from './sheets';
-import { previewSprite, RULES, type SprayRules, sprayAtlas, writeSprayAtlas } from './spray';
+import { previewSprite, RULES, type SprayAtlas, type SprayRules, sprayAtlas, writeSprayAtlas } from './spray';
 import { standInLeaf } from './standin';
+import { shootEnd, TUFTS, tuftAtlas, type TuftRules } from './tuft';
+import { installLab, readBarkSet, trunkPicture, trunkProof } from './install';
 
 interface Args {
     _: string[];
@@ -66,7 +69,9 @@ function provenance(a: Args, firstPicture?: string): { p: Provenance; ask?: Aske
             species = { latin: latin.trim(), common: common.trim() };
         }
     }
-    const prompt = a.flags['prompt-file'] ? readFileSync(a.flags['prompt-file'], 'utf8').trim() : (a.flags.prompt ?? ask?.prompt);
+    let prompt = a.flags['prompt-file'] ? readFileSync(a.flags['prompt-file'], 'utf8').trim() : (a.flags.prompt ?? ask?.prompt);
+    // a sentence added to the sheet's words for this picture (what a first try missed)
+    if (a.flags['prompt-add']) prompt = `${prompt ?? ''}\n\nAdded for this picture: ${a.flags['prompt-add']}`.trim();
     let date = a.flags.date;
     let dateFrom: Provenance['dateFrom'] = date ? 'given' : undefined;
     if (!date && firstPicture) {
@@ -102,6 +107,8 @@ function bark(a: Args): boolean {
     const opt = {
         plateWidth,
         pictureWidth,
+        normalReading: (a.flags['flip-red'] || a.flags['flip-green'] || a.flags['no-flip'] ? 'told' : 'find') as 'told' | 'find',
+        flipRed: a.flags['flip-red'] === 'true',
         flipGreen: a.flags['flip-green'] === 'true',
         platesAcross: a.flags['plates-across'] ? num(a, 'plates-across') : undefined,
         size: num(a, 'size', 1024),
@@ -151,9 +158,10 @@ function bark(a: Args): boolean {
         `seam difference, cut against straight: ${n.seam.across.cut.toFixed(3)} / ${n.seam.across.straight.toFixed(3)} across, ${n.seam.down.cut.toFixed(3)} / ${n.seam.down.straight.toFixed(3)} down`,
         `plates: ${(res.tile.px[0] / n.plateSpacingPx).toFixed(1)} across the tile (${n.plateSpacingPx.toFixed(0)} px each = ${n.plateWidthMetres.toFixed(3)} m${pictureWidth !== undefined ? `, from the picture's width ${pictureWidth} m` : ', as given'})`,
         `relief: ${(n.reliefMetres * 1000).toFixed(1)} mm (2nd to 98th percentile)`,
+        ...(n.normal.reading ? [`normal read as: ${readingWords(n.normal.reading)} (${n.normal.reading.by}; a surface can have ${pct(n.normal.reading.integrable.asIs)} of the slopes as it stands, ${pct(n.normal.reading.integrable.oneTurned)} with one channel turned; cracks ${n.normal.reading.cracks.toFixed(2)})`] : []),
         `normal unit error: ${n.normal.unitErrorBefore === null ? '-' : pct(n.normal.unitErrorBefore)} -> ${pct(n.normal.unitErrorAfter)}`,
         `normal against height: source ${xy(n.normal.agreementBefore)}${n.normal.integrableBefore === null ? '' : ` (${pct(n.normal.integrableBefore)} of its slopes a surface can have)`} -> written ${xy(n.normal.agreementAfter)}`,
-        `relief kept from the source normal: ${xy(n.normal.keptFromSource)}; normal map against the colour's cracks: ${n.normal.crackAgreement.toFixed(2)}`,
+        `relief kept from the source normal: ${xy(n.normal.keptFromSource)}; normal map against the colour's cracks: ${n.normal.crackAgreement.toFixed(2)}, steep where the colour has edges: ${n.normal.edgesTogether === null ? '-' : n.normal.edgesTogether.toFixed(2)}`,
         `luminance: mean ${n.luminance.before.mean.toFixed(3)} -> ${n.luminance.after.mean.toFixed(3)}, spread (std/mean) ${n.luminance.before.relative.toFixed(3)} -> ${n.luminance.after.relative.toFixed(3)}, 5th percentile ${n.luminance.before.p5.toFixed(3)} -> ${n.luminance.after.p5.toFixed(3)}`,
         `shadow: darkness followed occlusion^${n.shadow.occlusionPower.toFixed(2)}, taken out ^${n.shadow.removedPower.toFixed(2)}; baked light tilt ${n.shadow.bakedLight.x.toFixed(2)} right, ${n.shadow.bakedLight.y.toFixed(2)} up`,
         `repeat (correlation with itself at the worst shift): source ${n.repeat.source.toFixed(2)}, tile laid edge to edge ${n.repeat.tile.toFixed(2)}${n.repeat.laid === null ? '' : `, laid tile ${n.repeat.laid.toFixed(2)}`}`,
@@ -241,11 +249,29 @@ function spray(a: Args): boolean {
     if (!a.flags.out) throw new Error('--out is required');
     const { p, ask } = provenance(a);
     const name = a.flags.rules ?? ask?.rules ?? 'oak';
-    const rules: SprayRules = name in RULES ? RULES[name]! : (JSON.parse(readFileSync(name, 'utf8')) as SprayRules);
     const leaves = dirs.map((d) => readLeafSet(resolve(d)));
-    const atlas = sprayAtlas(leaves, rules, { size: num(a, 'size', 2048), seed: num(a, 'seed', 1) });
     const dir = resolve(a.flags.out);
     mkdirSync(dir, { recursive: true });
+    let atlas: SprayAtlas;
+    if (name in TUFTS) {
+        // needle tufts: branchlets built out of bundles (tuft.ts)
+        const rules: TuftRules = structuredClone(TUFTS[name]!);
+        if (a.flags.wood) {
+            // the wood's colour from a bark set: the mean of its albedo
+            const bark = readPicture(join(resolve(a.flags.wood), 'albedo.png'));
+            const mean = (p: Plane): number => Math.round((p.d.reduce((s, v) => s + v, 0) / p.d.length) * 255);
+            rules.twig.colour = [mean(bark.ch[0]!), mean(bark.ch[1]!), mean(bark.ch[2]!)];
+        }
+        atlas = tuftAtlas(leaves, rules, { size: num(a, 'size', 4096), seed: num(a, 'seed', 1) });
+        // one shoot end alone, beside the reference picture when there is one: the tuft's form to hold against it
+        const end = previewSprite(shootEnd(leaves, rules, 720, 900, num(a, 'seed', 1)));
+        const cells = a.flags.reference ? [readPicture(a.flags.reference), end] : [end];
+        writePng(join(dir, 'proof-shoot.png'), strip(cells.map((p) => resizePicture(p, Math.round((p.w / p.h) * 900), 900))));
+        console.log(`wrote ${join(dir, 'proof-shoot.png')}`);
+    } else {
+        const rules: SprayRules = name in RULES ? RULES[name]! : (JSON.parse(readFileSync(name, 'utf8')) as SprayRules);
+        atlas = sprayAtlas(leaves, rules, { size: num(a, 'size', 2048), seed: num(a, 'seed', 1) });
+    }
     writeSprayAtlas(dir, atlas, {
         name: a.flags.name ?? (ask ? `${ask.species.id} sprays` : name),
         provenance: p,
@@ -257,6 +283,44 @@ function spray(a: Args): boolean {
     const r = atlasChecks(atlas.sprites, p);
     r.sheet = { file: 'sheet.png', cells: ['albedo', 'normal', 'depth', 'thickness', 'ao', ...atlas.sprites.map((s) => `${s.id}: lit from the front, lit from behind`)] };
     return report(dir, r, 'atlas');
+}
+
+/** The pictures the tree lab draws a species from, written out of an atlas and one or two bark sets (install.ts). */
+function install(a: Args): void {
+    const id = a._[1];
+    if (!id || !a.flags.atlas || !a.flags.bark || !a.flags.out) throw new Error('install <species id> --atlas <atlas folder> --bark <bark set> --out <models folder> [--trunk <across>x<up> [--bark-upper <bark set>]]');
+    const lower = readBarkSet(resolve(a.flags.bark));
+    const atlasJson = JSON.parse(readFileSync(join(resolve(a.flags.atlas), 'atlas.json'), 'utf8')) as { name?: string; rules?: unknown; source?: unknown };
+    const about: Record<string, unknown> = {
+        name: id,
+        license: 'CC0-1.0',
+        madeBy: 'scripts/textures/intake.ts install',
+        leaves: { atlas: atlasJson.name, rules: atlasJson.rules, source: atlasJson.source },
+        bark: { set: lower.json.name, source: lower.json.source },
+    };
+    let bark = lower as ReturnType<typeof readBarkSet> | ReturnType<typeof trunkPicture>;
+    if (a.flags.trunk) {
+        const [across, up] = a.flags.trunk.split('x').map(Number);
+        if (!across || !up) throw new Error('--trunk <metres across>x<metres up>, as 1.13x16');
+        const upper = a.flags['bark-upper'] ? readBarkSet(resolve(a.flags['bark-upper'])) : undefined;
+        const t = trunkPicture(lower, {
+            across,
+            up,
+            stretch: num(a, 'stretch', 2.5),
+            size: num(a, 'size', 2048),
+            ...(upper ? { upper: { set: upper, from: num(a, 'upper-from', 0.3), full: num(a, 'upper-full', 0.45), stretch: num(a, 'upper-stretch', 1.6) } } : {}),
+        });
+        console.log(t.report.join('\n'));
+        about.bark = { ...(about.bark as object), ...(upper ? { upperSet: upper.json.name, upperSource: upper.json.source } : {}), trunkPicture: t.report };
+        bark = t;
+        const dir = join(resolve(a.flags.out), id);
+        mkdirSync(dir, { recursive: true });
+        const at = upper ? [0.07, (num(a, 'upper-from', 0.3) + num(a, 'upper-full', 0.45)) / 2, 0.9] : [0.07, 0.9];
+        writePng(join(dir, 'proof-trunk.png'), strip([resizePicture(t.albedo, 420, 420), ...trunkProof(t, at)]));
+        console.log(`wrote ${join(dir, 'proof-trunk.png')}: the whole picture, then pieces at their true proportion (${at.map((v) => `${(v * up).toFixed(1)} m`).join(', ')} up)`);
+    }
+    const files = installLab(resolve(a.flags.out), { id, atlas: resolve(a.flags.atlas), bark, about });
+    console.log(`wrote ${files.length} files to ${join(resolve(a.flags.out), id)}: ${files.join(', ')}`);
 }
 
 function request(a: Args): void {
@@ -296,10 +360,11 @@ if (import.meta.main) {
         if (cmd === 'bark') failed = bark(a);
         else if (cmd === 'leaf') failed = leaf(a);
         else if (cmd === 'spray') failed = spray(a);
+        else if (cmd === 'install') install(a);
         else if (cmd === 'request') request(a);
         else if (cmd === 'stand-in') standIn(a);
         else {
-            console.log('usage: bun scripts/textures/intake.ts request|bark|leaf|spray|stand-in ...  (see scripts/textures/README.md)');
+            console.log('usage: bun scripts/textures/intake.ts request|bark|leaf|spray|install|stand-in ...  (see scripts/textures/README.md)');
             process.exit(cmd ? 2 : 0);
         }
         // a failed check is a finding, not a crash: the set is written either way; --strict makes it an exit code

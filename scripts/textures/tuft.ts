@@ -1,0 +1,427 @@
+// Needle tufts: a pine's branchlets built in three dimensions out of needle bundles and drawn from the side into
+// sprites. A pine grows one shoot a year, and at the end of each a whorl of side shoots; the needles of the last two
+// or three years stand all round the shoot in a dense spiral, the older wood below is bare. A branchlet is that
+// growth run for a few years from one foot. The drawing is spray.ts': every bundle is a card with a known place and
+// pose, so the sprite gets a normal, a depth, a thickness and occlusion from the geometry, and no sunlight.
+//
+// The sprites go where a tree generator already expects them: every sprite of the rules names its rectangle and its
+// foot in the atlas (packages/trees TreeSprite). The generator makes every card as tall as its setting says whatever
+// the rectangle's size, so every rectangle's height stands for the same length, `cardM`.
+
+import type { LeafSet } from './leaf';
+import { type Plane, plane } from './image';
+import { mulberry32 } from './synth';
+import { add, alphaBox, cross, dot, drawSpray, mul, rad, type SprayAtlas, type SprayGeometry, type Sprite, type Triangle, turn, unit, type Vec, type Vertex } from './spray';
+
+export interface TuftSpec {
+    id: string;
+    /** How often the generator picks this sprite against the others. */
+    weight: number;
+    /** u0, v0, u1, v1 in the atlas, origin bottom left, and where the branchlet's foot is. */
+    rect: [number, number, number, number];
+    base: [number, number];
+    /** Degrees the branchlet leans from the rectangle's up, to the right. */
+    lean: number;
+    /** Years the leader has grown from the top of the bare wood. */
+    age: number;
+    /** Side shoots at a year's node on the leader; side shoots carry about half as many. */
+    whorl: number;
+    /** Degrees a side shoot leaves its parent at. */
+    fork: number;
+    /** A side shoot's yearly growth against its parent's. */
+    side: number;
+    /** The share of the card's height that is bare older wood below the first needles. */
+    bare: number;
+}
+
+export interface TuftRules {
+    name: string;
+    /** Metres every sprite rectangle's height stands for. */
+    cardM: number;
+    /** Bundles on a metre of shoot, and the degrees one stands round the shoot from the one before. */
+    perM: number;
+    spiral: number;
+    /** Years of needles kept; the share of bundles still there and their brightness, newest year first. */
+    years: number;
+    keep: number[];
+    tone: number[];
+    /** Metres a leader grows in a year, and how much that varies. */
+    growthM: number;
+    growthSpread: number;
+    /** Degrees between a bundle and its shoot: on this year's shoot, on the oldest needled one; and how much it varies. */
+    angle: [number, number];
+    angleSpread: number;
+    sizeSpread: number;
+    /**
+     * A needle's width in the card against its true width. A Scots pine's needle is 1.6 mm wide: under two px of a
+     * 4096 px atlas whose rectangles stand for 0.8 m, and gone from the first mip. Wider, it survives the alpha test.
+     */
+    widen: number;
+    /**
+     * The occlusion map's darkest value. Occlusion is counted from every needle near a point, and inside a tuft of a
+     * thousand bundles that count is nearly black; a program that multiplies the colour by it gets a black tuft.
+     */
+    aoFloor: number;
+    /** How strongly a side shoot's tip turns back toward the branchlet's own direction, 0 to 1. */
+    upturn: number;
+    /** How far the side shoots are turned back into the card's plane, 0 (all round) to 1 (flat). */
+    flatten: number;
+    twig: { colour: [number, number, number]; newColour: [number, number, number]; radius: number; wander: number };
+    bud: { colour: [number, number, number]; lengthM: number; radiusM: number; side: number };
+    sprites: TuftSpec[];
+}
+
+export const TUFTS: Record<string, TuftRules> = {
+    // Scots pine. The rectangles are the six the generator's pine settings name (packages/trees/species.json, pine,
+    // materials.sprites): whole branchlets with several tufts. Two pairs of them overlap; what lies in an overlap is
+    // left empty in both.
+    pine: {
+        name: 'pine', cardM: 0.8, perM: 620, spiral: 137.5, years: 3, keep: [1, 0.9, 0.5], tone: [1.06, 1, 0.86],
+        growthM: 0.14, growthSpread: 0.22, angle: [36, 62], angleSpread: 12, sizeSpread: 0.14, widen: 1.5, aoFloor: 0.45, upturn: 0.45, flatten: 0.45,
+        twig: { colour: [112, 92, 70], newColour: [128, 118, 74], radius: 0.0019, wander: 0.1 },
+        bud: { colour: [150, 92, 58], lengthM: 0.016, radiusM: 0.0042, side: 3 },
+        sprites: [
+            { id: 'tuft-wide', weight: 5, rect: [0.48, 0.04, 0.76, 0.215], base: [0.615, 0.04], lean: 0, age: 4, whorl: 3, fork: 66, side: 0.95, bare: 0.1 },
+            { id: 'fan', weight: 3, rect: [0.085, 0.49, 0.325, 0.715], base: [0.2, 0.495], lean: -7, age: 4, whorl: 3, fork: 44, side: 0.8, bare: 0.36 },
+            { id: 'spire', weight: 4, rect: [0.22, 0.315, 0.385, 0.575], base: [0.3, 0.32], lean: 13.5, age: 5, whorl: 2, fork: 36, side: 0.4, bare: 0.08 },
+            { id: 'twig-a', weight: 2, rect: [0.085, 0.72, 0.245, 0.995], base: [0.098, 0.727], lean: 24, age: 5, whorl: 2, fork: 42, side: 0.5, bare: 0.16 },
+            { id: 'twig-b', weight: 2, rect: [0.245, 0.725, 0.415, 0.995], base: [0.308, 0.73], lean: 5, age: 5, whorl: 2, fork: 46, side: 0.55, bare: 0.2 },
+            { id: 'spray', weight: 2, rect: [0.59, 0.21, 0.745, 0.42], base: [0.74, 0.21], lean: -30, age: 4, whorl: 2, fork: 44, side: 0.6, bare: 0.14 },
+        ],
+    },
+};
+
+const Z: Vec = [0, 0, 1];
+
+/**
+ * Builds one branchlet by the rules; `vigour` scales every year's growth (the needles keep their size). `inRoom`
+ * says where a needle may be: a bundle whose foot or point falls outside is left off. The wood has its own run of
+ * random numbers, so the same seed at another vigour is the same branchlet grown longer.
+ */
+export function buildTuft(
+    sets: LeafSet[],
+    rules: TuftRules,
+    spec: Pick<TuftSpec, 'lean' | 'age' | 'whorl' | 'fork' | 'side' | 'bare'>,
+    seed: number,
+    vigour = 1,
+    inRoom?: (x: number, y: number) => boolean,
+): SprayGeometry & { footTriangles: number } {
+    const woodRand = mulberry32(seed);
+    const jitter = (spread: number): number => (woodRand() * 2 - 1) * spread;
+    const rand = mulberry32(seed * 7919 + 13);
+    const needleJitter = (spread: number): number => (rand() * 2 - 1) * spread;
+    const boxes = sets.map(alphaBox);
+    const triangles: Triangle[] = [];
+    const leaves: SprayGeometry['leaves'] = [];
+    const main: Vec = unit([Math.sin(rad(spec.lean)), Math.cos(rad(spec.lean)), 0]);
+
+    /** A length of wood from a to b, round across, as a ribbon facing the viewer. */
+    const wood = (a: Vec, b: Vec, ra: number, rb: number, colour: [number, number, number]): void => {
+        const d = unit(add(b, mul(a, -1)));
+        let side = cross(d, Z);
+        if (Math.hypot(...side) < 1e-3) side = [1, 0, 0];
+        side = unit(side);
+        const vert = (p: Vec, across: number, r: number): Vertex => ({ p: add(p, mul(side, across * r)), u: across, v: 0, t: side, b: d, n: Z });
+        const v0 = vert(a, -1, ra);
+        const v1 = vert(a, 1, ra);
+        const v2 = vert(b, -1, rb);
+        const v3 = vert(b, 1, rb);
+        const size = (ra + rb) / 2;
+        triangles.push({ a: v0, b: v1, c: v3, leaf: -1, size, colour }, { a: v0, b: v3, c: v2, leaf: -1, size, colour });
+    };
+
+    /** One bundle: its foot at `at`, pointing along `m`. A needle is round, so its card is turned about `m` to face the viewer. */
+    const bundle = (at: Vec, m: Vec, scale: number, tint: number): void => {
+        const li = Math.floor(rand() * sets.length);
+        const flip = rand() < 0.5 ? 1 : -1;
+        const set = sets[li]!;
+        const box = boxes[li]!;
+        if (inRoom) {
+            const len = set.lengthMetres * scale;
+            if (!inRoom(at[0], at[1]) || !inRoom(at[0] + m[0] * len, at[1] + m[1] * len)) return;
+        }
+        let n = add(Z, mul(m, -dot(Z, m)));
+        if (Math.hypot(...n) < 0.05) n = cross(m, [1, 0, 0]);
+        n = unit(n);
+        // a pair lies either way up
+        const X = mul(cross(m, n), flip);
+        const size = set.metres * scale;
+        const wide = size * rules.widen;
+        const rows = 3;
+        const grid: Vertex[][] = [];
+        for (let r = 0; r <= rows; r++) {
+            const v = box[1] + ((box[3] - box[1]) * r) / rows;
+            const ly = (v - set.base[1]) * size;
+            const row: Vertex[] = [];
+            for (let c = 0; c <= 1; c++) {
+                const u = box[0] + (box[2] - box[0]) * c;
+                row.push({ p: add(add(at, mul(X, (u - set.base[0]) * wide)), mul(m, ly)), u, v, t: X, b: m, n: cross(X, m) });
+            }
+            grid.push(row);
+        }
+        for (let r = 0; r < rows; r++) {
+            const a = grid[r]![0]!;
+            const b = grid[r]![1]!;
+            const d = grid[r + 1]![0]!;
+            const e = grid[r + 1]![1]!;
+            triangles.push({ a, b, c: e, leaf: li, size, tint }, { a, b: e, c: d, leaf: li, size, tint });
+        }
+        leaves.push({ leaf: li, at, along: m, normal: n, scale, under: false });
+    };
+
+    const bud = (at: Vec, d: Vec, k: number): void => {
+        const steps = 4;
+        for (let i = 0; i < steps; i++) {
+            const r = (t: number): number => rules.bud.radiusM * k * Math.sqrt(Math.max(0, 1 - t * t)) * (1 - 0.35 * t);
+            wood(add(at, mul(d, (rules.bud.lengthM * k * i) / steps)), add(at, mul(d, (rules.bud.lengthM * k * (i + 1)) / steps)), r(i / steps), r((i + 1) / steps), rules.bud.colour);
+        }
+    };
+
+    /** A frame round an axis: two unit vectors across it, the first in the card's plane where there is one. */
+    const frame = (axis: Vec): [Vec, Vec] => {
+        let inPlane = cross(Z, axis);
+        if (Math.hypot(...inPlane) < 1e-3) inPlane = [1, 0, 0];
+        inPlane = unit(inPlane);
+        return [inPlane, unit(cross(axis, inPlane))];
+    };
+
+    /** A shoot grown `age` years from `origin`: a year's length at a time, needles on the last years, a whorl at each node. */
+    const shoot = (origin: Vec, dir: Vec, age: number, vig: number, order: number): void => {
+        let p = origin;
+        let d = unit(dir);
+        let azimuth = woodRand() * Math.PI * 2;
+        for (let y = age; y >= 1; y--) {
+            const segAge = y - 1; // years since this length grew
+            const len = rules.growthM * vig * (1 + jitter(rules.growthSpread)) * (segAge === 0 ? 0.85 : 1);
+            const steps = 5;
+            const pts: Vec[] = [p];
+            const dirs: Vec[] = [];
+            for (let i = 0; i < steps; i++) {
+                const [inPlane] = frame(d);
+                // a side shoot turns its tip back toward the branchlet's own way; every shoot wanders a little
+                if (order > 0) d = unit(add(d, mul(main, (rules.upturn * 0.9) / steps / Math.max(1, age))));
+                d = unit(add(add(d, mul(inPlane, jitter(rules.twig.wander) * 0.3)), mul(Z, jitter(rules.twig.wander) * 0.3 * (1 - rules.flatten))));
+                dirs.push(d);
+                pts.push(add(pts[i]!, mul(d, len / steps)));
+            }
+            const radius = rules.twig.radius * (1 + 0.45 * segAge) * (order === 0 ? 1.15 : 1);
+            const colour = segAge === 0 ? rules.twig.newColour : rules.twig.colour;
+            for (let i = 0; i < steps; i++) wood(pts[i]!, pts[i + 1]!, radius, radius, colour);
+            if (segAge < rules.years) {
+                const count = Math.round(rules.perM * len * (rules.keep[segAge] ?? 0.5));
+                for (let k = 0; k < count; k++) {
+                    const s = (k + rand()) / count;
+                    const f = Math.min(steps - 1e-6, s * steps);
+                    const i = Math.floor(f);
+                    const at = add(pts[i]!, mul(add(pts[i + 1]!, mul(pts[i]!, -1)), f - i));
+                    const axis = dirs[i]!;
+                    const [inPlane, out] = frame(axis);
+                    azimuth += rad(rules.spiral);
+                    const radial = unit(add(mul(inPlane, Math.cos(azimuth)), mul(out, Math.sin(azimuth))));
+                    const share = rules.years > 1 ? segAge / (rules.years - 1) : 0;
+                    // this year's needles close about the bud at the shoot's very end
+                    const close = segAge === 0 && s > 0.8 ? 1 - 0.5 * ((s - 0.8) / 0.2) : 1;
+                    const toShoot = rad(Math.max(12, (rules.angle[0] + (rules.angle[1] - rules.angle[0]) * share + needleJitter(rules.angleSpread)) * close));
+                    const m = unit(add(mul(axis, Math.cos(toShoot)), mul(radial, Math.sin(toShoot))));
+                    const scale = (1 + needleJitter(rules.sizeSpread)) * (segAge === 0 ? 0.92 : 1);
+                    bundle(add(at, mul(radial, radius * 0.7)), turn(m, radial, rad(needleJitter(8))), scale, (rules.tone[segAge] ?? 0.9) * (1 + needleJitter(0.07)));
+                }
+            }
+            p = pts[steps]!;
+            if (y > 1) {
+                // the node: a whorl of side shoots, each a year younger than what is left of this one
+                const want = order === 0 ? spec.whorl : spec.whorl * 0.5;
+                const sides = Math.max(0, Math.floor(want + woodRand()) - (order > 1 ? 1 : 0));
+                const [inPlane, out] = frame(d);
+                const start = woodRand() * Math.PI * 2;
+                for (let k = 0; k < sides; k++) {
+                    const az = start + (k / sides) * Math.PI * 2 + jitter(0.4);
+                    // side shoots lean into the card's plane, left and right
+                    const radial = unit(add(mul(inPlane, Math.cos(az)), mul(out, Math.sin(az) * (1 - rules.flatten))));
+                    const fork = rad(spec.fork + jitter(9));
+                    shoot(p, unit(add(mul(d, Math.cos(fork)), mul(radial, Math.sin(fork)))), y - 1, vig * spec.side * (1 + jitter(0.12)), order + 1);
+                }
+            }
+        }
+        // the buds for next year: one at the end, small ones round it
+        bud(p, d, 1);
+        const [inPlane, out] = frame(d);
+        for (let k = 0; k < rules.bud.side; k++) {
+            const az = (k / rules.bud.side) * Math.PI * 2 + woodRand();
+            const radial = unit(add(mul(inPlane, Math.cos(az)), mul(out, Math.sin(az))));
+            bud(add(p, mul(radial, rules.bud.radiusM * 0.8)), unit(add(d, mul(radial, 0.45))), 0.66);
+        }
+    };
+
+    // the bare older wood, then the growth
+    const bareLen = spec.bare * rules.cardM;
+    const steps = 4;
+    let p: Vec = [0, 0, 0];
+    const footRadius = rules.twig.radius * (1 + 0.45 * spec.age) * 1.15;
+    for (let i = 0; i < steps; i++) {
+        const q = add(p, mul(unit(add(main, [jitter(rules.twig.wander) * 0.2, 0, 0])), bareLen / steps));
+        wood(p, q, footRadius * (1 - 0.05 * i), footRadius * (1 - 0.05 * (i + 1)), rules.twig.colour);
+        p = q;
+    }
+    const footTriangles = triangles.length;
+    shoot(p, main, spec.age, vigour, 0);
+    return { triangles, leaves, footTriangles };
+}
+
+/** The part of each sprite's rectangle that another sprite's rectangle also covers, in the atlas' u, v. */
+function overlaps(specs: TuftSpec[], i: number): [number, number, number, number][] {
+    const [a0, b0, a1, b1] = specs[i]!.rect;
+    const out: [number, number, number, number][] = [];
+    specs.forEach((o, k) => {
+        if (k === i) return;
+        const u0 = Math.max(a0, o.rect[0]);
+        const v0 = Math.max(b0, o.rect[1]);
+        const u1 = Math.min(a1, o.rect[2]);
+        const v1 = Math.min(b1, o.rect[3]);
+        if (u1 > u0 && v1 > v0) out.push([u0, v0, u1, v1]);
+    });
+    return out;
+}
+
+/** The room a branchlet has, in metres from its foot: the rectangle, and the parts of it to stay out of. */
+function room(rules: TuftRules, specs: TuftSpec[], i: number): { box: [number, number, number, number]; keepOut: [number, number, number, number][] } {
+    const s = specs[i]!;
+    const [u0, v0, u1, v1] = s.rect;
+    const perV = rules.cardM / (v1 - v0); // metres per unit of the atlas
+    const toM = (u: number, v: number): [number, number] => [(u - s.base[0]) * perV, (v - s.base[1]) * perV];
+    const [x0, y0] = toM(u0, v0);
+    const [x1, y1] = toM(u1, v1);
+    return {
+        box: [x0, y0, x1, y1],
+        keepOut: overlaps(specs, i).map(([a, b, c, d]) => [...toM(a, b), ...toM(c, d)] as [number, number, number, number]),
+    };
+}
+
+/** Is the point in the room, `pad` metres clear of its sides and of the parts to stay out of? */
+const inside = (r: ReturnType<typeof room>, pad: number) => (x: number, y: number): boolean => {
+    if (x < r.box[0] + pad || x > r.box[2] - pad || y < r.box[1] + pad || y > r.box[3] - pad) return false;
+    for (const k of r.keepOut) if (x > k[0] - pad && x < k[2] + pad && y > k[1] - pad && y < k[3] + pad) return false;
+    return true;
+};
+
+/**
+ * The branchlet of a sprite, grown as large as its room takes: the same seed at a rising vigour until its wood comes
+ * within a needle's reach of the room's sides (the bare foot may stand at a side: two of the generator's sprites have
+ * their foot in a corner). Needles that would still cross a side are left off.
+ */
+export function fitTuft(sets: LeafSet[], rules: TuftRules, specs: TuftSpec[], i: number, seed: number): { geo: SprayGeometry; vigour: number } {
+    const r = room(rules, specs, i);
+    const needle = inside(r, rules.cardM * 0.004);
+    const woodOk = inside(r, sets[0]!.lengthMetres * 0.5);
+    let best: { geo: SprayGeometry; vigour: number } | undefined;
+    for (let vigour = 0.3; vigour <= 3; vigour *= 1.05) {
+        const geo = buildTuft(sets, rules, specs[i]!, seed, vigour, needle);
+        let ok = true;
+        for (let k = geo.footTriangles; k < geo.triangles.length && ok; k++) {
+            const t = geo.triangles[k]!;
+            if (t.leaf < 0) for (const v of [t.a, t.b, t.c]) if (!woodOk(v.p[0], v.p[1])) ok = false;
+        }
+        if (!ok) {
+            if (best) break;
+            continue;
+        }
+        best = { geo, vigour };
+    }
+    return best ?? { geo: buildTuft(sets, rules, specs[i]!, seed, 0.3, needle), vigour: 0.3 };
+}
+
+/** The sprites of a tuft rule set in one square atlas, each in the rectangle the rules name. */
+export function tuftAtlas(sets: LeafSet[], rules: TuftRules, opt: { size?: number; seed?: number } = {}): SprayAtlas {
+    const size = opt.size ?? 4096;
+    const full = (fill = 0): Plane => plane(size, size, fill);
+    const albedo = [full(), full(), full(), full()];
+    const normal = [full(0.5), full(0.5), full(1)];
+    const depth = full();
+    const thickness = full();
+    const ao = full(1);
+    const roughness = full(0.6);
+    const sprites: SprayAtlas['sprites'] = [];
+    const parts: Sprite[] = [];
+    const report: string[] = [];
+    rules.sprites.forEach((spec, i) => {
+        const [u0, v0, u1, v1] = spec.rect;
+        const ox = Math.round(u0 * size);
+        const oy = Math.round((1 - v1) * size); // rows from the top of the picture
+        const w = Math.round(u1 * size) - ox;
+        const h = Math.round((1 - v0) * size) - oy;
+        const { geo, vigour } = fitTuft(sets, rules, rules.sprites, i, (opt.seed ?? 1) * 1000 + i);
+        const sp = drawSpray(geo, sets, rules, spec, w, h, { foot: [(spec.base[0] - u0) / (u1 - u0), (spec.base[1] - v0) / (v1 - v0)], metresHigh: rules.cardM });
+        // what lies in another sprite's rectangle is left empty
+        let cleared = 0;
+        const a = sp.albedo.ch[3]!;
+        for (const [a0, b0, a1, b1] of overlaps(rules.sprites, i)) {
+            const x0 = Math.max(0, Math.floor(a0 * size) - ox);
+            const x1 = Math.min(w, Math.ceil(a1 * size) - ox);
+            const y0 = Math.max(0, Math.floor((1 - b1) * size) - oy);
+            const y1 = Math.min(h, Math.ceil((1 - b0) * size) - oy);
+            for (let y = y0; y < y1; y++) {
+                for (let x = x0; x < x1; x++) {
+                    if (a.d[y * w + x]! > 0.1) cleared++;
+                    a.d[y * w + x] = 0;
+                }
+            }
+        }
+        let covered = 0;
+        for (let k = 0; k < a.d.length; k++) covered += a.d[k]!;
+        sp.cover = covered / (w * h);
+        parts.push(sp);
+        const put = (dst: Plane, src: Plane): void => {
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dst.d[(oy + y) * size + ox + x] = src.d[y * w + x]!;
+        };
+        sp.albedo.ch.forEach((c, k) => put(albedo[k]!, c));
+        sp.normal.ch.forEach((c, k) => put(normal[k]!, c));
+        put(depth, sp.depth);
+        put(thickness, sp.thickness);
+        for (let k = 0; k < sp.ao.d.length; k++) sp.ao.d[k] = rules.aoFloor + (1 - rules.aoFloor) * sp.ao.d[k]!;
+        put(ao, sp.ao);
+        put(roughness, sp.roughness);
+        const bands = 16;
+        const profile: [number, number][] = [];
+        for (let b = 0; b < bands; b++) {
+            let lo = w;
+            let hi = -1;
+            const yTop = h - Math.round(((b + 1) * h) / bands);
+            const yBot = h - Math.round((b * h) / bands);
+            for (let y = yTop; y < yBot; y++) {
+                for (let x = 0; x < w; x++) {
+                    if (a.d[y * w + x]! < 0.1) continue;
+                    lo = Math.min(lo, x);
+                    hi = Math.max(hi, x);
+                }
+            }
+            if (hi < 0) {
+                // an empty band takes the foot's column
+                lo = Math.round((spec.base[0] - u0) * size) - 1;
+                hi = lo + 1;
+            }
+            profile.push([Number(((ox + lo) / size).toFixed(4)), Number(((ox + hi + 1) / size).toFixed(4))]);
+        }
+        sprites.push({
+            id: spec.id,
+            rect: spec.rect,
+            base: spec.base,
+            weight: spec.weight,
+            profile,
+            metres: [Number(sp.metres[0].toFixed(4)), Number(sp.metres[1].toFixed(4))],
+            depthMetres: [Number(sp.depthMetres[0].toFixed(4)), Number(sp.depthMetres[1].toFixed(4))],
+            leaves: sp.leaves,
+            cover: Number(sp.cover.toFixed(3)),
+        });
+        const needlePx = (sets[0]!.lengthMetres / rules.cardM) * h;
+        report.push(
+            `${sp.id}: ${sp.leaves} bundles, ${(sp.metres[0] * 100).toFixed(0)} x ${(sp.metres[1] * 100).toFixed(0)} cm in ${w} x ${h} px (a needle about ${needlePx.toFixed(0)} px long), grown at ${vigour.toFixed(2)} of the rules' yearly growth to fill its rectangle, needles cover ${(sp.cover * 100).toFixed(0)} %${cleared ? `, ${cleared} px cut away where another sprite's rectangle lies over this one` : ''}`,
+        );
+    });
+    return { size, albedo: { w: size, h: size, ch: albedo }, normal: { w: size, h: size, ch: normal }, depth, thickness, ao, roughness, sprites, rules, report, parts };
+}
+
+/** One shoot end by the rules, alone and as large as the sprite takes: what a reference picture of a shoot is held against. */
+export function shootEnd(sets: LeafSet[], rules: TuftRules, w: number, h: number, seed = 1): Sprite {
+    const geo = buildTuft(sets, rules, { lean: 0, age: 2, whorl: 0, fork: 0, side: 0, bare: 0.035 }, seed, 0.5);
+    return drawSpray(geo, sets, rules, { id: 'shoot-end', weight: 0 }, w, h);
+}

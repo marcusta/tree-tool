@@ -6,18 +6,19 @@ Turns a source picture into the finished texture set a tree needs. The picture s
 
 What to ask an image generator for, per species: [REQUESTS.md](REQUESTS.md).
 
-TypeScript on Bun, no dependencies (own PNG codec, own baseline JPEG decoder; a progressive JPEG is refused with a message: save it as PNG).
+TypeScript on Bun, no dependencies (own PNG codec, own baseline JPEG decoder and writer; a progressive JPEG is refused with a message: save it as PNG).
 
 ```
 bun scripts/textures/intake.ts request list | <species> | all --out <dir>
 bun scripts/textures/intake.ts bark  <colour> [--normal <file>] --picture-width <m> | --plate-width <m> --out <dir> [...]
 bun scripts/textures/intake.ts leaf  <picture> --length <m> --out <dir> [...]
-bun scripts/textures/intake.ts spray <leaf set dir>... --rules <oak|beech|maple|ash|file.json> --out <dir> [...]
+bun scripts/textures/intake.ts spray <leaf set dir>... --rules <oak|beech|maple|ash|pine|file.json> --out <dir> [...]
+bun scripts/textures/intake.ts install <species id> --atlas <atlas dir> --bark <bark set dir> --out <models dir> [...]
 bun scripts/textures/intake.ts stand-in <oak|ovate> --out <file>
 bun test scripts/textures
 ```
 
-Nothing here writes into `tree-tool-models/models/`, which the generator reads. Sets go to the folder given with `--out`; see "Switching a tree to a new set".
+Sets go to the folder given with `--out`. Only `install` writes the pictures the generator and the lab read (`tree-tool-models/models/<id>/`), and only when it is run with that folder; see "Switching a tree to a new set".
 
 ## What every set gets
 
@@ -52,7 +53,8 @@ bun scripts/textures/intake.ts bark textures/oak/bark-trunk.png --normal texture
 | `--plate-width <m>` | Instead: metres from crack to crack, for a bark of plates whose plate size is known. |
 | `--plates-across <n>` | Plates across the unique tile, when the count the program makes is wrong (it prints its count). |
 | `--normal <file>` | The source's normal map. Without it the height comes from the colour's cracks alone, 15 % of a plate deep. |
-| `--flip-green` | The normal's green channel points down the picture (the `normal-green` check says when). |
+| `--flip-red`, `--flip-green`, `--no-flip` | How the source normal stores its directions, when you know better than the program. Without them it is found from the picture (see "The normal's directions"). |
+| `--prompt-add "<sentence>"` | A sentence that was added to the sheet's prompt for this picture: recorded in the set after the prompt. |
 | `--size <px>` | Size of the unique tile (default 1024). |
 | `--synth <px>` | Also lay a larger tile by example (see "The repeat"). |
 | `--relief <mm>` | Depth of the relief. Default: the solved surface's mean slope brought back to the source normal's. |
@@ -70,6 +72,15 @@ What it does, in order:
 6. **Albedo.** The crack shadow and the light baked into the picture are fitted against the AO and the normal and divided out; the mean is kept in a believable range.
 
 Output per set: `albedo.png`, `normal.png`, `height.png` (16 bit; `set.json` gives its black and white in metres), `ao.png`, `roughness.png`. `tile/` is the unique tile, `laid/` the tile to use on a tree, `age-*/` the series; `numbers.txt` holds the numbers in words.
+
+### The normal's directions
+
+Generators store a normal map four ways: red to the right or to the left, green up or down. The written normal is always Unity's (red right, green up); the source's way is found, not asked for:
+
+- **One channel turned or none**: a height has slopes without curl, and turning one channel breaks that. The program solves a height both ways and keeps the way more of the slopes fit (`normal-reading` prints both shares; they must differ by 0.05).
+- **Inside out or not** (both channels turned gives a surface too, with every crack a ridge): the way whose height is low where the colour has its cracks. That holds for a bark of plates. A flaking bark, whose dark parts are not its low parts, does not say: under 0.2 either way the reading is taken as green up, the check warns, and the person who looks decides (`--flip-red` or `--flip-green`).
+
+`normal-fits-colour` is a different question, whether the normal and the colour show the same bark at all: the normal is steep where the colour has edges (0.5 to 0.8 for a pair made together, about 0 for the normal of another picture), whatever way the channels are stored.
 
 ### The repeat
 
@@ -111,7 +122,7 @@ bun scripts/textures/intake.ts leaf textures/oak/leaf-1.png --request oak/leaf -
 Takes one flat piece on a plain background (or with its own alpha). Mask from the distance to the background's colour; specks removed; the light's fall-off fitted on the background and divided out; the piece turned so that its foot is at the bottom; colour drawn out under the edge so that mips do not pull in the background.
 
 - A **blade** (`leaf`, `leaflet`): holes closed; midrib and veins found as ridges; the normal from a modelled height (fold along the midrib, vein grooves, swell between veins, rim); thickness (stalk and midrib thick, blade thin); the back side mirrored, paler, veins raised.
-- **Thin parts** (`needle-shoot`, `needle-bundle`, `scale-spray`): the gaps between the parts stay open; no veins are looked for; the normal rounds each needle or cord across its width; thickness high.
+- **Thin parts** (`needle-shoot`, `needle-bundle`, `scale-spray`): the gaps between the parts stay open; no veins are looked for; the normal rounds each needle or cord across its width; thickness high. The foot is the end where the parts join (a bundle's sheath, a shoot's cut end), not the thin end, which is the needles' points; brightness is not levelled along the piece (sheath against needles is the piece's own colour).
 
 Output: `albedo.png` (with alpha), `normal.png`, `thickness.png`, `albedo-back.png`, `normal-back.png`, `leaf.json`. Modelled, not measured: normal, thickness, roughness, the back side.
 
@@ -123,7 +134,21 @@ bun scripts/textures/intake.ts spray intake/oak/leaf-1 intake/oak/leaf-2 intake/
 
 Builds twig sprays in 3D from the species' rules (alternate or opposite, spacing, angle, hang, roll, leaves crowded at the tip, forks) with the leaf sets as leaves, and draws them straight down into a 2 by 2 atlas: `albedo.png`, `normal.png` (from each leaf's real pose), `depth.png`, `thickness.png` (overlapping leaves add up), `ao.png` (from the geometry), `roughness.png`, `preview.png` (front-lit and back-lit), `atlas.json`. Four sprays of three sizes. The `sprites` in `atlas.json` are in the generator's format (`rect`, `base`, `weight`, `profile`: the outline in 16 bands, so cards need not be square).
 
-Rules in `spray.ts`: `oak`, `beech`, `maple`, and `ash`, where a shoot is one compound leaf (leaflets in pairs along a middle stalk, one at its end). A json file with the same fields works too. Not written yet: rules that set needle shoots, needle bundles and scale sprays on a twig. REQUESTS.md says which species wait for them.
+Rules in `spray.ts`: `oak`, `beech`, `maple`, and `ash`, where a shoot is one compound leaf (leaflets in pairs along a middle stalk, one at its end). A json file with the same fields works too. Not written yet: rules that set needle shoots and scale sprays on a twig, and the tufts of other pines than the Scots pine. REQUESTS.md says which species wait for them.
+
+### Needle tufts
+
+```
+bun scripts/textures/intake.ts spray intake/pine/bundle-1 intake/pine/bundle-2 --rules pine --wood intake/pine/bark-twig/laid --reference textures/pine/reference.jpeg --request pine/bundle --out intake/pine/atlas
+```
+
+`--rules pine` (`tuft.ts`) builds branchlets out of needle bundles: a pine grows one shoot a year and a whorl of side shoots at its end; the bundles stand all round the shoot in a spiral, 620 to the metre, on the last three years' growth (half of the third year's have fallen), the newest closing about the bud, the older standing wider; below them the wood is bare. Every bundle is a card turned about its own axis to face the viewer (a needle is round), so the sprite's normal, depth, thickness and occlusion come from the geometry.
+
+- **The sprites are the generator's.** The six rectangles, feet and weights are those of `species.pine.materials.sprites` in `packages/trees/species.json` (whole branchlets with several tufts), so the generator's pine settings work with the atlas as they are; `tuft.test.ts` holds the two lists together. Every rectangle's height stands for the same 0.8 m, since the generator makes every card as tall as `needles.sizeM` whatever its rectangle. Two pairs of the rectangles overlap: what falls in an overlap is left empty.
+- **Each branchlet is grown to fill its rectangle**: the same seed at a rising yearly growth until the wood comes within half a needle of a side; needles that would still cross a side are left off.
+- **Needles are drawn 1.5 times wider than they are** (`widen`): a 1.6 mm needle is under two pixels of a 4096 px atlas and would be gone from the first mip. **Occlusion is lifted to 0.45 at its darkest** (`aoFloor`): counted needle by needle, the inside of a tuft is nearly black.
+- `--wood <bark set>` takes the wood's colour from a bark set's mean (the twig bark). `--reference <picture>` puts the reference picture beside one shoot end built by the rules in `proof-shoot.png`. The atlas is 4096 px (`--size`).
+
 
 ### Cutting leaves out of a cluster: does not hold
 
@@ -145,6 +170,23 @@ and `materials.barkTileM` in `packages/trees/species.json` = `tile.metres` of th
 
 Leaves: the atlas files into the species' leaf slots (`-trans` = 1 minus `thickness.png`), and `sprites` from `atlas.json` into `materials.sprites`. `needles.sizeM` is the card's size in metres: the sprites' `metres` in `atlas.json` say what each was drawn at.
 
+### `install`: a species' pictures for the lab
+
+```
+bun scripts/textures/intake.ts install pine --atlas intake/pine/atlas --bark intake/pine/bark-lower/laid --bark-upper intake/pine/bark-upper/laid --trunk 1.13x16 --out ../tree-tool-models/models
+```
+
+Writes `<id>.png`, `-normal.png`, `-rough.png`, `-ao.png`, `-trans.png`, `-bark.jpg`, `-bark-normal.jpg`, `-bark-rough.png`, `-bark-ao.jpg`, `-bark-height.png` and `<id>.json` (where the pictures come from, and the sprites) into `<out>/<id>/`: the six the lab needs to draw a species and the four it takes when they are there (`scripts/lab-app/treegen.ts`). It overwrites what is there: run it when the person says the set should be the tree's.
+
+The bark slot is one picture. What goes into it follows how the species' settings lay bark on the stem:
+
+| The species has | Give | The slot gets |
+|---|---|---|
+| `materials.barkTileM` (park broadleaf) | `--bark <laid set>` alone | the laid tile as it is; `barkTileM` = the set's `tile.metres` |
+| no `barkTileM` (pine): the picture runs once from the stem's foot to its top and twice round it, and the limbs take its upper end | `--trunk <metres across>x<metres up>`, and `--bark-upper <set>` for a tree with two barks | a **trunk picture** drawn out of the tiles: the lower bark from the foot, the upper bark from `--upper-from` (0.3 of the height) and alone from `--upper-full` (0.45), coming in at the cracks first |
+
+`--trunk`'s metres are half the stem's girth and the stem's height for the tree the settings build (pine: 0.36 m radius, 16 m). Each tile is laid a whole number of times across, so the picture closes round the stem; it is therefore drawn a little larger or smaller than true (printed). One picture over a whole stem is far coarser up the stem than round it (16 m in 2048 px is 7.8 mm a pixel): the lower bark is drawn `--stretch` (2.5) times taller than true and the upper `--upper-stretch` (1.6), so plates stay plates. `proof-trunk.png` shows the whole picture and pieces of it at their true proportion. A tiling bark with a place on the stem for each kind is the generator's to give; until then a trunk picture is how a tree with two barks is drawn.
+
 ## What these pictures cannot show
 
 The proof pictures are drawn by `render.ts`, a plain lit stem. Only the lab (Unity, HDRP) and the game can confirm: the look under the real sky and tone curve; the normal after BC compression and in the mips; the tile's scale and stretch on trunk and boughs, and the laid tile's repeat on a whole stem; the sets after the material swap in Arborist and GSPro; alpha coverage of the leaf cards at distance; the back-lit look with the thickness map; where on the tree each bark picture should take over from the next.
@@ -163,3 +205,5 @@ The proof pictures are drawn by `render.ts`, a plain lit stem. Only the lab (Uni
 | `bark.ts`, `ages.ts` | The bark chain, the age series. |
 | `render.ts`, `proof.ts` | The proof pictures and the contact sheets. |
 | `mask.ts`, `leaf.ts`, `standin.ts`, `spray.ts` | Foliage intake, drawn stand-ins, sprays and the atlas. |
+| `tuft.ts` | Needle tufts: branchlets of bundles, in the generator's own sprite rectangles. |
+| `install.ts` | A species' pictures as the lab reads them; the trunk picture. |

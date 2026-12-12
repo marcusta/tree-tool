@@ -8,6 +8,7 @@
 import { writeFileSync } from 'node:fs';
 import type { BarkNumbers } from './bark';
 import { correlation, luminance, type Picture, type Plane, resizePlane } from './image';
+import { readingWords } from './maps';
 import type { LeafNumbers } from './leaf';
 
 export type Verdict = 'pass' | 'warn' | 'fail';
@@ -178,26 +179,36 @@ export function barkChecks(f: BarkFacts): CheckReport {
     if (n.normal.integrableBefore !== null) {
         c.push(over('normal-is-a-surface', 'share of the source normal\'s slopes that a surface can have', n.normal.integrableBefore, 0.6, 0.35, 'much of the normal picture is not the slope of any surface: the height leans on the colour\'s cracks instead; under 0.35 leave --normal out or have it made again'));
     }
-    if (n.normal.colourSlopes) {
-        const s = n.normal.colourSlopes;
-        const turned = s.y < -0.1 && s.x > 0.1;
-        const inside = s.y < -0.1 && s.x < -0.1;
+    const reading = n.normal.reading;
+    if (reading) {
+        const words = readingWords(reading);
+        const turnedWords = [reading.flipRed ? 'red' : '', reading.flipGreen ? 'green' : ''].filter(Boolean).join(' and ');
+        const shares = `a surface can have ${round(reading.integrable.asIs, 2)} of the slopes as the picture stands, ${round(reading.integrable.oneTurned, 2)} with one channel turned`;
+        const differs = reading.found && reading.found.by !== 'none' && (reading.found.flipRed !== reading.flipRed || reading.found.flipGreen !== reading.flipGreen);
+        let verdict: Verdict = 'pass';
+        let note: string | undefined = turnedWords ? `the source normal stores ${words}: ${turnedWords} turned on the way in (the written normal is Unity's: red right, green up)` : undefined;
+        if (reading.by === 'none') {
+            verdict = 'warn';
+            note = 'nothing in the picture says how the normal map stores its directions (its slopes fit a surface as well either way, and the colour has no cracks to go by): taken as red right, green up. Look at the stem under both suns; --flip-red, --flip-green when the relief is lit from the wrong side';
+        } else if (reading.by === 'told' && differs) {
+            verdict = 'warn';
+            note = `told to read it as ${words}; the picture itself says ${readingWords(reading.found!)}: run again without --flip-red, --flip-green and --no-flip, and compare the stems`;
+        } else if (reading.by !== 'told' && !reading.upDecided) {
+            verdict = 'warn';
+            note = `${note ? `${note}. ` : ''}The slopes say which channel is turned, but the colour's cracks are too faint to say whether the relief is the right way out: look at the height cell (cracks dark, flakes light); if it is inside out, turn both: ${reading.flipRed ? '' : '--flip-red '}${reading.flipGreen ? '' : '--flip-green'}${reading.flipRed && reading.flipGreen ? '--no-flip' : ''}`;
+        }
         c.push({
-            id: 'normal-green',
-            what: 'the normal leans the way the colour\'s cracks do, across (red) and down (green)',
-            value: `across ${round(s.x, 2)}, down ${round(s.y, 2)}`,
-            limit: 'both above -0.1',
-            verdict: turned ? 'fail' : inside ? 'warn' : 'pass',
-            ...(turned
-                ? { note: 'the green channel points down the picture (DirectX convention): run again with --flip-green' }
-                : inside
-                  ? { note: 'the normal map\'s relief is inside out against the colour (its cracks stand up), or this bark\'s cracks are lighter than its plates: look at the normal and height cells' }
-                  : {}),
+            id: 'normal-reading',
+            what: 'how the source normal stores its directions',
+            value: `${words}, ${reading.by === 'told' ? 'as told' : reading.by === 'slopes' ? 'found from its slopes' : reading.by === 'cracks' ? 'found from the colour\'s cracks' : 'not found'} (${shares})`,
+            limit: 'any: it is turned to red right, green up; warns when the picture does not say',
+            verdict,
+            ...(note ? { note } : {}),
         });
     }
     if (n.normal.keptFromSource) {
         c.push(over('normal-kept', 'the written normal against the source normal (the weaker direction)', Math.min(n.normal.keptFromSource.x, n.normal.keptFromSource.y), 0.7, 0.5, 'the written relief is not the source normal\'s: compare the two normal cells on the sheet'));
-        c.push(over('normal-fits-colour', 'the normal\'s own height against the colour\'s cracks', n.normal.crackAgreement, 0.4, 0.15, 'the normal map and the colour picture do not show the same bark (or cracks are light in this bark): look at both; made apart, they must be made again together'));
+        if (n.normal.edgesTogether !== null) c.push(over('normal-fits-colour', 'the source normal is steep where the colour has its edges', n.normal.edgesTogether, 0.3, 0.12, 'the normal map and the colour picture do not show the same bark: look at both source cells; made apart, they must be made again together'));
     }
     c.push(under('normal-unit', 'the written normal, mean distance from unit length', n.normal.unitErrorAfter, 0.01, 0.03, 'the written normal is not unit length: a fault in the intake'));
     c.push(over('normal-fits-height', 'the written normal against the written height (the weaker direction)', Math.min(n.normal.agreementAfter.x, n.normal.agreementAfter.y), 0.95, 0.85, 'normal and height disagree: a fault in the intake, or a relief too deep for 8 bits'));
@@ -255,7 +266,8 @@ export function leafChecks(n: LeafNumbers, provenance: Provenance): CheckReport 
         'the shape is cut by the picture\'s edge, or the background was taken for the leaf: have it made again with room around it'));
     c.push(under('specks', 'loose specks removed', n.specks, 12, 60, 'the background is not plain: look at the alpha; many specks mean a textured or shadowed background', ''));
     if (n.lightRange !== null) c.push(under('light-even', 'brightness of the background, lightest against darkest', n.lightRange, 0.3, 0.7, 'the light falls off across the picture: it is divided out; over 0.7 have it made again under even light'));
-    c.push(under('tilt', 'brightness across the shape, lightest side against darkest', n.tilt, 0.4, 0.9, 'one side of the shape is much lighter: lit from a side, a shadow on it, or two leaves of different colour; over 0.9 it is not one flat evenly lit leaf'));
+    if (blade) c.push(under('tilt', 'brightness across the shape, lightest side against darkest', n.tilt, 0.4, 0.9, 'one side of the shape is much lighter: lit from a side, a shadow on it, or two leaves of different colour; over 0.9 it is not one flat evenly lit leaf'));
+    else c.push(yes('foot', 'the foot is found as the end where the parts join', n.stalkFound, 'warn', n.stalkFound ? 'found' : 'not found', 'found', 'both ends of the shape are as wide: the lower end of the picture is taken as the foot (--petiole says which end); look at the albedo cell: the foot must be at the bottom'));
     if (blade) {
         c.push(yes('stalk', 'the stalk is found as the thin end', n.stalkFound, 'warn', n.stalkFound ? 'found' : 'not found', 'found',
             'no thin end: the stalk is hidden, cut off or missing; the lower end of the picture is taken (--petiole says which end)'));

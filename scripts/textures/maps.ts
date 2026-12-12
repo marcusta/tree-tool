@@ -211,6 +211,100 @@ export function solveHeight(slopes: Slopes, prior: Plane, crossover: number): He
     };
 }
 
+/** How a normal picture's red and green channels are to be read to get Unity's: red right, green up the picture. */
+export interface NormalReading {
+    /** The picture's red points left: turned. */
+    flipRed: boolean;
+    /** The picture's green points down the picture (DirectX): turned. */
+    flipGreen: boolean;
+    /** `slopes`: one pair of readings is a surface and the other is not. `cracks`: the colour's cracks, axis by axis. `told`: not searched. `none`: nothing in the picture decides. */
+    by: 'slopes' | 'cracks' | 'told' | 'none';
+    /** Whether the colour's cracks say which of the pair's two readings has them low (the other has them standing up). */
+    upDecided: boolean;
+    /** Share of the slopes a surface can have: as the picture stands (the same for both channels turned), and with one channel turned. */
+    integrable: { asIs: number; oneTurned: number };
+    /** Correlation of the chosen reading's own height with the colour's cracks, at plate scale. */
+    cracks: number;
+    /** Correlation of the picture's slopes, as it stands, with the slopes of the colour's cracks: across (red), down (green). */
+    colourSlopes: { x: number; y: number };
+    /** When the reading was told: what the picture itself said. */
+    found?: { flipRed: boolean; flipGreen: boolean; by: NormalReading['by'] };
+}
+
+export const readingWords = (r: { flipRed: boolean; flipGreen: boolean }): string => `red ${r.flipRed ? 'left' : 'right'}, green ${r.flipGreen ? 'down' : 'up'}`;
+
+/**
+ * Finds how a normal picture stores its directions, from the picture itself. A height has slopes with no curl:
+ * turning one channel of a true normal map breaks that, turning both keeps it (the surface inside out). So the slopes
+ * say whether one channel is turned, and the colour says which of the two readings left is the right way up: the one
+ * whose height is low where the colour has its cracks. Where the slopes do not tell the pairs apart (a bark of
+ * straight furrows curls little either way) the colour's cracks decide axis by axis.
+ */
+export function findNormalReading(nx: Plane, ny: Plane, nz: Plane, prior: Plane, spacing: number): NormalReading {
+    const asIs = slopesFromNormal(nx, ny, nz);
+    const turned: Slopes = { gx: { w: nx.w, h: nx.h, d: asIs.gx.d.map((v) => -v) }, gy: asIs.gy };
+    const a = solveHeight(asIs, prior, spacing);
+    const b = solveHeight(turned, prior, spacing);
+    const fromColour = slopesFromHeight(prior);
+    const soft = Math.max(1, spacing / 8);
+    const colourSlopes = {
+        x: correlation(blur(asIs.gx, soft, true), blur(fromColour.gx, soft, true)),
+        y: correlation(blur(asIs.gy, soft, true), blur(fromColour.gy, soft, true)),
+    };
+    const integrable = { asIs: a.integrable, oneTurned: b.integrable };
+    let one: boolean;
+    let by: NormalReading['by'];
+    if (Math.abs(a.integrable - b.integrable) >= 0.05) {
+        one = b.integrable > a.integrable;
+        by = 'slopes';
+    } else if (Math.abs(colourSlopes.x) >= 0.05 && Math.abs(colourSlopes.y) >= 0.05) {
+        one = colourSlopes.x < 0 !== colourSlopes.y < 0;
+        by = 'cracks';
+    } else {
+        return { flipRed: false, flipGreen: false, by: 'none', upDecided: false, integrable, cracks: a.priorAgreement, colourSlopes };
+    }
+    // within the pair: the reading whose height is low in the cracks; green up when the cracks do not say
+    const agreement = one ? b.priorAgreement : a.priorAgreement;
+    // a bark of thin flakes has no dark cracks at the scale of a plate: a weak agreement says nothing either way
+    const upDecided = Math.abs(agreement) >= 0.2;
+    const inside = upDecided && agreement < 0;
+    return {
+        flipRed: one ? !inside : inside,
+        flipGreen: inside,
+        by,
+        upDecided,
+        integrable,
+        cracks: Math.abs(agreement),
+        colourSlopes,
+    };
+}
+
+/**
+ * Whether a normal map and a colour picture show the same surface, whichever way the normal map stores its
+ * directions and whether the cracks are dark or light: where the colour has its edges the normal map is steep.
+ * The correlation of the two, each softened over a few px: 0.5 to 0.8 for a pair made together, 0 for two barks.
+ */
+export function edgesTogether(lum: Plane, slopes: Slopes): number {
+    const { w, h } = lum;
+    const log = plane(w, h);
+    for (let i = 0; i < log.d.length; i++) log.d[i] = Math.log(Math.max(1e-3, lum.d[i]!));
+    const edge = plane(w, h);
+    const steep = plane(w, h);
+    for (let y = 0; y < h; y++) {
+        const up = ((y + h - 1) % h) * w;
+        const dn = ((y + 1) % h) * w;
+        for (let x = 0; x < w; x++) {
+            const l = (x + w - 1) % w;
+            const r = (x + 1) % w;
+            const i = y * w + x;
+            edge.d[i] = Math.hypot(log.d[y * w + r]! - log.d[y * w + l]!, log.d[dn + x]! - log.d[up + x]!);
+            steep.d[i] = Math.hypot(slopes.gx.d[i]!, slopes.gy.d[i]!);
+        }
+    }
+    const soft = Math.max(2, w / 256);
+    return correlation(blur(edge, soft, true), blur(steep, soft, true));
+}
+
 /** Correlation of two slope fields, x and y parts on their own: how well a normal map agrees with a height. */
 export function slopeAgreement(a: Slopes, b: Slopes): { x: number; y: number } {
     return { x: correlation(a.gx, b.gx), y: correlation(a.gy, b.gy) };
