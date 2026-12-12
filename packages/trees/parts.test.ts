@@ -274,6 +274,59 @@ test('a parent swells towards its thick branches with the rings it has, and noth
     for (let b = 1; b < parts.length; b++) if (before[b]!.outside === 0) expect(after[b]!.outside).toBe(0);
 });
 
+test('a grown shoot leaves along its parent\'s way and curves into its course: no branch, fork or leaf more or less', () => {
+    const asGrown = generateTreeParts({ ...params, grown: { ...params.grown, leaveDeg: 0 } }, sp.materials, 1, lods);
+    const before = treeParts(asGrown.skeleton);
+    expect(params.grown.leaveDeg).toBeGreaterThan(0);
+    expect(before.length).toBe(parts.length);
+    const sub = (a: number[], b: number[]): number[] => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
+    const between = (a: number[], b: number[]): number =>
+        Math.acos(Math.max(-1, Math.min(1, (a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!) / (Math.hypot(...a) * Math.hypot(...b))))) * 180 / Math.PI;
+    const guides = new Set(grown.skeleton.limbs.slice(0, params.boughGuides.length));
+    // the angle between a branch's first span and its parent's way at the foot; the turn at its first point
+    const leaving = (all: TreePart[], own: Set<unknown>): { leave: number[]; offGuide: number[]; turn: number[] } => {
+        const out = { leave: [] as number[], offGuide: [] as number[], turn: [] as number[] };
+        all.forEach((p, b) => {
+            if (!b || p.leafTwig || p.kind === 'stub' || own.has(p.branch)) return;
+            const pts = p.branch.pts, par = all[p.parent]!, pp = par.branch.pts, i = Math.min(Math.floor(p.at), pp.length - 2);
+            const way = p.at - i < 1e-6 && i > 0 ? sub(pp[i + 1]!, pp[i - 1]!) : sub(pp[i + 1]!, pp[i]!);
+            const a = between(sub(pts[1]!, pts[0]!), way);
+            out.leave.push(a);
+            if (p.parent === 0 || own.has(par.branch)) out.offGuide.push(a);
+            if (pts.length > 2) out.turn.push(between(sub(pts[1]!, pts[0]!), sub(pts[2]!, pts[1]!)));
+        });
+        return out;
+    };
+    const median = (v: number[]): number => [...v].sort((a, b) => a - b)[v.length >> 1]!;
+    const share = (v: number[], over: number): number => v.filter(x => x > over).length / v.length;
+    const was = leaving(before, new Set(asGrown.skeleton.limbs.slice(0, params.boughGuides.length))), now = leaving(parts, guides);
+    expect(now.leave.length).toBe(was.leave.length);
+    expect(was.offGuide.length).toBeGreaterThan(40);
+    // as they grew, most shoots on a guide stand straight out from their bud; now none does, on a guide or elsewhere
+    expect(median(was.offGuide)).toBeGreaterThan(75);
+    expect(share(was.offGuide, 80)).toBeGreaterThan(0.4);
+    expect(median(now.offGuide)).toBeGreaterThan(40); expect(median(now.offGuide)).toBeLessThan(58);
+    expect(Math.max(...now.leave)).toBeLessThan(75);
+    // a narrow fork keeps its angle
+    expect(Math.abs([...now.leave].sort((a, b) => a - b)[now.leave.length >> 3]! - [...was.leave].sort((a, b) => a - b)[was.leave.length >> 3]!)).toBeLessThan(4);
+    // no corner at the first point: fewer sharp turns there than before, not more
+    expect(share(now.turn, 20)).toBeLessThan(share(was.turn, 20));
+    expect(median(now.turn)).toBeLessThanOrEqual(median(was.turn) + 1);
+    // the same wood and leaves, moved: every branch with the points, girths and parent it had, every card within a metre and a half
+    parts.forEach((p, b) => {
+        expect(p.branch.pts.length).toBe(before[b]!.branch.pts.length);
+        expect(p.branch.radii).toEqual(before[b]!.branch.radii);
+        expect(p.parent).toBe(before[b]!.parent);
+    });
+    expect(grown.skeleton.cards.length).toBe(asGrown.skeleton.cards.length);
+    let far = 0;
+    grown.skeleton.cards.forEach((c, i) => { far = Math.max(far, Math.hypot(...sub(c.p, asGrown.skeleton.cards[i]!.p))); });
+    expect(far).toBeGreaterThan(0.1); expect(far).toBeLessThan(1.5);
+    // the guides are not touched
+    grown.skeleton.limbs.slice(0, params.boughGuides.length).forEach((g, i) => expect(g.pts).toEqual(asGrown.skeleton.limbs[i]!.pts));
+    expect(grown.tree.lods[0]!.leaves.length).toBe(asGrown.tree.lods[0]!.leaves.length);
+});
+
 test('simplifying a grown crown keeps the wood and ring centres that support its visible branches', () => {
     withoutCollars.tree.lods.forEach((mesh, level) => {
         const { rings, wood } = withoutCollars.spans[level]!;

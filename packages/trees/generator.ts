@@ -281,6 +281,14 @@ export interface TreeParams {
         /** How much a shoot turns up towards the light as it grows, and how much it wavers off its way. */
         up: number;
         crooked: number;
+        /** How far off its parent's way a shoot leaves that grew straight out from its bud, in degrees (0 = every
+         *  shoot as it grew, most of those on a guide straight out). A shoot that grew wider than about half of
+         *  this is turned towards its parent's way at the foot (one at a right angle to this angle, a narrower one by
+         *  less), and the turn eases out over the next spans: it leaves along its parent and curves into its course.
+         *  Its first point is smoothed like the others (no corner at the first ring). What it carries moves with it
+         *  unturned: no branch, fork or leaf is added or lost, the leaves end up half a metre or so from where they
+         *  grew (a good metre at most) and the crown a hand or two wider. */
+        leaveDeg: number;
         /** Metres between the buds a guide sprouts from. */
         budM: number;
         /** A tip's radius, and the pipe exponent that thickens the wood towards the boughs (2 = area kept). */
@@ -326,7 +334,7 @@ export const DEFAULT_PARAMS: TreeParams = {
     },
     twigs: { perM: 3.3, angleMinDeg: 25, angleMaxDeg: 80, lengthMinM: 0.35, lengthMaxM: 1.1 },
     needles: { limbTip: 6, sideTip: 5, twigTip: 4, twigMid: 2, sizeM: 1.1, upward: 0.5, scatter: 0.8, shrinkTop: 0, outward: 0, ball: 0, ballHeight: 0.85, ballBumps: 0, shell: 0, shingle: 0, lobe: 0, alongPerM: 0, hangTaper: 0, hangReach: 0, hangDrop: 1, innerShade: 0, cup: 0, spread: 0, nod: 0, sprayDeg: 0, sprayDrop: 0, sprayRun: 0, skyShade: 0, woodShade: 0, shadeFloor: 0, shootLeaves: 0 },
-    grown: { attractors: 0, base: 0.22, middle: 0.6, hollow: 0.4, reachM: 1.8, killM: 0.5, stepM: 0.22, up: 0.25, crooked: 0.1, budM: 0.9, tipRadiusM: 0.005, pipe: 2.3, taperPerM: 0.006, sag: 0.15,
+    grown: { attractors: 0, base: 0.22, middle: 0.6, hollow: 0.4, reachM: 1.8, killM: 0.5, stepM: 0.22, up: 0.25, crooked: 0.1, leaveDeg: 0, budM: 0.9, tipRadiusM: 0.005, pipe: 2.3, taperPerM: 0.006, sag: 0.15,
         sideRadiusM: 0.035, twigRadiusM: 0.011, leafRadiusM: 0.012, leafTwigM: 0, leafTwigFromM: 0.0075, clusterTips: 10, clumps: 0, clumpM: 1 },
 };
 
@@ -722,9 +730,11 @@ function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Bran
     // nodes: the guides' points (fixed), then the shoots
     const pos: V3[] = [], parent: number[] = [], fixedR: number[] = [], fixedSway: number[] = [], fixedPhase: number[] = [];
     const bud: boolean[] = [];   // a guide sprouts at buds a metre or so apart, and along its last metre
+    const fixedWay: V3[] = [];   // the way a guide goes on at each of its points
     limbs.forEach(b => {
         let since = Infinity, along = 0;
         b.pts.forEach((p, i) => {
+            fixedWay.push(unit(sub(b.pts[Math.min(i + 1, b.pts.length - 1)]!, b.pts[Math.max(i - 1, 0)]!)));
             if (i) along += length(sub(p, b.pts[i - 1]!));
             const isBud = i > 0 && (along - since >= G.budM || b.len - along < G.budM);
             if (isBud || since === Infinity) since = i ? along : -Infinity;
@@ -803,13 +813,43 @@ function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Bran
         bent[i] = add(bent[q]!, [Math.cos(to) * Math.cos(az) * l, Math.cos(to) * Math.sin(az) * l, Math.sin(to) * l]);
     }
     // each shoot's way on: through its heaviest child; then smoothing along those ways (no corner where a shoot turned)
-    const main = new Array<number>(N).fill(-1);
+    const main = new Array<number>(N).fill(-1), leave = G.leaveDeg;
     for (let i = fixedCount; i < N; i++) if (kids[i]!.length) main[i] = kids[i]!.reduce((a, b) => (tips[b]! > tips[a]! ? b : a));
     for (let pass = 0; pass < 5; pass++) {
         const prev = bent.map(p => [...p] as V3);
         for (let i = fixedCount; i < N; i++) {
-            if (main[i]! < 0 || parent[i]! < fixedCount) continue;
+            if (main[i]! < 0 || (parent[i]! < fixedCount && !leave)) continue;
             bent[i] = add(mul(prev[i]!, 0.5), mul(add(prev[parent[i]!]!, prev[main[i]!]!), 0.25));
+        }
+    }
+    // how a shoot leaves: along its parent's way, then curving into its course. Branch by branch from the guides out
+    // (a node's index is above its parent's, so a branch comes after the one it leaves): the spans inside the parent's
+    // wood and the first one out of it turn by the whole of what the shoot stood too wide, the next ones by less and
+    // less over `reach`, and everything beyond moves with them unturned.
+    if (leave) {
+        const cap = leave * Math.PI / 180, free = 0.45 * cap, was = bent.slice();
+        const shift: V3[] = bent.map(() => [0, 0, 0]);
+        for (let c = fixedCount; c < N; c++) {
+            const q = parent[c]!;
+            if (q >= fixedCount && main[q] === c) continue;   // not the start of a branch
+            const way = q < fixedCount ? fixedWay[q]! : unit(sub(bent[main[q]!]!, bent[parent[q]!]!));
+            const d = sub(was[c]!, was[q]!), axis = cross(d, way), sine = length(axis) / Math.max(1e-9, length(d));
+            const a = Math.atan2(sine, dot(unit(d), way));
+            const to = a <= free ? a : free + (Math.min(a, 1.9) - free) * (cap - free) / (Math.PI / 2 - free);   // one that grew backwards: as one 110 degrees off
+            const by = sine > 1e-4 ? a - to : 0, n = unit(axis);
+            const hidden = (q < fixedCount ? fixedR[q]! : r[q]!) / Math.max(0.3, Math.sin(to)), reach = Math.max(1.5, 25 * r[c]!);
+            let carried = shift[q]!, along = 0;
+            for (let i = c, p = q; i >= 0; p = i, i = main[i]!) {
+                const e = sub(was[i]!, was[p]!);
+                const w = by * Math.max(0, 1 - Math.max(0, along - hidden) / reach);
+                if (w > 1e-4) {   // e turned about the axis by w (Rodrigues)
+                    const cos = Math.cos(w), sin = Math.sin(w);
+                    const turned = add(add(mul(e, cos), mul(cross(n, e), sin)), mul(n, dot(n, e) * (1 - cos)));
+                    carried = add(carried, sub(turned, e));
+                }
+                shift[i] = carried; bent[i] = add(was[i]!, carried);
+                along += length(e);
+            }
         }
     }
     // the tips' middle of each cluster of leaves, after bowing
