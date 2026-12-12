@@ -117,7 +117,7 @@ export const CLOSE = 0.02;
 /** A tree is built again until it is close, at most this many times and, after the second, only while this much time
  *  is left (a round is 10 to 50 ms for most species, 350 ms for one whose limbs are traced from a guide). */
 export const MAX_ROUNDS = 12;
-export const BUDGET_MS = 1200;
+export const BUDGET_MS = 2000;
 
 /** The recipe for a tree of the asked size, or null when no size is asked. `build` measures a recipe's tree (the
  *  generator; a test hands in its own). */

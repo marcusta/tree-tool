@@ -116,6 +116,11 @@ export interface TreeParams {
         /** X and Y in crown radii, Z in fractions of tree height, relative to the stem's foot. */
         points: V3[];
     }[];
+    /** The crown base the guides were drawn at: the preset's own crownBase, filled in when a preset is read
+     *  (species.ts). A crownBase other than this moves the guided crown with it (guideShift): the stem's end, the
+     *  boughs' feet and the guides' heights slide so that what sat at guideBase sits at crownBase, while the ground
+     *  and the top stay. Without it the guides stand where they were drawn, whatever crownBase says. */
+    guideBase?: number;
     limbs: {
         /** Limbs per node: one is drawn from this list each time. */
         perNode: number[];
@@ -568,11 +573,33 @@ function spreadingCrown(P: TreeParams, rng: TreeRng, wind: number, trunkAt: (z: 
     }
 }
 
-/** Fit a smooth branch through the guide points. Children attach to the sampled wood, even at a bend. */
-function guidedCrown(P: TreeParams, rng: TreeRng, trunk: Branch, limbs: Branch[], bareTwigs: Branch[], dress: (r: TreeRng, b: Branch, from: number) => void): void {
+/** Where a height (a part of the tree's height) of a guided crown goes when crownBase is not the one the guides were
+ *  drawn at: what was at guideBase is at crownBase, the ground and the top stay, and the rest slides evenly between
+ *  them. null when the guides stand as drawn. */
+function guideShift(P: TreeParams): ((z: number) => number) | null {
+    const drawn = P.guideBase;
+    if (!P.boughGuides.length || drawn === undefined || !(drawn > 0.01 && drawn < 0.99)) return null;
+    const base = Math.min(0.9, Math.max(0.03, P.crownBase));
+    if (Math.abs(base - drawn) < 1e-9) return null;
+    return z => z <= drawn ? z * base / drawn : base + (z - drawn) * (1 - base) / (1 - drawn);
+}
+
+/** Fit a smooth branch through the guide points. Children attach to the sampled wood, even at a bend.
+ *  footAt (a moved crown base, guideShift): the height a bough off the stem leaves it at, from the height its `at`
+ *  gives on this stem. */
+function guidedCrown(P: TreeParams, rng: TreeRng, trunk: Branch, limbs: Branch[], bareTwigs: Branch[], dress: (r: TreeRng, b: Branch, from: number) => void, footAt?: (z: number) => number): void {
     for (const guide of P.boughGuides) {
         const parent = guide.parent === -1 ? trunk : limbs[guide.parent]!;
-        const u = guide.at * (parent.pts.length - 1), i = Math.min(Math.floor(u), parent.pts.length - 2);
+        let u = guide.at * (parent.pts.length - 1);
+        if (footAt && guide.parent === -1) {
+            const at = Math.min(Math.floor(u), parent.pts.length - 2);
+            const z = footAt(mix(parent.pts[at]![2], parent.pts[at + 1]![2], u - at));
+            let k = 0;
+            while (k < parent.pts.length - 2 && parent.pts[k + 1]![2] < z) k++;
+            const z0 = parent.pts[k]![2], z1 = parent.pts[k + 1]![2];
+            u = k + (z1 > z0 ? Math.min(1, Math.max(0, (z - z0) / (z1 - z0))) : 0);
+        }
+        const i = Math.min(Math.floor(u), parent.pts.length - 2);
         const origin = mix3(parent.pts[i]!, parent.pts[i + 1]!, u - i);
         const parentR = mix(parent.radii[i]!, parent.radii[i + 1]!, u - i), radius = guide.radius * parentR;
         const parentTan = unit(sub(parent.pts[i + 1]!, parent.pts[i]!));
@@ -830,6 +857,15 @@ function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Bran
 
 /** The tree before it is meshed: its wood and leaf cards (exported for tests of where things grow). */
 export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skeleton {
+    // a guided crown with a crown base other than the one it was drawn at: the stem ends, and every guide runs, where
+    // the shift puts them, and so does the envelope a grown crown fills; the boughs' feet on the stem follow in
+    // guidedCrown
+    const shift = guideShift(P), drawnStemEnd = P.stemEndsAt;
+    if (shift) P = {
+        ...P, stemEndsAt: shift(P.stemEndsAt),
+        boughGuides: P.boughGuides.map(g => ({ ...g, points: g.points.map(([x, y, z]): V3 => [x, y, shift(z)]) })),
+        grown: { ...P.grown, base: shift(P.grown.base), middle: shift(P.grown.middle) },   // the grown crown's envelope with it
+    };
     const rng = new TreeRng(seed);
     const H = P.heightM, R = P.trunkRadiusM, scale = H / 16;
     const segM = Math.max(0.4 * scale, 0.12);   // a branch's segment length; a bush does not get a tree's count of them
@@ -856,6 +892,8 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
     };
     const trunkR = (z0: number): number => { const z = Math.max(z0, 0); return Math.max(R * (1 - 0.78 * Math.pow(z / H, 1.15)) + R * 0.45 * Math.exp(-z / 0.35), 0.03); };
     const stemH = H * P.stemEndsAt;
+    // a foot's height on this stem -> the same part of the stem as drawn -> where the shift puts that
+    const footAt = shift ? (z: number) => shift(Math.max(0, z) / stemH * drawnStemEnd) * H : undefined;
     let nt = Math.floor(stemH / (P.stemPath.length ? 0.28 : 0.7)) + 1;
     let zs = Array.from({ length: nt + 1 }, (_, i) => stemH * i / nt);
     let foot: Foot | undefined, footZs: number[] | undefined;
@@ -1120,7 +1158,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
 
     if (P.grown.attractors > 0) {
         // the guides are the big wood only; the crown grows from them
-        guidedCrown(P, rng, trunk, limbs, sides, () => {});
+        guidedCrown(P, rng, trunk, limbs, sides, () => {}, footAt);
         const g = grownCrown(P, new TreeRng(rng.seed()), limbs);
         limbs.push(...g.limbs); sides.push(...g.sides); twigs.push(...g.twigs);
         const r = new TreeRng(rng.seed());
@@ -1194,7 +1232,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
             }
         }
     } else if (P.boughGuides.length) {
-        guidedCrown(P, rng, trunk, limbs, sides, dress);
+        guidedCrown(P, rng, trunk, limbs, sides, dress, footAt);
     } else if (P.crownForm === 'spreading') {
         spreadingCrown(P, rng, leanAz, trunkPos, trunkR, limbs, dress);
     } else {

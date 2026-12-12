@@ -26,7 +26,7 @@ wide a crown, how high the branches start**. Any of the three may be left out.
 
 - The generator program builds the tree, measures it as it stands (height, the leaves' mean width seen from above,
   the lowest branch's foot on the stem: `packages/trees/parts.ts`) and turns `heightM`, `crownRadiusM` and
-  `crownBase` until the measures are within 2 %, in at most 12 rounds or 1.2 s (`scripts/lab-app/size.ts`).
+  `crownBase` until the measures are within 2 %, in at most 12 rounds or 2 s (`scripts/lab-app/size.ts`).
 - A measure not given follows the height: the tree's own proportions are kept, so a taller tree gets a wider crown
   and a higher first branch. A crown width given alone leaves the height. The stem's radius follows the size.
 - In the panel each question shows the tree's own measure until it is moved. A moved one is asked for (a dot by its
@@ -35,13 +35,14 @@ wide a crown, how high the branches start**. Any of the three may be left out.
   show where that leaves the measures.
 - Every answer carries `built` (the tree's measures) and, with a size asked, `fit`: a row per measure with `asked`,
   `built`, the parameter turned and its value, and `pinned` (hand-set), `atLimit` (slider at its end) or `fixed`.
-- **`fixed`: the species does not take the parameter.** park-broadleaf's limbs are drawn from a guide (nine curves
-  after a photographed crown, in parts of the tree's height), so its first branch always sits at 19 % of the height
-  and "branches from" cannot be met there. Birch, spruce and the willows take it.
-
+- `fixed`: turning the parameter moved nothing, so the measure is left out of the aim and told as built. No species
+  is like that now: a crown drawn from guides (park-broadleaf, the estate oaks, the mesquites, the veteran pine)
+  takes a crown base too, since the guides slide with it (`packages/trees/generator.ts` guideShift).
 - Measured in the player (2026-12-12, park-broadleaf, about 100 000 triangles): a size asked costs 0.36 to 0.8 s of
   fitting (1 to 2 rounds, each a build of the first level only) before the tree itself is made, so a question let
   go to the drawn tree takes 0.75 to 1.2 s, against 0.52 s for a slider (of which 0.11 s is measuring the tree).
+  With all three measures asked the width and the first branch pull at each other: 2 to 3 rounds, 1.5 to 2.5 s,
+  and the crown width within 3 % (18 m tall, 20 m wide, branches from 6 m: built 18.0, 19.4 and 6.1).
   Birch and the willows fit in 15 to 250 ms. A weeping willow asked both tall and narrow (25 m by 10 m) is not
   reached: its height and width hang together, and the rows say what was built.
 - `size.ts` reads the tree's measures with `packages/trees/parts.ts` (`treeMeasures`).

@@ -1,6 +1,6 @@
 // Size first: a tree asked for by its measures. The generator itself builds and measures in the first tests; the
 // last ones hand in a made-up tree to pin down what the fit does with a pinned parameter and with a measure that
-// nothing turns.
+// nothing turns (no species is like that any more: a guided crown takes a crown base since packages/trees guideShift).
 import { describe, expect, test } from 'bun:test';
 import { presetParams } from '../../packages/trees/species';
 import type { Recipe } from '../lab-link/tree';
@@ -42,13 +42,13 @@ describe('size first', () => {
         expect(fit.recipe.set.heightM).toBeCloseTo(presetParams('birch', 'slender').heightM, 2);
     });
 
-    test('park-broadleaf, whose limbs are drawn from a guide: height and width are met, the first branch is told as fixed', () => {
-        const fit = fitSize({ species: 'park-broadleaf', preset: 'park', seed: 1, set: {} }, { heightM: 18, crownWidthM: 20, branchesFromM: 3 })!;
+    test('park-broadleaf, whose limbs are drawn from guides: all three measures are met, the first branch too', () => {
+        const fit = fitSize({ species: 'park-broadleaf', preset: 'park', seed: 1, set: {} }, { heightM: 18, crownWidthM: 20, branchesFromM: 6 })!;
         expect(row(fit, 'heightM').built).toBeCloseTo(18, 1);
-        expect(Math.abs(row(fit, 'crownWidthM').built - 20) / 20).toBeLessThanOrEqual(CLOSE);
-        expect(row(fit, 'branchesFromM').fixed).toBe(true);
-        expect(row(fit, 'branchesFromM').built).not.toBeCloseTo(3, 1);
-    });
+        expect(Math.abs(row(fit, 'crownWidthM').built - 20) / 20).toBeLessThanOrEqual(0.05);
+        expect(row(fit, 'branchesFromM').fixed).toBe(false);
+        expect(Math.abs(row(fit, 'branchesFromM').built - 6)).toBeLessThanOrEqual(0.4);
+    }, 20000);
 
     // a made-up tree: every measure a plain function of its parameter
     const made = (calls: Recipe[]) => (r: Recipe): Built => {

@@ -58,8 +58,12 @@ export function species(id: string): TreeSpecies {
     return found;
 }
 
+/** A crown drawn from guides was drawn at the crown base it is read with: a crownBase set later is measured from
+ *  that, and moves the crown (generator.ts guideShift). */
+const withGuideBase = (p: TreeParams): TreeParams => p.boughGuides.length && p.guideBase === undefined ? { ...p, guideBase: p.crownBase } : p;
+
 /** The species' own tree before any preset. */
-export const speciesParams = (id: string): TreeParams => resolveParams(species(id).defaults);
+export const speciesParams = (id: string): TreeParams => withGuideBase(resolveParams(species(id).defaults));
 
 export function presetLods(sp: TreeSpecies, preset: string): TreeLodSpec[] | undefined {
     return sp.presetLods?.find(group => group.presets.includes(preset))?.levels ?? sp.lods;
@@ -69,5 +73,5 @@ export function presetParams(speciesId: string, preset: string): TreeParams {
     const sp = species(speciesId);
     const over = sp.presets[preset];
     if (!over) throw Error(`${sp.name} has no preset '${preset}' (${Object.keys(sp.presets).join(', ')})`);
-    return resolveParams(over, resolveParams(sp.defaults));
+    return withGuideBase(resolveParams(over, resolveParams(sp.defaults)));
 }
