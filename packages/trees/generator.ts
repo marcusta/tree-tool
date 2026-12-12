@@ -289,6 +289,11 @@ export interface TreeParams {
          *  unturned: no branch, fork or leaf is added or lost, the leaves end up half a metre or so from where they
          *  grew (a good metre at most) and the crown a hand or two wider. */
         leaveDeg: number;
+        /** Upward turn of the free ends after sag, from 0 (unchanged) to 1 (full response). */
+        tipLift: number;
+        /** Target bend radius in metres during shoot smoothing. Positive values also restore growth lengths
+         *  before setting the fork angles and lifting the tips. Zero keeps the original point averaging. */
+        bendRadiusM: number;
         /** Metres between the buds a guide sprouts from. */
         budM: number;
         /** A tip's radius, and the pipe exponent that thickens the wood towards the boughs (2 = area kept). */
@@ -299,6 +304,8 @@ export interface TreeParams {
         /** How much a branch bows under its load: the moment over the fourth power of its girth (thin shoots carrying
          *  leaves fall, thick wood barely moves). */
         sag: number;
+        /** How much a guide thickens to support the shoots it carries (0 = fixed taper, 1 = full demand). */
+        loadSupport: number;
         /** Wood thicker than sideRadiusM is a limb; thinner than twigRadiusM a twig (a LOD drops twigs first). */
         sideRadiusM: number;
         twigRadiusM: number;
@@ -334,7 +341,7 @@ export const DEFAULT_PARAMS: TreeParams = {
     },
     twigs: { perM: 3.3, angleMinDeg: 25, angleMaxDeg: 80, lengthMinM: 0.35, lengthMaxM: 1.1 },
     needles: { limbTip: 6, sideTip: 5, twigTip: 4, twigMid: 2, sizeM: 1.1, upward: 0.5, scatter: 0.8, shrinkTop: 0, outward: 0, ball: 0, ballHeight: 0.85, ballBumps: 0, shell: 0, shingle: 0, lobe: 0, alongPerM: 0, hangTaper: 0, hangReach: 0, hangDrop: 1, innerShade: 0, cup: 0, spread: 0, nod: 0, sprayDeg: 0, sprayDrop: 0, sprayRun: 0, skyShade: 0, woodShade: 0, shadeFloor: 0, shootLeaves: 0 },
-    grown: { attractors: 0, base: 0.22, middle: 0.6, hollow: 0.4, reachM: 1.8, killM: 0.5, stepM: 0.22, up: 0.25, crooked: 0.1, leaveDeg: 0, budM: 0.9, tipRadiusM: 0.005, pipe: 2.3, taperPerM: 0.006, sag: 0.15,
+    grown: { attractors: 0, base: 0.22, middle: 0.6, hollow: 0.4, reachM: 1.8, killM: 0.5, stepM: 0.22, up: 0.25, crooked: 0.1, leaveDeg: 0, tipLift: 0, bendRadiusM: 0, budM: 0.9, tipRadiusM: 0.005, pipe: 2.3, taperPerM: 0.006, sag: 0.15, loadSupport: 0,
         sideRadiusM: 0.035, twigRadiusM: 0.011, leafRadiusM: 0.012, leafTwigM: 0, leafTwigFromM: 0.0075, clusterTips: 10, clumps: 0, clumpM: 1 },
 };
 
@@ -362,6 +369,9 @@ export interface TreeLodSpec {
     cardCols?: number;
     /** Every n-th point of a branch's centre line is kept. */
     segStep: number;
+    /** Redistribute this fraction (0..1) of the spare segStep rings to bends and changes in
+     *  taper on side branches and twigs. Zero or unset keeps the usual stride. */
+    curveShare?: number;
     /** Points put into each kept span of a limb's centre line along a smooth curve (0 when
      *  unset): a bend seen up close is then round, not a corner between straight pieces. */
     smooth?: number;
@@ -827,9 +837,38 @@ function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Bran
         if (q >= fixedCount) beyond[q] = Math.max(beyond[q]!, beyond[i]! + G.stepM);
         if (q >= fixedCount) { rPow[q] = rPow[q]! + rPow[i]!; tips[q] = tips[q]! + tips[i]!; W[q] = W[q]! + W[i]!; S[q] = add(S[q]!, S[i]!); }
     }
+    // Classify shoots for foliage and LODs before adding supporting wood. A thicker
+    // junction should not create more leaf twigs or promote an entire branch to a higher LOD.
+    const woodR = G.loadSupport > 0 ? r.slice() : r;
     for (let i = fixedCount; i < N; i++) {   // a shoot is never thicker than what it leaves, nor than its parent
         const q = parent[i]!;
         r[i] = Math.min(r[i]!, q < fixedCount ? 0.7 * fixedR[q]! : r[q]!);
+    }
+    // A guide can end in several metres of shoots. Carry their required cross-section
+    // back along the guide and into its shoots, keeping the original guide base.
+    if (G.loadSupport > 0) {
+        const strength = Math.min(1, G.loadSupport);
+        let offset = 0;
+        for (const b of limbs) {
+            let pipes = 0, largest = 0;
+            for (let j = b.pts.length - 1; j > 0; j--) {
+                const i = offset + j;
+                for (const c of kids[i]!) {
+                    pipes += woodR[c]! ** G.pipe;
+                    largest = Math.max(largest, woodR[c]!);
+                }
+                // A shoot may take at most 70% of the guide radius. Keep the existing
+                // taper where it already supplies both that margin and the pipe sum.
+                const need = Math.max(largest / 0.7, pipes ** (1 / G.pipe));
+                if (need > fixedR[i]!) b.radii[j] = fixedR[i] = mix(fixedR[i]!, Math.min(need, b.radii[0]!), strength);
+            }
+            offset += b.pts.length;
+        }
+        for (let i = fixedCount; i < N; i++) {
+            const q = parent[i]!;
+            const limit = q < fixedCount ? 0.7 * fixedR[q]! : woodR[q]!;
+            woodR[i] = Math.min(limit, mix(r[i]!, woodR[i]!, strength));
+        }
     }
     // bow under the load: each joint turns down by the moment it bears over its stiffness, and so do all beyond it
     // Keep the guide samples by identity. Bending replaces positions only on the new shoots.
@@ -837,7 +876,7 @@ function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Bran
     for (let i = fixedCount; i < N; i++) {
         const q = parent[i]!, base = pos[q]!;
         const arm = sub(mul(S[i]!, 1 / W[i]!), base), moment = W[i]! * Math.hypot(arm[0], arm[1]);
-        turn[i] = (q < fixedCount ? 0 : turn[q]!) + Math.min(0.3, G.sag * moment * (0.01 / r[i]!) ** 4 * G.stepM);
+        turn[i] = (q < fixedCount ? 0 : turn[q]!) + Math.min(0.3, G.sag * moment * (0.01 / woodR[i]!) ** 4 * G.stepM);
         const d = sub(pos[i]!, base), h = Math.hypot(d[0], d[1]);
         const az = h > 1e-4 ? Math.atan2(d[1], d[0]) : Math.atan2(arm[1], arm[0]);
         const pitch = Math.atan2(d[2], h), down = pitch - turn[i]!;
@@ -853,6 +892,33 @@ function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Bran
             if (main[i]! < 0 || (parent[i]! < fixedCount && !leave)) continue;
             bent[i] = add(mul(prev[i]!, 0.5), mul(add(prev[parent[i]!]!, prev[main[i]!]!), 0.25));
         }
+    }
+    // Point averaging can collapse the short spans of a tight bend. Spread that turn
+    // along the same shoot, then walk its directions at the original growth step.
+    if (G.bendRadiusM > 0) {
+        const angle = Math.min(Math.PI, G.stepM / G.bendRadiusM);
+        const limit = Math.cos(angle), half = Math.tan(angle / 2);
+        const dirs = bent.map((v, i) => {
+            if (i < fixedCount) return v;
+            const q = parent[i]!, span = sub(v, bent[q]!);
+            return unit(length(span) > 1e-8 ? span : sub(pos[i]!, pos[q]!));
+        });
+        // Share the excess equally around the bisector. Repeat to carry it past
+        // adjacent bends, never across a fork into a different shoot.
+        for (let pass = 0; pass < 8; pass++) {
+            for (let i = fixedCount; i < N; i++) {
+                const c = main[i]!;
+                if (c < 0 || (parent[i]! < fixedCount && !leave)) continue;
+                const a = dirs[i]!, b = dirs[c]!;
+                if (dot(a, b) >= limit) continue;
+                const sum = add(a, b);
+                if (length(sum) < 1e-8) { dirs[c] = a; continue; }  // an exact reversal has no bisector
+                const mid = unit(sum), offset = mul(unit(sub(a, b)), half);
+                dirs[i] = unit(add(mid, offset));
+                dirs[c] = unit(sub(mid, offset));
+            }
+        }
+        for (let i = fixedCount; i < N; i++) bent[i] = add(bent[parent[i]!]!, mul(dirs[i]!, G.stepM));
     }
     // how a shoot leaves: along its parent's way, then curving into its course. Branch by branch from the guides out
     // (a node's index is above its parent's, so a branch comes after the one it leaves): the spans inside the parent's
@@ -884,6 +950,42 @@ function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Bran
             }
         }
     }
+    // Lift only the free end of each shoot. Keep the span leaving the last fork fixed,
+    // so the fork retains both its position and its angle. Leaf sprays follow the wood below.
+    if (G.tipLift > 0) for (let tip = fixedCount; tip < N; tip++) {
+        if (kids[tip]!.length) continue;
+        const height = Math.max(0, Math.min(1, (bent[tip]![2] - zb) / Math.max(0.01, H - zb)));
+        const vigour = hash01(tip + 0.61);
+        // Keep some hanging sprays, especially low in the crown. Use one vertical plane for
+        // the whole curve, even where an almost vertical shoot changes azimuth abruptly.
+        const strength = Math.min(1, G.tipLift) * Math.max(0, Math.min(1, 1.65 * vigour + 0.75 * height - 0.42));
+        const last = sub(bent[tip]!, bent[parent[tip]!]!), h = Math.hypot(last[0], last[1]);
+        const target = (10 + 22 * height + 10 * vigour) * Math.PI / 180;
+        const rise = target - Math.atan2(last[2], h);
+        if (!strength || rise <= 0 || h < 1e-8) continue;
+        const axis: V3 = [last[1] / h, -last[0] / h, 0];
+        let reach = 0, first = tip;
+        while (reach < 1.4 && parent[first]! >= fixedCount && kids[parent[first]!]!.length === 1) {
+            reach += length(sub(bent[first]!, bent[parent[first]!]!));
+            first = parent[first]!;
+        }
+        if (!reach) continue;
+        // Limit the extra turn per metre. Allow for the upward part of the existing bend,
+        // since a distant mesh may draw several of these spans as one straight edge.
+        const rate = strength * Math.min(0.9, rise / reach);
+        let angle = 0, prev = bent[first]!, dir = unit(sub(prev, bent[parent[first]!]!));
+        for (let i = first; i !== tip;) {
+            const next = main[i]!, span = sub(bent[next]!, prev), way = unit(span);
+            prev = bent[next]!;
+            const bend = Math.max(0, dot(cross(dir, way), axis));
+            angle += Math.min(rate * length(span), Math.max(0, 0.19 - bend));
+            const cos = Math.cos(angle), sin = Math.sin(angle);
+            const turned = add(add(mul(span, cos), mul(cross(axis, span), sin)), mul(axis, dot(axis, span) * (1 - cos)));
+            bent[next] = add(bent[i]!, turned);
+            dir = way;
+            i = next;
+        }
+    }
     // the tips' middle of each cluster of leaves, after bowing
     const tipSum: V3[] = pos.map(() => [0, 0, 0]);
     for (let i = N - 1; i >= fixedCount; i--) {
@@ -913,7 +1015,7 @@ function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Bran
         const pts = [bent[q]!, ...ids.map(i => bent[i]!)];
         let len = 0;
         for (let k = 1; k < pts.length; k++) len += length(sub(pts[k]!, pts[k - 1]!));
-        const branch: Branch = { pts, support: [bent[q]!], radii: [r[c]!, ...ids.map(i => r[i]!)], len, sway: [sway[q]!, ...ids.map(i => sway[i]!)], phase: ph };
+        const branch: Branch = { pts, support: [bent[q]!], radii: [woodR[c]!, ...ids.map(i => woodR[i]!)], len, sway: [sway[q]!, ...ids.map(i => sway[i]!)], phase: ph };
         (r[c]! >= G.sideRadiusM ? out.limbs : r[c]! >= G.twigRadiusM ? out.sides : out.twigs).push(branch);
     }
     for (let i = fixedCount; i < N; i++) {
@@ -2142,6 +2244,44 @@ function varyBark(m: TreeMesh, stemIndices: number, strength: number, phase: num
     }
 }
 
+/** Spend a share of the free rings on the worst bends across branches with the same
+ *  tube cost. Forks and both ends of a leaf support always get their original rings. */
+function curveSamples(samples: Map<Branch, number[]>, branches: Branch[], anchors: Set<V3>, step: number, share: number): void {
+    const candidates: { idx: number[]; point: number; error: number }[] = [];
+    let budget = 0;
+    for (const b of branches) {
+        const { pts, radii } = b, last = pts.length - 1;
+        const idx = [0];
+        // Rank recursive splits by the deviation of the wood from a straight taper.
+        // Cap a split's priority at its parent's so it can never precede that split.
+        const rank = (lo: number, hi: number, cap: number): void => {
+            if (hi <= lo + 1) return;
+            let worst = -1, point = lo + 1;
+            const span = sub(pts[hi]!, pts[lo]!), den = dot(span, span);
+            for (let k = lo + 1; k < hi; k++) {
+                const v = sub(pts[k]!, pts[lo]!);
+                const t = den > 0 ? Math.max(0, Math.min(1, dot(v, span) / den)) : 0;
+                const error = length(sub(v, mul(span, t))) + Math.abs(radii[k]! - mix(radii[lo]!, radii[hi]!, t));
+                if (error > worst) { worst = error; point = k; }
+            }
+            const error = Math.min(cap, worst);
+            candidates.push({ idx, point, error });
+            rank(lo, point, error);
+            rank(point, hi, error);
+        };
+        for (let i = 1; i <= last; i++) {
+            if (i !== last && !anchors.has(pts[i]!)) continue;
+            rank(idx[idx.length - 1]!, i, Infinity);
+            idx.push(i);
+        }
+        budget += Math.max(0, Math.ceil(last / step) + 1 - idx.length);
+        samples.set(b, idx);
+    }
+    candidates.sort((a, b) => b.error - a.error);
+    for (const { idx, point } of candidates.slice(0, Math.floor(budget * Math.min(1, share)))) idx.push(point);
+    for (const idx of samples.values()) idx.sort((a, b) => a - b);
+}
+
 /** Subdivide between forks. Reuse the usual sample count where possible and keep the original
  *  stride on a branch with no intermediate attachments. */
 function branchSamples(pts: V3[], step: number, anchors: Set<V3>): number[] {
@@ -2295,12 +2435,28 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
             }
         }
     }
+    // Only redistribute rings between tubes with the same number of sides. The main
+    // boughs use a separate spline and weld pass, and leaf supports keep their stride.
+    const samples = new Map<Branch, number[]>();
+    if (lod.curveShare && lod.curveShare > 0 && lod.segStep > 1) {
+        const bySides = new Map<number, Branch[]>();
+        for (const [group, sides, isSide] of groups) {
+            if (!sides || (group !== sk.sides && group !== sk.twigs && group !== kept)) continue;
+            const pool = bySides.get(sides) ?? [];
+            for (const b of group) {
+                if (b.leafTwig || b.pts.length < 3 || (isSide && b.len < lod.sideMinM && !retained.has(b))) continue;
+                pool.push(b);
+            }
+            bySides.set(sides, pool);
+        }
+        for (const pool of bySides.values()) curveSamples(samples, pool, anchors, lod.segStep, lod.curveShare);
+    }
     const mounts = new Map<V3, CollarParent>();
     for (const [group, sideCount, isSide, smooth] of groups) {
         if (sideCount === 0) continue;
         for (const b of group) {
             if (isSide && b.len < lod.sideMinM && !retained.has(b)) continue;
-            const idx = branchSamples(b.pts, lod.segStep, anchors);
+            const idx = samples.get(b) ?? branchSamples(b.pts, lod.segStep, anchors);
             const line = smoothLine(idx.map(i => b.pts[i]!), idx.map(i => b.radii[i]!), idx.map(i => b.sway?.[i] ?? 0), smooth);
             // The bough that carries on from the stem's top (lod.seam): it starts a ring lower, inside the stem. Its
             // own first ring has fewer sides than the stem's last and leans with the bough, so light showed between.

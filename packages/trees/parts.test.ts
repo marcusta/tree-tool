@@ -534,6 +534,123 @@ test('a grown shoot leaves along its parent\'s way and curves into its course: n
     expect(grown.tree.lods[0]!.leaves.length).toBe(asGrown.tree.lods[0]!.leaves.length);
 });
 
+test('shoot curves recover growth lengths and spread sharp turns without adding branches or cards', () => {
+    const off = generateTreeParts({ ...params, grown: { ...params.grown, bendRadiusM: 0 } }, sp.materials, 1, [lods[0]!]);
+    const before = treeParts(off.skeleton);
+    expect(grown.tree.counts).toEqual(off.tree.counts);
+    const bends = (all: TreePart[]) => {
+        let sharp = 0, maxError = 0;
+        const limit = Math.cos(25 * Math.PI / 180);
+        all.forEach(({ branch, leafTwig }, b) => {
+            if (b <= params.boughGuides.length || leafTwig) return;
+            let prev: number[] | undefined;
+            for (let i = 1; i < branch.pts.length; i++) {
+                const span = branch.pts[i]!.map((v, k) => v - branch.pts[i - 1]![k]!);
+                const len = Math.hypot(...span);
+                maxError = Math.max(maxError, Math.abs(len - params.grown.stepM));
+                if (prev) {
+                    const dot = span[0]! * prev[0]! + span[1]! * prev[1]! + span[2]! * prev[2]!;
+                    if (dot < limit * len * Math.hypot(...prev)) sharp++;
+                }
+                prev = span;
+            }
+        });
+        return { sharp, maxError };
+    };
+    const was = bends(before), now = bends(parts);
+    expect(was.maxError).toBeGreaterThan(0.01);
+    expect(now.maxError).toBeLessThan(1e-8);
+    expect(now.sharp).toBeLessThan(was.sharp);
+});
+
+test('load support thickens overloaded guide ends and reduces sag without growing more shoots', () => {
+    const off = generateTreeParts({ ...params, grown: { ...params.grown, loadSupport: 0 } }, sp.materials, 1, lods);
+    const before = treeParts(off.skeleton);
+    expect(grown.tree.counts).toEqual(off.tree.counts);
+    const rise = ({ pts }: TreePart['branch']) => {
+        const last = pts.length - 1;
+        return pts[Math.round(0.75 * last)]![2] - pts[Math.round(0.25 * last)]![2];
+    };
+    let reinforced = 0, recovered = 0;
+    parts.forEach(({ branch, leafTwig, id }, b) => {
+        if (leafTwig || !b) return;
+        const old = before[b]!.branch;
+        expect(id).toBe(before[b]!.id);
+        if (b <= params.boughGuides.length) {
+            expect(branch.pts).toEqual(old.pts);
+            expect(branch.radii[0]).toBe(old.radii[0]);
+            if (branch.radii.at(-1)! > old.radii.at(-1)!) reinforced++;
+        } else if (old.len >= 2 && branch.radii[0]! > old.radii[0]! && rise(old) < 0 && rise(branch) > 0) {
+            recovered++;
+        }
+    });
+    expect(reinforced).toBeGreaterThan(0);
+    expect(recovered).toBeGreaterThan(0);
+});
+
+test('tip lift turns free ends up without shifting forks, stretching wood or adding triangles', () => {
+    const off = generateTreeParts({ ...params, grown: { ...params.grown, tipLift: 0 } }, sp.materials, 1, lods);
+    const before = treeParts(off.skeleton);
+    expect(grown.tree.counts).toEqual(off.tree.counts);
+    grown.tree.lods.forEach((m, i) => {
+        expect(m.bark.length).toBe(off.tree.lods[i]!.bark.length);
+        expect(m.leaves.length).toBe(off.tree.lods[i]!.leaves.length);
+    });
+    let lifted = 0, hanging = 0;
+    parts.forEach((p, b) => {
+        if (p.leafTwig || !b) return;
+        const old = before[b]!.branch, branch = p.branch;
+        expect(p.parent).toBe(before[b]!.parent);
+        expect(branch.pts.slice(0, 2)).toEqual(old.pts.slice(0, 2));
+        expect(branch.len).toBeCloseTo(old.len, 9);
+        if (old.len < 1 || old.pts.length < 4) return;
+        const dz = (wood: typeof old, k: number) => wood.pts.at(-k)![2] - wood.pts.at(-k - 1)![2];
+        if (dz(old, 1) < 0 && dz(branch, 1) > 0) lifted++;
+        if (dz(branch, 3) < 0 && dz(branch, 1) < 0) hanging++;
+    });
+    expect(lifted).toBeGreaterThan(5);
+    expect(hanging).toBeGreaterThan(lifted);
+});
+
+test('spending rings on bends reduces the worst centre-line error with fewer triangles and the same leaves', () => {
+    const plain = lods.slice(0, 2).map(l => ({ ...l, collarMinM: 0, smallFoot: 0 }));
+    const stride = generateTreeParts(params, sp.materials, 1, plain.map(l => ({ ...l, curveShare: 0 })));
+    const curved = generateTreeParts(params, sp.materials, 1, plain);
+    const worst = (g: typeof grown, level: number) => {
+        const { rings, wood } = g.spans[level]!, m = g.tree.lods[level]!;
+        let max = 0;
+        parts.forEach(({ branch, kind, leafTwig }, i) => {
+            if (leafTwig || (kind !== 'side' && kind !== 'twig') || wood[2 * i] === wood[2 * i + 1]) return;
+            // Recover each drawn segment from the rings, excluding the duplicate vertex at the UV seam.
+            const line: number[][] = [], stride = rings[4 * i + 1]!;
+            for (let h = rings[4 * i]!; h <= rings[4 * i + 2]!; h += stride) {
+                line.push([0, 1, 2].map(axis => {
+                    let sum = 0;
+                    for (let k = 0; k < stride - 1; k++) sum += m.positions[3 * (h + k) + axis]!;
+                    return sum / ((stride - 1) * g.scale);
+                }));
+            }
+            for (const p of branch.pts) {
+                let best = Infinity;
+                for (let j = 1; j < line.length; j++) {
+                    const a = line[j - 1]!, v = line[j]!.map((x, k) => x - a[k]!);
+                    const w = p.map((x, k) => x - a[k]!);
+                    const t = Math.max(0, Math.min(1, w.reduce((s, x, k) => s + x * v[k]!, 0) / Math.hypot(...v) ** 2));
+                    best = Math.min(best, Math.hypot(...w.map((x, k) => x - t * v[k]!)));
+                }
+                max = Math.max(max, best);
+            }
+        });
+        return max;
+    };
+    const leaves = (m: TreeMesh) => m.positions.slice(m.leaves[0]! * 3);
+    curved.tree.lods.forEach((m, i) => {
+        expect(worst(curved, i)).toBeLessThan(worst(stride, i));
+        expect(m.bark.length).toBeLessThan(stride.tree.lods[i]!.bark.length);
+        expect(leaves(m)).toEqual(leaves(stride.tree.lods[i]!));
+    });
+});
+
 test('simplifying a grown crown keeps the wood and ring centres that support its visible branches', () => {
     // plain first rings (no collar, no foot laid on the parent): the middle of every ring is its centre-line point
     const plainFeet = generateTreeParts(params, sp.materials, 1, lods.map(l => ({ ...l, collarMinM: 0, smallFoot: 0 })));
