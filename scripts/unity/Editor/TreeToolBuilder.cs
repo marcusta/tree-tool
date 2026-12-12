@@ -23,9 +23,11 @@ using UnityEngine.Rendering.HighDefinition;
 namespace TreeTool.EditorTools
 {
     // sheen: the share of the shader's own smoothness and specular (-1 = not given: all of it)
-    [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; }
+    // backFaceView: the leaf shader's Back Face View, 0..1 (-1 = not given: off)
+    // crownShade: the leaf shader's Crown Shade, 0..1 (-1 = not given: the shader's own)
+    [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; }
     // New exports flag explicit zeros for relief and parallax. Older files use zero for an absent value.
-    [Serializable] class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion; }
+    [Serializable] class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion, crownShade, crownBaseM; }
     [Serializable] class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; }
     [Serializable] class TreeConfig
     {
@@ -129,6 +131,16 @@ namespace TreeTool.EditorTools
                     if (i >= 0) leaves.SetFloat(p, k * leaves.shader.GetPropertyDefaultFloatValue(i));
                 }
             }
+            {
+                int i = leaves.shader.FindPropertyIndex("_CrownShade");
+                if (i >= 0) leaves.SetFloat("_CrownShade", cfg.leaves.crownShade >= 0 ? Mathf.Clamp01(cfg.leaves.crownShade) : leaves.shader.GetPropertyDefaultFloatValue(i));
+            }
+            if (leaves.HasProperty("_BackFaceView")) leaves.SetFloat("_BackFaceView", cfg.leaves.backFaceView >= 0 ? Mathf.Clamp01(cfg.leaves.backFaceView) : 0f);
+            // underLift, safeView: the leaf shader's Under Lift and Safe View (0 or absent = off)
+            if (leaves.HasProperty("_UnderLift")) leaves.SetFloat("_UnderLift", Mathf.Clamp01(cfg.leaves.underLift));
+            if (leaves.HasProperty("_SafeView")) leaves.SetFloat("_SafeView", Mathf.Clamp(cfg.leaves.safeView, 0f, 0.9f));
+            // worldFaceView: the leaf shader's World Face View (0 or absent = off, over 0.5 = on)
+            if (leaves.HasProperty("_WorldFaceView")) leaves.SetFloat("_WorldFaceView", Mathf.Clamp01(cfg.leaves.worldFaceView));
             var bark = Material($"{dir}/{cfg.name}_Bark.mat", $"{Root}/Shaders/TreeToolBark.shadergraph");
             bark.SetTexture("_BaseColorMap", Load<Texture2D>(At(cfg.bark.albedo)));
             bark.SetTexture("_NormalMap", Load<Texture2D>(At(cfg.bark.normal)));
@@ -136,6 +148,9 @@ namespace TreeTool.EditorTools
             bark.SetFloat("_TreeHeight", cfg.heightM);
             var look = cfg.bark.look;
             bark.SetFloat("_StemOcclusion", look == null ? 0f : Mathf.Clamp01(look.stemOcclusion));
+            // crownShade, crownBaseM: the bark shader's Crown Shade from the lowest leaf up (0 or absent = off)
+            if (bark.HasProperty("_CrownShade")) bark.SetFloat("_CrownShade", look == null ? 0f : Mathf.Clamp01(look.crownShade));
+            if (bark.HasProperty("_CrownBase")) bark.SetFloat("_CrownBase", look == null ? 0f : look.crownBaseM);
             if (look != null)
             {
                 if (look.tint != null && look.tint.Length == 3) bark.SetColor("_Tint", new Color(look.tint[0], look.tint[1], look.tint[2], 1f));

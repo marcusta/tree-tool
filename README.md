@@ -32,6 +32,25 @@ own picture in any texture slot, and it goes into the package. You can also load
   With positive flare amount, roughness, reach and sink depth, the exposed forks grow out of the stem
   surface and share its bark UVs. Other profiles use separate roots. In Unity HDRP, `barkLook.stemOcclusion`
   controls how much ambient light the fluted hollows lose (0 to 1, default 0).
+- **Root flare** appears on presets with `foot.lobes` above zero. Try `park-broadleaf/park-rooted` next
+  to `park-broadleaf/park` with the same seed. The former uses the lobed base in `packages/trees/foot.ts`.
+  **Root ridges** sets the relief above the ground (`foot.ribs`), **Base width** sets the common swell
+  (`foot.swell`) and **Tree variation** varies the height and spread between seeds (`foot.variation`).
+  Under **Stem and crown**, **Stem fluting** deepens the hollows between neighbours and **Root exposure**
+  extends the strongest ridges above the soil. Setting exposure to zero keeps the buttresses.
+  Each main root (`foot.lobes` of them) is modelled as a round tube
+  that is the stem itself where it leaves it, `foot.heightDbh` stem diameters up (0.5 to 1.0 for beech, oak and
+  spruce, 0.3 to 0.5 for pine and birch), and moves out and thins to the root's own thickness on the way down:
+  broad and faint high on the stem, a distinct root at the ground, with a hollow between two roots that is
+  widest at the ground. The strongest root adds `foot.amount` (0.3 to 0.8) to the radius at the ground line;
+  `foot.swell` widens the whole foot, hollows included. `foot.toe` is the part of a root's gain that comes in
+  the last hand's breadth, where its upper side runs out into the soil. One or two roots are big and the rest
+  smaller (`foot.uneven`), each leaves a faint rib up the stem (`foot.ribs`), and the foot goes on
+  `foot.sinkM` below the ground, so it stays closed on a slope. The hollows lose
+  ambient light with `barkLook.stemOcclusion`. The nearest model concentrates vertices near the ground,
+  where the roots turn into the soil. A coarse model keeps a round foot of similar girth. The foot moves
+  nothing above it: with it on or off the tree has the same boughs, twigs and leaves.
+  `packages/trees/foot.test.ts` holds the shape's rules.
 - **Shared models**: the trees in [tree-tool-models](https://github.com/marcusta/tree-tool-models). A model brings
   its settings, and its own pictures and shader profile when it has them; its credits go into the package as
   `CREDITS.txt`.
@@ -54,6 +73,7 @@ drawn with stand-in leaves or needles.
 | `scripts/models.ts` | `check` and `index` for a models folder: what the models repo's workflow runs. |
 | `scripts/engine.ts` | A tree for an engine with a wind shader of its own: a `.glb` (LOD0-2 and a shadow mesh, wind data in the vertex colours) with the species' pictures, and Godot 4 shaders and a scene (`engine-godot.ts`), and `unity/TreeTool` for a Unity 6 HDRP project: an FBX, two Shader Graphs (`engine-unity.ts`, written by `shadergraph.ts`) and the editor builder (`scripts/unity/`). |
 | `scripts/unity/` | Copied into `unity/TreeTool`: `Editor/TreeToolBuilder.cs` (Tools > Tree Tool: build the mask maps, materials and an LOD-group prefab from `<name>.tree.json`; register the leaves' diffusion profile; export a `.unitypackage`) and `Runtime/TreeToolWind.cs` (one wind for every tree material). |
+| `scripts/lab.ts` | One run in the Unity 6 tree lab (`scripts/unity-lab/`): export, build in the lab project, shoot named camera sets, and `run.json` (commit, hashes, triangles, cameras). Shot sets and variants (`--lod0` overrides, `params` for `engine.ts --set path=value`) in `scripts/lab-sets.json`, or one on the command line (`--variant-name <name> --params '<json>'`); sheets with `scripts/lab_sheet.py` (`--compare` for named versions side by side), blind A/B/C sheets with `scripts/lab_blind.py`. Three ways to look at one tree: the whole tree without leaves (shot sets `bare`, `bare-round`), one branch with its forks and twigs (`--only branch:auto` or `branch:<id>`; sets `branch`, `branch-leaves`, `branch-joints`) and one leaf shoot (`--only shoot:auto` or `shoot:<card>`; sets `shoot`, `shoot-shape`, `shoot-joints`). A part is cut out of the built tree's own mesh (`packages/trees/parts.ts`), so its joints are the tree's; `--parts` lists every branch with its parent, radius and the gap at its foot in `export/parts.json`: the skeleton's gap and the finished mesh's at each level. Every run measures the meshes (`run.json` `measures`): the tree's height, crown width, lowest leaves, first branch and stem width, how many branch feet stand open at each level (a vertex of the foot ring outside the wood it should sit in) and how far the leaf cards are from their twigs. The lab scene shows them beside the tree: a staff in 1 m bands, a person 1.80 m tall, lines at those heights, a tape round the stem and a panel of the numbers (shot sets `scale`, `scale-bare`: one picture without perspective; a part gets 10 cm or 1 cm bands and a golf ball). `--lock <file>` keeps one comparison the same from run to run: the first run writes the part (by id and by place) and its cameras, later runs take both from the file and say how far the part has moved. |
 | `scripts/blender-preview.py` | Renders such a `.glb` in Blender from the reference views (front, 45°, side, from below) to judge shape and density. |
 
 ## Commands
@@ -68,6 +88,12 @@ bun run package -- pine/full --out out --seed 1
 bun run package -- catalogue --assets <Unity project with the packs>/Assets
 bun scripts/models.ts check ../tree-tool-models/models
 bun run engine -- park-broadleaf/park --textures ../tree-tool-models/models/park-broadleaf --out out/park-broadleaf
+bun scripts/lab.ts park-broadleaf/park --out out/lab/control --shots form,distance [--variant twig-none] [--twice]
+bun scripts/lab.ts park-broadleaf/park --out out/lab/bare --shots bare,bare-round
+bun scripts/lab.ts park-broadleaf/park --out out/lab/branch --only branch:auto --shots branch,branch-leaves,branch-joints --parts
+bun scripts/lab.ts park-broadleaf/park --out out/lab/shoot --only shoot:auto --shots shoot,shoot-shape,shoot-joints
+bun scripts/lab.ts park-broadleaf/park --out out/lab/scale --shots scale,scale-bare
+bun scripts/lab.ts park-broadleaf/park --out out/lab/limb9 --shots branch,branch-joints --lock scripts/lab-locks/park-limb9.json
 blender -b --factory-startup --python scripts/blender-preview.py -- out/park-broadleaf/park_broadleaf.glb out/preview
 ```
 

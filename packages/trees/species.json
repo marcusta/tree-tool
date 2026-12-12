@@ -594,7 +594,7 @@
       "name": "Park broadleaf",
       "comment": "A mature park tree (elm / beech-like) on its own leaf cards and bark: the pictures are in tree-tool-models/models/park-broadleaf, the atlas and its sprite profiles from golf-map pipeline/tree_card_atlas.py. For engines with a wind shader of their own (Godot, Unity 6): scripts/engine.ts.",
       "lods": [
-        {"trunk":20,"limb":8,"side":3,"twig":3,"cards":1,"cardScale":1,"cardRows":1,"cardCols":1,"segStep":2,"smooth":1,"sideMinM":0},
+        {"trunk":20,"limb":8,"side":3,"twig":3,"cards":1,"cardScale":1,"cardRows":1,"cardCols":1,"segStep":2,"smooth":1,"sideMinM":0,"collarMinM":0.024},
         {"trunk":12,"limb":6,"side":3,"twig":0,"cards":0.3,"cardScale":1.6,"cardRows":1,"cardCols":1,"segStep":3,"sideMinM":0.9},
         {"trunk":7,"limb":4,"side":0,"twig":0,"cards":0.12,"cardScale":2.3,"cardRows":1,"cardCols":1,"segStep":5,"sideMinM":0}
       ],
@@ -632,7 +632,13 @@
         ],
         "grown": {"attractors":3900,"base":0.179,"middle":0.479,"hollow":0.5,"reachM":2.2,"killM":0.4,"stepM":0.22,"up":0.1,"crooked":0.12,"budM":0.9,"tipRadiusM":0.005,"pipe":2.3,"taperPerM":0.006,"sag":0.05,"sideRadiusM":0.035,"twigRadiusM":0.011,"leafRadiusM":0.024,"leafTwigM":0.22,"clusterTips":40,"clumps":70,"clumpM":1.1}
       },
-      "presets": {"park": {}}
+      "presets": {
+        "park": {},
+        "park-rooted": {
+          "foot": {"lobes":5,"heightDbh":1,"amount":0.55,"swell":0.14,"ribs":0.14,"variation":0.85},
+          "flare": {"rootExposure":0.25}
+        }
+      }
     }
   }
 }

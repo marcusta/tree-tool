@@ -1,0 +1,258 @@
+// One part of a tree on its own (parts.ts): asking for the parts changes nothing in the tree, every branch has the
+// parent it grew from, and a cut holds exactly the triangles of what it names. And what is measured in a finished
+// mesh: a foot inside its parent's wood has no gap, one beside it has the gap it stands off by; the tree's sizes.
+import { expect, test } from 'bun:test';
+import { generateTree, generateTreeParts, type TreeMesh } from './generator';
+import { branchCut, cutMesh, hullWidth, jointSummary, meshCardGaps, meshJoints, selectPart, shootCut, subtree, treeMeasures, treeParts, typicalBranch, typicalShoot, type TreePart } from './parts';
+import { presetLods, presetParams, species } from './species';
+
+const sp = species('park-broadleaf'), params = presetParams('park-broadleaf', 'park'), lods = presetLods(sp, 'park')!;
+const grown = generateTreeParts(params, sp.materials, 1, lods), parts = treeParts(grown.skeleton);
+
+const sound = (m: TreeMesh): void => {
+    const n = m.alpha.length;
+    expect(m.positions.length).toBe(3 * n);
+    expect(m.normals.length).toBe(3 * n);
+    expect(m.uv.length).toBe(2 * n);
+    expect(m.wind.length).toBe(3 * n);
+    expect(m.shade?.length).toBe(n);
+    const used = new Set([...m.bark, ...m.leaves]);
+    expect(used.size).toBe(n);   // no vertex left over
+    expect(Math.max(...used)).toBe(n - 1);
+};
+
+test('the tree with its parts is the tree without them, and the spans cover every triangle', () => {
+    const plain = generateTree(params, sp.materials, 1, lods);
+    grown.tree.lods.forEach((m, i) => {
+        expect(m.positions).toEqual(plain.lods[i]!.positions);
+        expect(m.bark).toEqual(plain.lods[i]!.bark);
+        expect(m.leaves).toEqual(plain.lods[i]!.leaves);
+        const s = grown.spans[i]!;
+        let wood = 0, cards = 0;
+        for (let k = 0; k < s.wood.length; k += 2) wood += s.wood[k + 1]! - s.wood[k]!;
+        for (let k = 0; k < s.cards.length; k += 2) cards += s.cards[k + 1]! - s.cards[k]!;
+        expect(wood).toBe(m.bark.length);
+        expect(cards).toBe(m.leaves.length);
+    });
+});
+
+test('a grown crown: every branch leaves the wood of a thicker one before it, every card sits on a branch', () => {
+    expect(parts[0]!.id).toBe('trunk');
+    for (let b = 1; b < parts.length; b++) {
+        const p = parts[b]!;
+        expect(p.parent).toBeLessThan(b);
+        expect(p.gapM).toBeLessThan(1e-9);   // out of the parent's own point
+        expect(p.order).toBe(parts[p.parent]!.order + 1);
+        expect(parts[p.parent]!.leafTwig).toBe(false);
+        expect(parts[p.parent]!.children).toContain(b);
+        if (p.leafTwig) expect(p.cards.length).toBe(1);
+    }
+    expect(parts.reduce((s, p) => s + p.cards.length, 0)).toBe(grown.skeleton.cards.length);
+    expect(subtree(parts, 0).branches.length).toBe(parts.length);
+});
+
+test('a pine: limbs off the stem, side branches off limbs, twigs off side branches', () => {
+    const pine = treeParts(generateTreeParts(presetParams('pine', 'full'), species('pine').materials, 1).skeleton);
+    const parentKinds = (kind: string) => [...new Set(pine.filter(p => p.kind === kind).map(p => pine[p.parent]!.kind))];
+    expect(parentKinds('limb')).toEqual(['trunk']);
+    expect(parentKinds('side')).toEqual(['limb']);
+    expect(parentKinds('twig')).toEqual(['side']);
+    for (const p of pine.slice(1)) expect(p.gapM).toBeLessThan(0.01);
+});
+
+test('a branch cut holds the branch, all it carries and the piece of its parent at its foot', () => {
+    const b = typicalBranch(parts), cut = branchCut(parts, b), own = subtree(parts, b);
+    expect(parts[b]!.order).toBeGreaterThanOrEqual(2);
+    expect(own.cards.length).toBeGreaterThan(grown.skeleton.cards.length / 50);
+    expect(own.cards.length).toBeLessThan(grown.skeleton.cards.length / 12);
+    expect(cut.joints[0]!.name).toBe('foot');
+    expect(cut.joints.length).toBeGreaterThan(3);
+    const m = grown.tree.lods[0]!, s = grown.spans[0]!;
+    const span = (list: number[], i: number) => list[2 * i + 1]! - list[2 * i]!;
+    const part = cutMesh(m, s, cut, grown.scale, [5, 0, -2]);
+    sound(part);
+    const woodOwn = own.branches.reduce((n, x) => n + span(s.wood, x), 0);
+    expect(part.leaves.length).toBe(own.cards.reduce((n, c) => n + span(s.cards, c), 0));
+    expect(part.bark.length).toBeGreaterThan(woodOwn);                                   // a piece of the parent
+    expect(part.bark.length).toBeLessThan(woodOwn + span(s.wood, parts[b]!.parent));      // not all of it
+    // the same geometry, moved: the cut's first vertex is the branch's first in the tree
+    const first = m.bark[s.wood[2 * b]!]!;
+    expect(part.positions.slice(0, 3)).toEqual([m.positions[3 * first]! + 5, m.positions[3 * first + 1]!, m.positions[3 * first + 2]! - 2]);
+    expect(part.normals.slice(0, 3)).toEqual(m.normals.slice(3 * first, 3 * first + 3));
+});
+
+test('a shoot cut holds one card, its own small twig and the wood it sits on', () => {
+    const c = typicalShoot(parts, grown.skeleton), cut = shootCut(parts, grown.skeleton, c);
+    expect(cut.cards).toEqual([c]);
+    expect(cut.branches.length).toBe(1);
+    expect(parts[cut.branches[0]!]!.leafTwig).toBe(true);
+    expect(cut.joints.map(j => j.name)).toEqual(['mount', 'leaf']);
+    const s = grown.spans[0]!, part = cutMesh(grown.tree.lods[0]!, s, cut, grown.scale);
+    sound(part);
+    expect(part.leaves.length).toBe(s.cards[2 * c + 1]! - s.cards[2 * c]!);
+    const twig = cut.branches[0]!;
+    expect(part.bark.length).toBeGreaterThan(s.wood[2 * twig + 1]! - s.wood[2 * twig]!);
+    expect(selectPart(grown.skeleton, parts, 'shoot:auto').id).toBe(`card${c}`);
+    expect(selectPart(grown.skeleton, parts, `shoot:${c}`).id).toBe(`card${c}`);
+    expect(() => selectPart(grown.skeleton, parts, 'leaf:3')).toThrow();
+});
+
+test('a level that draws none of the cut in a sub-mesh still has a triangle there', () => {
+    const cut = shootCut(parts, grown.skeleton, typicalShoot(parts, grown.skeleton));
+    const far = grown.tree.lods.length - 1;   // no twigs drawn, most cards dropped
+    const s = { wood: grown.spans[far]!.wood.map(() => 0), cards: grown.spans[far]!.cards.map(() => 0), rings: grown.spans[far]!.rings.map(() => 0) };
+    const part = cutMesh(grown.tree.lods[far]!, s, cut, grown.scale, [0, 0, 0], [1, 2, 3]);
+    expect(part.bark.length).toBe(3);
+    expect(part.leaves.length).toBe(3);
+    expect(part.positions.slice(0, 3)).toEqual([1, 2, 3]);
+    sound(part);
+});
+
+/** Two straight tubes of `sides` sides as one level's mesh: a parent up z (radius 0.1, 0 to 2 m), and a child
+ *  (radius 0.03) out along x from `foot`. */
+function twoTubes(foot: [number, number, number], sides = 6) {
+    const mesh: TreeMesh = { positions: [], normals: [], uv: [], uv3: [], alpha: [], wind: [], bark: [], leaves: [] };
+    const spans = { wood: [] as number[], cards: [] as number[], rings: [] as number[] };
+    const tube = (from: [number, number, number], axis: 'x' | 'z', length: number, radius: number): void => {
+        const first = mesh.positions.length / 3, woodFrom = mesh.bark.length;
+        for (const along of [0, length]) for (let k = 0; k <= sides; k++) {
+            const a = 2 * Math.PI * k / sides, u = radius * Math.cos(a), v = radius * Math.sin(a);
+            mesh.positions.push(...(axis === 'z' ? [from[0] + u, from[1] + v, from[2] + along] : [from[0] + along, from[1] + u, from[2] + v]));
+        }
+        for (let k = 0; k < sides; k++) {
+            const a = first + k, b = a + 1, c = a + sides + 1, d = c + 1;
+            mesh.bark.push(a, b, d, a, d, c);
+        }
+        spans.wood.push(woodFrom, mesh.bark.length);
+        spans.rings.push(first, sides + 1, first + sides + 1, sides + 1);
+    };
+    tube([0, 0, 0], 'z', 2, 0.1);
+    tube(foot, 'x', 1, 0.03);
+    const part = (id: string, parent: number): TreePart => ({ id, kind: parent < 0 ? 'trunk' : 'limb', branch: { pts: [], radii: [], len: 0 }, leafTwig: false, parent, at: 0, gapM: 0, parentRadiusM: 0, order: parent + 1, children: [], cards: [] });
+    return { mesh, spans, parts: [part('trunk', -1), part('limb0', 0)] };
+}
+
+test('a foot inside its parent\'s wood has no gap in the mesh; one that stands off has the gap it stands off by', () => {
+    const inside = twoTubes([0, 0, 1]);
+    const [stem, foot] = meshJoints(inside.mesh, inside.spans, inside.parts);
+    expect(stem).toBeNull();
+    expect(foot).toEqual({ on: 0, gapM: 0, outside: 0, ring: 6 });
+    expect(jointSummary(inside.parts, [stem!, foot!])).toMatchObject({ joints: 1, open: 0, worstM: 0, worst: null });
+
+    // the whole ring 5 cm clear of the parent's corner on the x axis: its nearest vertex 5 cm off, its furthest
+    // (3 cm to the side) 5.83 cm off the flat beside that corner
+    const off = twoTubes([0.15, 0, 1]);
+    const joints = meshJoints(off.mesh, off.spans, off.parts);
+    expect(joints[1]!.outside).toBe(6);
+    expect(joints[1]!.gapM).toBeGreaterThan(0.05);
+    expect(joints[1]!.gapM).toBeLessThan(0.0584);
+    expect(jointSummary(off.parts, joints)).toMatchObject({ joints: 1, open: 1, worst: 'limb0', byKind: { limb: { joints: 1, open: 1 } } });
+
+    // past the parent's far end: outside, though on its centre line (the skeleton's gap would be 0)
+    const past = twoTubes([0, 0, 2.02]);
+    expect(meshJoints(past.mesh, past.spans, past.parts)[1]!.gapM).toBeGreaterThan(0.019);
+
+    // a parent the level does not draw: measured against the wood before it... here there is none but the stem itself
+    const bare = twoTubes([0, 0, 1]);
+    bare.spans.wood[2] = bare.spans.wood[3] = 0;
+    expect(meshJoints(bare.mesh, bare.spans, bare.parts)[1]).toBeNull();
+});
+
+test('every foot and card a level draws is measured, and the tree\'s sizes are the mesh\'s', () => {
+    grown.tree.lods.forEach((mesh, i) => {
+        const spans = grown.spans[i]!, joints = meshJoints(mesh, spans, parts);
+        const drawn = parts.filter((p, b) => p.parent >= 0 && spans.wood[2 * b + 1]! > spans.wood[2 * b]!).length;
+        expect(joints.filter(j => j).length).toBe(drawn);
+        for (const j of joints) if (j) { expect(j.gapM).toBeGreaterThanOrEqual(0); expect(j.outside).toBeLessThanOrEqual(j.ring); expect(j.gapM > 0.0001).toBe(j.outside > 0); }
+        const count = jointSummary(parts, joints);
+        expect(count.joints).toBe(drawn);
+        expect(Object.values(count.byKind).reduce((n, c) => n + c.joints, 0)).toBe(drawn);
+        expect(count.worstM).toBe(Math.max(0, ...joints.map(j => j?.gapM ?? 0)));
+        const gaps = meshCardGaps(mesh, spans, grown.skeleton, grown.scale);
+        gaps.forEach((g, c) => expect(g === null).toBe(spans.cards[2 * c + 1] === spans.cards[2 * c]));
+        // a card is at most its own length from the point it hangs from
+        gaps.forEach((g, c) => { if (g !== null) expect(g).toBeLessThan(grown.skeleton.cards[c]!.len * grown.scale * lods[i]!.cardScale); });
+    });
+    const m = treeMeasures(grown.tree.lods[0]!, grown.spans[0]!, parts, grown.scale);
+    expect(m.heightM).toBeCloseTo(grown.tree.heightM, 1);
+    expect(m.crown!.acrossM).toBeLessThanOrEqual(m.crown!.widestM);
+    expect(m.crown!.meanM).toBeLessThanOrEqual(m.crown!.widestM);
+    expect(m.crown!.widestM).toBeLessThan(3 * m.heightM);
+    expect(m.crown!.baseM).toBeLessThan(m.heightM);
+    expect(m.firstBranchM!).toBeGreaterThan(0);
+    expect(m.firstBranchM!).toBeLessThan(m.heightM);
+    expect(parts.find(p => p.id === m.firstBranch)!.parent).toBe(0);
+    // the stem at breast height: a cut through the stem's own triangles, near twice its radius there
+    const breast = m.trunk.find(t => t.atM === 1.3)!, tr = grown.skeleton.trunk;
+    const k = tr.pts.findIndex(p => p[2] * grown.scale >= 1.3);
+    expect(breast.diameterM).toBeGreaterThan(1.2 * tr.radii[k]! * grown.scale);
+    expect(breast.diameterM).toBeLessThan(3.5 * tr.radii[k - 1]! * grown.scale);
+    expect(Math.hypot(...breast.centre)).toBeLessThan(0.5);
+});
+
+// The unshaped branch starts at its parent's centre. A collar replaces that first ring
+// with an asymmetric rim just inside the bark. Check both the anchor and the actual contact.
+const withoutCollars = generateTreeParts(params, sp.materials, 1, lods.map(l => ({ ...l, collarMinM: 0 })));
+
+test('grown branch collars meet the parent mesh without moving the leaf cards or opening other joints', () => {
+    const off = withoutCollars;
+    const mesh = grown.tree.lods[0]!, spans = grown.spans[0]!, plain = off.tree.lods[0]!;
+    const before = meshJoints(plain, off.spans[0]!, parts), after = meshJoints(mesh, spans, parts);
+    let collars = 0;
+    for (let b = 1; b < parts.length; b++) {
+        const size = (wood: number[]) => wood[2 * b + 1]! - wood[2 * b]!;
+        if (before[b]!.outside === 0) expect(after[b]!.outside).toBe(0);
+        if (size(spans.wood) === size(off.spans[0]!.wood)) continue;
+        expect(parts[b]!.branch.radii[0]!).toBeGreaterThanOrEqual(lods[0]!.collarMinM!);
+        expect(after[b]!.outside).toBe(0);
+        collars++;
+    }
+    expect(collars).toBeGreaterThan(0);
+    const leaves = (m: TreeMesh) => m.positions.slice(m.leaves[0]! * 3);
+    expect(leaves(mesh)).toEqual(leaves(plain));
+    for (let i = 1; i < lods.length; i++) expect(grown.tree.lods[i]).toEqual(off.tree.lods[i]);
+});
+
+test('simplifying a grown crown keeps the wood and ring centres that support its visible branches', () => {
+    withoutCollars.tree.lods.forEach((mesh, level) => {
+        const { rings, wood } = withoutCollars.spans[level]!;
+        const drawn = (i: number) => wood[2 * i + 1]! > wood[2 * i]!;
+        const centres = parts.map(() => new Set<string>());
+        const key = (x: number, y: number, z: number) => [x, y, z].map(v => Math.round(v * 1e6)).join(',');
+        // Branch tubes have a fixed number of sides and repeat the seam vertex on each ring.
+        parts.forEach((_, i) => {
+            if (!i || !drawn(i)) return;
+            const first = rings[4 * i]!, last = rings[4 * i + 2]!, stride = rings[4 * i + 1]!;
+            for (let start = first; start <= last; start += stride) {
+                const mid = (axis: number) => {
+                    let sum = 0;
+                    for (let k = 0; k < stride - 1; k++) sum += mesh.positions[3 * (start + k) + axis]!;
+                    return sum / (stride - 1);
+                };
+                centres[i]!.add(key(mid(0), mid(1), mid(2)));
+            }
+        });
+        let checked = 0;
+        parts.forEach((part, i) => {
+            if (!drawn(i) || part.parent <= 0) return;
+            expect(drawn(part.parent)).toBe(true);
+            const parent = parts[part.parent]!.branch, lo = Math.floor(part.at), hi = Math.ceil(part.at);
+            // Recover the anchors independently from the skeleton, including a leaf twig between samples.
+            for (const j of [lo, hi]) {
+                if (Math.abs(j - part.at) >= 1 - 1e-8) continue;
+                const [x, y, z] = parent.pts[j]!;
+                const scale = withoutCollars.scale;
+                expect(centres[part.parent]!.has(key(x * scale, y * scale, z * scale))).toBe(true);
+            }
+            checked++;
+        });
+        expect(checked).toBeGreaterThan(0);
+    });
+});
+
+test('an outline\'s width is its reach along the direction asked for', () => {
+    const box: [number, number][] = [[-2, -1], [2, -1], [2, 1], [-2, 1]];
+    expect(hullWidth(box, 0)).toBeCloseTo(4, 9);
+    expect(hullWidth(box, 90)).toBeCloseTo(2, 9);
+    expect(hullWidth(box, 45)).toBeCloseTo(6 * Math.SQRT1_2, 9);
+});

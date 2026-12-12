@@ -129,9 +129,19 @@ export class ShaderGraph {
         const out = this.slot('vec3', 0, 'Out', true, 3);
         return { node: this.node('NormalVectorNode', 'Normal Vector', at, [out], { m_Space: space }), slot: 0 };
     }
+    /** The Tangent / Bitangent Vector node (space: 0 object, 2 world, 3 tangent). */
+    tangent(space: number, at: [number, number], bitangent = false): Port {
+        const out = this.slot('vec3', 0, 'Out', true, 3);
+        return { node: this.node(bitangent ? 'BitangentVectorNode' : 'TangentVectorNode', bitangent ? 'Bitangent Vector' : 'Tangent Vector', at, [out], { m_Space: space }), slot: 0 };
+    }
     viewDirection(space: number, at: [number, number]): Port {
         const out = this.slot('vec3', 0, 'Out', true, 3);
         return { node: this.node('ViewDirectionNode', 'View Direction', at, [out], { m_Space: space }, 1), slot: 0 };
+    }
+    /** The Is Front Face node (fragment stage): true on a triangle's front face. */
+    isFrontFace(at: [number, number]): Port {
+        const out = this.slot('bool', 0, 'Out', true, 2);
+        return { node: this.node('IsFrontFaceNode', 'Is Front Face', at, [out]), slot: 0 };
     }
     /** The Time node's Time output: the render pipeline's time, last frame's in HDRP's motion vector pass. */
     time(at: [number, number]): Port {

@@ -43,7 +43,8 @@ lod = max(0, CALCULATE_TEXTURE2D_LOD(BaseMap.tex, BaseMap.samplerstate, uv));
 // Its own plane comes from the screen-space change of position (the mesh normals are the crown's, not the card's).
 float3 geo = normalize(cross(ddy(PosWS), ddx(PosWS)));
 float facing = abs(dot(geo, normalize(ViewWS)));
-Alpha = a.a * (1 + lod * DistanceFill) * saturate((facing - EdgeFade) / 0.25 + 0.4);
+float edge = saturate((facing - EdgeFade) / 0.25 + 0.4);
+Alpha = a.a * (1 + lod * DistanceFill) * edge;
 // Light inside the crown (vertex alpha, from the generator) and a slow brightness change from place to place, so
 // that one card does not lie on the next in the same light: a sheet of leaves shows only where the light is even.
 float3 q = PosOS * 1.3;
@@ -63,14 +64,62 @@ float leaf = lerp(lerp(lerp(TT_H(float3(0,0,0)), TT_H(float3(1,0,0)), g2.x), ler
                   lerp(lerp(TT_H(float3(0,0,1)), TT_H(float3(1,0,1)), g2.x), lerp(TT_H(float3(0,1,1)), TT_H(float3(1,1,1)), g2.x), g2.y), g2.z);
 #undef TT_H
 float shade = lerp(1, Color.a, CrownShade);
-BaseColor = a.rgb * Tint.rgb * shade * (1 + Variation * (nz * 2 - 1)) * float3(1 + 0.4 * Variation * (nz - 0.5), 1, 1)
+// Under Lift (0 = off): a leaf seen from below, the eye looking up through the crown at the light, shows the light it
+// lets through, not the light it reflects: the crown's shade (the foliage between it and the sky) applies less, and
+// the colour turns a little warmer, as transmitted light is. Level views (the crown from 20 m and beyond) keep it all.
+float under = 0;
+#ifndef SHADERGRAPH_PREVIEW
+under = UnderLift * smoothstep(0.35, 0.85, -normalize(ViewWS).y);
+#endif
+shade = lerp(shade, 1, under);
+BaseColor = a.rgb * Tint.rgb * shade * lerp(float3(1, 1, 1), float3(1.1, 1.05, 0.72), under) * (1 + Variation * (nz * 2 - 1)) * float3(1 + 0.4 * Variation * (nz - 0.5), 1, 1)
     * (1 + LeafVariation * (leaf * 2 - 1.2));
 float3 n = UnpackNormalScale(SAMPLE_TEXTURE2D(NormalMap.tex, NormalMap.samplerstate, uv), NormalScale);
 // The crown's soft normals point away from the eye on the far side of a clump and on a card seen from behind:
 // there the sun's reflection at a grazing angle turns the leaves cream. Turn such a normal towards the eye
 // until it faces it by FaceView at least; leaves seen from their shaded side then stay dark, as they are.
 float3 v = normalize(ViewTS);
-n = normalize(n + v * max(0, FaceView - dot(n, v)));
+// Back Face View (0 = off): on a back face in Flip mode HDRP turns the vertex normal before this function runs (so
+// ViewTS.z is already the eye's side of the turned normal), but turns the tangent-space normal's x and y only after
+// it, when it builds the world normal. A view direction used to bend NormalTS must turn the same way there, or
+// "towards the eye" leans away from it on every back face: such a card ends up lit by a sun behind it at a grazing
+// angle, where HDRP's Fresnel rises to white whatever the specular colour (f90 is 1 unless the project's Specular
+// Fade is on), and the whole card goes cream against the light.
+#if defined(_DOUBLESIDED_ON) && !defined(SHADERGRAPH_PREVIEW)
+v.xy *= lerp(1, IsFront ? 1 : _DoubleSidedConstants.x, BackFaceView);
+#endif
+// Safe View (0 = off): every card, front or back, whose normal points away from the eye or grazes it is bent towards
+// the eye until it faces it by SafeView at least (FaceView's floor raised; a bend, never a flip): at a grazing angle
+// the sun's reflection goes white (HDRP's Fresnel) and the card reads pale cream.
+float floorNV = max(FaceView, SafeView);
+n = normalize(n + v * max(0, floorNV - dot(n, v)));
+if (SafeView > 0) n = normalize(n + v * max(0, floorNV - dot(n, v)));   // a second step: the first falls short of the floor
+// World Face View (0 = off): the bend above works in tangent space, where "towards the eye" is ViewTS. That holds only
+// for an orthonormal frame, and a card's frame is not one: its tangent and bitangent lie in the card (from its UVs)
+// while its normal is the clump's soft normal, often far out of the card's plane. On a card whose soft normal lies
+// near its own plane the bent normal can still face away from the eye in world space (N.V < 0); HDRP then shades it
+// at a grazing angle, where the sky's reflection rises to white (Fresnel, f90 = 1 whatever the specular colour), and
+// the whole card reads pale cream. Here the final world normal is bent towards the eye until it faces it by the same
+// floor, and turned back into the card's own (skewed) frame.
+#if !defined(SHADERGRAPH_PREVIEW)
+if (WorldFaceView > 0.5) {
+    float ws = 1;
+#if defined(_DOUBLESIDED_ON)
+    ws = IsFront ? 1 : _DoubleSidedConstants.x;
+#endif
+    float3 V = normalize(ViewWS);
+    float3 nw = normalize(TangentWS * (n.x * ws) + BitangentWS * (n.y * ws) + NormalWS * n.z);
+    nw = normalize(nw + V * max(0, floorNV - dot(nw, V)));
+    nw = normalize(nw + V * max(0, floorNV - dot(nw, V)));
+    float3 c0 = cross(BitangentWS, NormalWS), c1 = cross(NormalWS, TangentWS), c2 = cross(TangentWS, BitangentWS);
+    float det = dot(TangentWS, c0);
+    if (abs(det) > 1e-4) {
+        float3 t = float3(dot(c0, nw), dot(c1, nw), dot(c2, nw)) / det;
+        t.xy *= ws;
+        n = normalize(t);
+    }
+}
+#endif
 NormalTS = n;
 float4 m = SAMPLE_TEXTURE2D(MaskMap.tex, MaskMap.samplerstate, uv);
 Occlusion = lerp(1, m.r, AOStrength) * shade;
@@ -78,7 +127,40 @@ Smoothness = m.g * SmoothnessScale;
 // A leaf lit from behind shows its edge to the sun, and there a dielectric's reflection rises to white (Fresnel):
 // the cards turned cream against the light. A specular colour under 0.02 lowers what it rises to (HDRP: f90 =
 // 50 x f0), so the sheen stays on the leaves facing the sun and the backlit ones stay green.
-Specular = Specular0.xxx;`;
+Specular = Specular0.xxx;
+Emission = float3(0, 0, 0);
+// Debug View (lab only; 0 = off, the shader as above): one quantity written as plain colour, sRGB value = quantity
+// (emission with the exposure undone; shoot with sun and sky at 0). 1 front face green, back face magenta;
+// 2 0.5 + 0.5 x the final shading normal . the eye; 3 0.5 + 0.5 x the soft (mesh) normal's up, unflipped;
+// 4 (vertex shade, shade used, under-lift amount); 5 (alpha before the clip, the texture's alpha, edge fade);
+// 6 the base colour before lighting; 7 0.5 + 0.5 x the final shading normal's up (what the sky's ambient reads);
+// 8 the frame's skew |T.N|, |B.N|, |T.B|; 9 0.5 + 0.5 x N.V as the tangent-space bend sees it (n . ViewTS).
+#ifndef SHADERGRAPH_PREVIEW
+if (DebugView > 0.5) {
+    float fs = 1, fz = 1;
+#if defined(_DOUBLESIDED_ON)
+    fs = IsFront ? 1 : _DoubleSidedConstants.x;
+    fz = IsFront ? 1 : _DoubleSidedConstants.z;
+#endif
+    float3 nW = normalize(TangentWS * (n.x * fs) + BitangentWS * (n.y * fs) + NormalWS * n.z);
+    float3 V = normalize(ViewWS);
+    int mode = (int)round(DebugView);
+    float3 c = float3(0, 0, 0);
+    if (mode == 1) c = IsFront ? float3(0, 1, 0) : float3(1, 0, 1);
+    else if (mode == 2) c = 0.5 + 0.5 * dot(nW, V);
+    else if (mode == 3) c = 0.5 + 0.5 * normalize(NormalWS * fz).y;
+    else if (mode == 4) c = float3(Color.a, shade, under);
+    else if (mode == 5) c = float3(saturate(Alpha), a.a, edge);
+    else if (mode == 6) c = saturate(BaseColor);
+    else if (mode == 7) c = 0.5 + 0.5 * nW.y;
+    else if (mode == 8) c = abs(float3(dot(normalize(TangentWS), normalize(NormalWS)), dot(normalize(BitangentWS), normalize(NormalWS)), dot(normalize(TangentWS), normalize(BitangentWS))));
+    else if (mode == 9) c = 0.5 + 0.5 * dot(normalize(n), v);
+    Emission = SRGBToLinear(saturate(c)) * GetInverseCurrentExposureMultiplier();
+    BaseColor = float3(0, 0, 0);
+    Specular = float3(0, 0, 0);
+    Smoothness = 0;
+}
+#endif`;
 
 const BARK_BODY = `float2 uv = UV.xy;
 if (Parallax > 0) {
@@ -91,6 +173,9 @@ BaseColor = SAMPLE_TEXTURE2D(BaseMap.tex, BaseMap.samplerstate, uv).rgb * Tint.r
 NormalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(NormalMap.tex, NormalMap.samplerstate, uv), NormalScale);
 float4 m = SAMPLE_TEXTURE2D(MaskMap.tex, MaskMap.samplerstate, uv);
 Occlusion = lerp(1, m.r, AOStrength) * lerp(1, Color.a, StemOcclusion);
+// Crown Shade (0 = off): wood inside the crown darkens with its vertex shade as the leaves do (sun and sky light
+// alike), from Crown Base (the lowest leaf, metres above the foot) up over a metre; the stem below keeps its colour.
+BaseColor *= lerp(1, Color.a, CrownShade * saturate(PosOS.y - CrownBase));
 Smoothness = m.g * SmoothnessScale;`;
 
 /** The wind properties and function, wired to the Position block. */
@@ -141,9 +226,18 @@ export function leavesGraph(heightM: number): string {
         ['LeafVariation', 'float', g.float('Leaf Variation', '_LeafVariation', 0.12, [x, 1140], [0, 0.8])],
         ['LeafCells', 'float', g.float('Leaf Cells', '_LeafCells', 22, [x, 1200], [4, 60])],
         ['Specular0', 'float', g.float('Specular', '_Specular', 0.003, [x, 1260], [0, 0.04])],
-    ], [['BaseColor', 'vec3'], ['Alpha', 'float'], ['NormalTS', 'vec3'], ['Smoothness', 'float'], ['Occlusion', 'float'], ['Specular', 'vec3']],
+        ['BackFaceView', 'float', g.float('Back Face View', '_BackFaceView', 0, [x, 1320], [0, 1])],
+        ['IsFront', 'bool', g.isFrontFace([x, 1380])],
+        ['UnderLift', 'float', g.float('Under Lift', '_UnderLift', 0, [x, 1440], [0, 1])],
+        ['SafeView', 'float', g.float('Safe View', '_SafeView', 0, [x, 1500], [0, 0.9])],
+        ['DebugView', 'float', g.float('Debug View', '_DebugView', 0, [x, 1560], [0, 9])],
+        ['WorldFaceView', 'float', g.float('World Face View', '_WorldFaceView', 0, [x, 1800], [0, 1])],
+        ['NormalWS', 'vec3', g.normal(2, [x, 1620])],
+        ['TangentWS', 'vec3', g.tangent(2, [x, 1680])],
+        ['BitangentWS', 'vec3', g.tangent(2, [x, 1740], true)],
+    ], [['BaseColor', 'vec3'], ['Alpha', 'float'], ['NormalTS', 'vec3'], ['Smoothness', 'float'], ['Occlusion', 'float'], ['Specular', 'vec3'], ['Emission', 'vec3']],
     LEAF_BODY, [-900, 400], 2);
-    for (const k of ['BaseColor', 'Alpha', 'NormalTS', 'Smoothness', 'Occlusion', 'Specular']) g.connect(s[k]!, b[k]!);
+    for (const k of ['BaseColor', 'Alpha', 'NormalTS', 'Smoothness', 'Occlusion', 'Specular', 'Emission']) g.connect(s[k]!, b[k]!);
     g.connect(g.float('Alpha Clip', '_AlphaClip', 0.66, [-900, 900], [0.05, 0.95]), b.AlphaClipThreshold!);
     return g.toString();
 }
@@ -167,6 +261,9 @@ export function barkGraph(heightM: number): string {
         ['Parallax', 'float', g.float('Parallax', '_Parallax', 0.025, [x, 840], [0, 0.08])],
         ['Color', 'vec4', g.vertexColor([x, 900])],
         ['StemOcclusion', 'float', g.float('Stem Occlusion', '_StemOcclusion', 0, [x, 960], [0, 1])],
+        ['PosOS', 'vec3', g.position(0, [x, 1020])],
+        ['CrownShade', 'float', g.float('Crown Shade', '_CrownShade', 0, [x, 1080], [0, 1])],
+        ['CrownBase', 'float', g.float('Crown Base', '_CrownBase', 0, [x, 1140], [0, 100])],
     ], [['BaseColor', 'vec3'], ['NormalTS', 'vec3'], ['Smoothness', 'float'], ['Occlusion', 'float']], BARK_BODY, [-900, 400], 2);
     for (const k of ['BaseColor', 'NormalTS', 'Smoothness', 'Occlusion']) g.connect(s[k]!, b[k]!);
     return g.toString();
@@ -181,7 +278,13 @@ export interface UnityTreeConfig {
     lodEndM: number[];
     /** tint: the leaves' colour (the species' leafTint), else the shader's own. */
     /** sheen: the share of the shader's smoothness and specular the leaves keep (the species' leafSheen). */
-    leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string; tint?: number[]; sheen?: number };
+    /** backFaceView: the leaf shader's Back Face View (0..1; unset = 0, off): Face View turns back faces' normals towards
+     *  the eye too, so a card seen from behind against the sun does not go cream (see LEAF_BODY). */
+    /** crownShade: the leaf shader's Crown Shade (0..1; unset = the shader's own, 0.35): how much the vertex shade darkens
+     *  the leaves' colour (sun and sky light alike) and their sky light. */
+    /** underLift: the leaf shader's Under Lift (0..1; unset = 0, off); safeView: its Safe View (0..0.9; unset = 0, off);
+     *  worldFaceView: its World Face View (0 or 1; unset = 0, off). */
+    leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string; tint?: number[]; sheen?: number; backFaceView?: number; crownShade?: number; underLift?: number; safeView?: number; worldFaceView?: number };
     /** look: the species' barkLook (tint, normalScale, parallax, ao, stemOcclusion), each unset one the shader's own. */
-    bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string; look?: { overrideRelief?: boolean; tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number; stemOcclusion?: number } };
+    bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string; look?: { overrideRelief?: boolean; tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number; stemOcclusion?: number; crownShade?: number; crownBaseM?: number } };
 }

@@ -1,0 +1,1897 @@
+{
+ "comment": "Shot sets and variants for scripts/lab.ts. World metres, Unity axes (y up), the tree's foot at the origin. The lab's sun shines from azimuth -50 deg (x 0.64, z -0.77) at 55 deg elevation. Cameras were placed for park-broadleaf/park seed 1: its crown reaches about 6 m out, its lowest leaves hang at 3.2-4.5 m, the stem forks near 5 m. Round 1 (2026-12-12): variants base..budget are the reviewer's parameter changes on base = control + leaf back-face view; foot = the stem's foot from 2 m at ground level; far-lod0/far-lod2 = the 120 m camera with one LOD forced; *-empty = the same cameras with no tree (masks for the picture measures); blind = the views of the blind review, normal LOD switching. Round 2 (2026-12-12): crown-100 = base + leaf Crown Shade 1; sky-* = base + needles.skyShade (foliage between a leaf and the sky) with Crown Shade 1; run-* = base + needles.sprayRun (a shoot's sprays as a tapering run); round-2 and round-2-budget combine them. budget-c30 = budget + lods[0].twigKeep 0.3 (the most exposed thin shoots kept). Round 3 (2026-12-12): round-3 / round-3-budget = round-2 / round-2-budget + leaf Under Lift 0.75 (leaves seen from below keep less of the crown's shade) + needles.woodShade 1 with bark Crown Shade 0.6 (wood under foliage shaded as the leaves round it). Round 4 (2026-12-12): round-4 / round-4-budget = round-3 / round-3-budget + needles.shadeFloor 0.4 (the darkest leaf shade lifted on a soft curve) + lods[1..2].thinEven 1 (cards dropped where densest first); the budget also lods[0].thinEven 1 (needles.shootLeaves, tried as sl-*, is left out); blind4 = blind + 60 m. Pale 5 (2026-12-12): base-pale-fix / round-5-budget = base / round-4-budget + the leaf material's World Face View (Face View's floor held by the final world normal: cards with a skewed tangent frame faced away from the eye and went cream); pale-debug = the pale set's under-up camera with no sun and no sky, for the leaf shader's Debug View (leafProps _DebugView 1..9). Parts (2026-12-12), three things each on its own: the whole tree without leaves = bare (fixed cameras) and bare-round (six cameras round it, 60 deg apart from the front camera's azimuth); one branch with all it carries (lab.ts --only branch:auto or branch:<id>) = branch (wood alone), branch-leaves and branch-joints (close-ups of its foot, its five thickest forks and one leaf twig, three views each); one leaf shoot (--only shoot:auto or shoot:<card>) = shoot (six sides, then the card's upper side, under side, side and far end) shoot-shape (the same views with the leaf shader's Edge Fade off: the card's bend and cup show from the side, where the tree's shader fades a card out) and shoot-joints (the twig on its wood, the card on its twig; Edge Fade off). The part sets hide the ground (the part hangs 3 m up and a camera may look up from under it) and draw the part without wind (still: the mesh as built). Scale (2026-12-12): scale and scale-bare (the wood alone) = one picture without perspective from the front camera's azimuth, with what stands beside the tree for scale and the panel of numbers (a staff in 1 m bands, a person 1.80 m tall, lines at the top, the first branch and the lowest leaves, a tape round the stem at 1.3 m, a bar as wide as the crown); with --only the same round the part (10 cm or 1 cm bands, a golf ball beside a shoot). Every other set leaves them out of its pictures; they stay in the lab scene.",
+ "variants": {
+  "control": {},
+  "twig-none": {
+   "lod0": {
+    "twig": 0
+   }
+  },
+  "twig-light": {
+   "lod0": {
+    "twig": 2,
+    "segStep": 4,
+    "smooth": 3
+   }
+  },
+  "x-edgefade-off": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_EdgeFade": -2
+   }
+  },
+  "x-faceview-0": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_FaceView": 0
+   }
+  },
+  "x-fill-off": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_DistanceFill": 0
+   }
+  },
+  "x-spec-off": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_Specular": 0,
+    "_SmoothnessScale": 0
+   }
+  },
+  "x-transmission-off": {
+   "sameTreeAs": "control",
+   "frameOff": [
+    "Transmission",
+    "SubsurfaceScattering"
+   ]
+  },
+  "x-normal-mirror": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_DoubleSidedConstants": [
+     1,
+     1,
+     -1,
+     0
+    ]
+   }
+  },
+  "x-normal-none": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_DoubleSidedConstants": [
+     1,
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  "x-crownshade-0": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_CrownShade": 0
+   }
+  },
+  "x-clip-040": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_AlphaClip": 0.4
+   }
+  },
+  "x-motionblur-off": {
+   "sameTreeAs": "control",
+   "frameOff": [
+    "MotionBlur"
+   ]
+  },
+  "x-motionvectors-camera": {
+   "sameTreeAs": "control",
+   "motionVectors": "Camera"
+  },
+  "x-bloom-off": {
+   "sameTreeAs": "control",
+   "frameOff": [
+    "Bloom"
+   ]
+  },
+  "x-ssao-off": {
+   "sameTreeAs": "control",
+   "frameOff": [
+    "SSAO"
+   ]
+  },
+  "x-reflection-off": {
+   "sameTreeAs": "control",
+   "frameOff": [
+    "SSR",
+    "SkyReflection",
+    "ReflectionProbe",
+    "PlanarProbe"
+   ]
+  },
+  "x-tint-black": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_Tint": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  "x-faceview-0.5": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_FaceView": 0.5
+   }
+  },
+  "x-faceview-0.8": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_FaceView": 0.8
+   }
+  },
+  "x-faceview-1": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_FaceView": 1
+   }
+  },
+  "x-smooth-1": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_SmoothnessScale": 1
+   }
+  },
+  "x-smooth-2": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_SmoothnessScale": 2
+   }
+  },
+  "x-none-faceview-1": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_DoubleSidedConstants": [
+     1,
+     1,
+     1,
+     0
+    ],
+    "_FaceView": 1
+   }
+  },
+  "x-backfaceview": {
+   "sameTreeAs": "control",
+   "leafProps": {
+    "_BackFaceView": 1
+   }
+  },
+  "leaf-back-face-view": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1"
+   ]
+  },
+  "base": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1"
+   ]
+  },
+  "shade-25": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1"
+   ],
+   "params": {
+    "needles.innerShade": 0.25
+   }
+  },
+  "shade-45": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1"
+   ],
+   "params": {
+    "needles.innerShade": 0.45
+   }
+  },
+  "clumps-110": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1"
+   ],
+   "params": {
+    "grown.clumps": 110
+   }
+  },
+  "taper-40": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1"
+   ],
+   "params": {
+    "needles.hangTaper": 0.4
+   }
+  },
+  "flare-18": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1"
+   ],
+   "params": {
+    "flare.irregular": 0.18
+   }
+  },
+  "bark-occ-40": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--bark-stem-occlusion",
+    "0.4"
+   ]
+  },
+  "lod2-20-18": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--lod2",
+    "{\"cards\":0.2,\"cardScale\":1.8}"
+   ]
+  },
+  "budget": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1"
+   ],
+   "lod0": {
+    "twig": 0,
+    "cards": 0.7
+   }
+  },
+  "round-1": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--lod2",
+    "{\"cards\":0.2,\"cardScale\":1.8}"
+   ]
+  },
+  "round-1-budget": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--lod2",
+    "{\"cards\":0.2,\"cardScale\":1.8}"
+   ],
+   "lod0": {
+    "twig": 0,
+    "cards": 0.7
+   }
+  },
+  "crown-100": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--leaf-crown-shade",
+    "1"
+   ]
+  },
+  "sky-50": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--leaf-crown-shade",
+    "1"
+   ],
+   "params": {
+    "needles.skyShade": 0.5
+   }
+  },
+  "sky-75": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--leaf-crown-shade",
+    "1"
+   ],
+   "params": {
+    "needles.skyShade": 0.75
+   }
+  },
+  "sky-100": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--leaf-crown-shade",
+    "1"
+   ],
+   "params": {
+    "needles.skyShade": 1
+   }
+  },
+  "run-50": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1"
+   ],
+   "params": {
+    "needles.sprayRun": 0.5
+   }
+  },
+  "run-100": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1"
+   ],
+   "params": {
+    "needles.sprayRun": 1
+   }
+  },
+  "round-2": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--lod2",
+    "{\"cards\":0.2,\"cardScale\":1.8}",
+    "--leaf-crown-shade",
+    "1"
+   ],
+   "params": {
+    "needles.skyShade": 1,
+    "needles.sprayRun": 1
+   }
+  },
+  "round-2-budget": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--lod2",
+    "{\"cards\":0.2,\"cardScale\":1.8}",
+    "--leaf-crown-shade",
+    "1"
+   ],
+   "params": {
+    "needles.skyShade": 1,
+    "needles.sprayRun": 1
+   },
+   "lod0": {
+    "twig": 0,
+    "cards": 0.7,
+    "twigKeep": 0.3
+   }
+  },
+  "budget-c30": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1"
+   ],
+   "lod0": {
+    "twig": 0,
+    "cards": 0.7,
+    "twigKeep": 0.3
+   }
+  },
+  "round-3": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--lod2",
+    "{\"cards\":0.2,\"cardScale\":1.8}",
+    "--leaf-crown-shade",
+    "1",
+    "--leaf-under-lift",
+    "0.75",
+    "--bark-crown-shade",
+    "0.6"
+   ],
+   "params": {
+    "needles.skyShade": 1,
+    "needles.sprayRun": 1,
+    "needles.woodShade": 1
+   }
+  },
+  "round-3-budget": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--lod2",
+    "{\"cards\":0.2,\"cardScale\":1.8}",
+    "--leaf-crown-shade",
+    "1",
+    "--leaf-under-lift",
+    "0.75",
+    "--bark-crown-shade",
+    "0.6"
+   ],
+   "params": {
+    "needles.skyShade": 1,
+    "needles.sprayRun": 1,
+    "needles.woodShade": 1
+   },
+   "lod0": {
+    "twig": 0,
+    "cards": 0.7,
+    "twigKeep": 0.3
+   }
+  },
+  "round-4": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--lod1",
+    "{\"thinEven\":1}",
+    "--lod2",
+    "{\"cards\":0.2,\"cardScale\":1.8,\"thinEven\":1}",
+    "--leaf-crown-shade",
+    "1",
+    "--leaf-under-lift",
+    "0.75",
+    "--bark-crown-shade",
+    "0.6"
+   ],
+   "params": {
+    "needles.skyShade": 1,
+    "needles.sprayRun": 1,
+    "needles.woodShade": 1,
+    "needles.shadeFloor": 0.4
+   }
+  },
+  "round-4-budget": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--lod1",
+    "{\"thinEven\":1}",
+    "--lod2",
+    "{\"cards\":0.2,\"cardScale\":1.8,\"thinEven\":1}",
+    "--leaf-crown-shade",
+    "1",
+    "--leaf-under-lift",
+    "0.75",
+    "--bark-crown-shade",
+    "0.6"
+   ],
+   "params": {
+    "needles.skyShade": 1,
+    "needles.sprayRun": 1,
+    "needles.woodShade": 1,
+    "needles.shadeFloor": 0.4
+   },
+   "lod0": {
+    "twig": 0,
+    "cards": 0.7,
+    "twigKeep": 0.3,
+    "thinEven": 1
+   }
+  },
+  "base-pale-fix": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--leaf-world-face-view",
+    "1"
+   ]
+  },
+  "round-5-budget": {
+   "engine": [
+    "--leaf-back-face-view",
+    "1",
+    "--lod1",
+    "{\"thinEven\":1}",
+    "--lod2",
+    "{\"cards\":0.2,\"cardScale\":1.8,\"thinEven\":1}",
+    "--leaf-crown-shade",
+    "1",
+    "--leaf-under-lift",
+    "0.75",
+    "--bark-crown-shade",
+    "0.6",
+    "--leaf-world-face-view",
+    "1"
+   ],
+   "params": {
+    "needles.skyShade": 1,
+    "needles.sprayRun": 1,
+    "needles.woodShade": 1,
+    "needles.shadeFloor": 0.4
+   },
+   "lod0": {
+    "twig": 0,
+    "cards": 0.7,
+    "twigKeep": 0.3,
+    "thinEven": 1
+   }
+  },
+  "foot-1": {
+   "params": {
+    "foot.lobes": 5,
+    "foot.heightDbh": 1,
+    "foot.amount": 0.55,
+    "foot.swell": 0.22
+   },
+   "engine": [
+    "--bark-stem-occlusion",
+    "0.7"
+   ]
+  }
+ },
+ "shotSets": {
+  "probe": {
+   "lod": 0,
+   "shots": []
+  },
+  "form": {
+   "lod": 0,
+   "shots": [
+    {
+     "name": "front",
+     "from": [
+      22.27,
+      1.8,
+      -7.47
+     ],
+     "at": [
+      0,
+      6.8,
+      0
+     ],
+     "width": 1050,
+     "height": 1330,
+     "fov": 40
+    },
+    {
+     "name": "a45",
+     "from": [
+      10.48,
+      1.8,
+      -21.02
+     ],
+     "at": [
+      0,
+      6.8,
+      0
+     ],
+     "width": 1050,
+     "height": 1330,
+     "fov": 40
+    },
+    {
+     "name": "side",
+     "from": [
+      -7.45,
+      1.8,
+      -22.28
+     ],
+     "at": [
+      0,
+      6.8,
+      0
+     ],
+     "width": 1050,
+     "height": 1330,
+     "fov": 40
+    }
+   ]
+  },
+  "bare": {
+   "lod": 0,
+   "woodOnly": true,
+   "shots": [
+    {
+     "name": "front",
+     "from": [
+      22.27,
+      1.8,
+      -7.47
+     ],
+     "at": [
+      0,
+      6.8,
+      0
+     ],
+     "width": 1050,
+     "height": 1330,
+     "fov": 40
+    },
+    {
+     "name": "a45",
+     "from": [
+      10.48,
+      1.8,
+      -21.02
+     ],
+     "at": [
+      0,
+      6.8,
+      0
+     ],
+     "width": 1050,
+     "height": 1330,
+     "fov": 40
+    },
+    {
+     "name": "side",
+     "from": [
+      -7.45,
+      1.8,
+      -22.28
+     ],
+     "at": [
+      0,
+      6.8,
+      0
+     ],
+     "width": 1050,
+     "height": 1330,
+     "fov": 40
+    },
+    {
+     "name": "below",
+     "from": [
+      1.6,
+      0.35,
+      1.3
+     ],
+     "at": [
+      -0.3,
+      9,
+      -0.25
+     ],
+     "width": 1050,
+     "height": 1330,
+     "fov": 70
+    }
+   ]
+  },
+  "close": {
+   "lod": 0,
+   "shots": [
+    {
+     "name": "bark-1m6",
+     "from": [
+      1.88,
+      1.6,
+      1.58
+     ],
+     "at": [
+      0,
+      1.6,
+      0
+     ],
+     "width": 1000,
+     "height": 1250,
+     "fov": 40
+    },
+    {
+     "name": "fork",
+     "from": [
+      1.3,
+      3.5,
+      1.09
+     ],
+     "at": [
+      0,
+      4.5,
+      0
+     ],
+     "width": 1000,
+     "height": 1250,
+     "fov": 40
+    },
+    {
+     "name": "under-up",
+     "from": [
+      2.6,
+      1.6,
+      -2.2
+     ],
+     "at": [
+      3,
+      8,
+      -2.6
+     ],
+     "width": 1000,
+     "height": 1250,
+     "fov": 60
+    },
+    {
+     "name": "shoot",
+     "from": [
+      5.75,
+      2.4,
+      -3.9
+     ],
+     "at": [
+      4.57,
+      3.74,
+      -2.48
+     ],
+     "width": 1000,
+     "height": 1250,
+     "fov": 40
+    },
+    {
+     "name": "edge8-sun",
+     "from": [
+      8.22,
+      1.7,
+      -9.81
+     ],
+     "at": [
+      3.4,
+      4.5,
+      -4.06
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 40
+    },
+    {
+     "name": "edge8-shade",
+     "from": [
+      -7.39,
+      1.7,
+      8.81
+     ],
+     "at": [
+      -3.21,
+      6.4,
+      3.83
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 40
+    }
+   ]
+  },
+  "distance": {
+   "lod": -1,
+   "shots": [
+    {
+     "name": "d20",
+     "from": [
+      18.97,
+      1.7,
+      -6.36
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    },
+    {
+     "name": "d60",
+     "from": [
+      56.9,
+      1.7,
+      -19.08
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    },
+    {
+     "name": "d120",
+     "from": [
+      113.8,
+      1.7,
+      -38.16
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    }
+   ]
+  },
+  "compare": {
+   "lod": 0,
+   "shots": [
+    {
+     "name": "under-up",
+     "from": [
+      2.6,
+      1.6,
+      -2.2
+     ],
+     "at": [
+      3,
+      8,
+      -2.6
+     ],
+     "width": 1000,
+     "height": 1250,
+     "fov": 60
+    },
+    {
+     "name": "edge8",
+     "from": [
+      8.22,
+      1.7,
+      -9.81
+     ],
+     "at": [
+      3.4,
+      4.5,
+      -4.06
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 40
+    },
+    {
+     "name": "d20",
+     "from": [
+      18.97,
+      1.7,
+      -6.36
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    },
+    {
+     "name": "d60",
+     "from": [
+      56.9,
+      1.7,
+      -19.08
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    }
+   ]
+  },
+  "pale": {
+   "lod": 0,
+   "shots": [
+    {
+     "name": "under-up",
+     "from": [
+      2.6,
+      1.6,
+      -2.2
+     ],
+     "at": [
+      3,
+      8,
+      -2.6
+     ],
+     "width": 1000,
+     "height": 1250,
+     "fov": 60
+    },
+    {
+     "name": "edge8-shade",
+     "from": [
+      -7.39,
+      1.7,
+      8.81
+     ],
+     "at": [
+      -3.21,
+      6.4,
+      3.83
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 40
+    },
+    {
+     "name": "d20",
+     "from": [
+      18.97,
+      1.7,
+      -6.36
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    }
+   ]
+  },
+  "pale-empty": {
+   "lod": 0,
+   "empty": true,
+   "shots": [
+    {
+     "name": "under-up",
+     "from": [
+      2.6,
+      1.6,
+      -2.2
+     ],
+     "at": [
+      3,
+      8,
+      -2.6
+     ],
+     "width": 1000,
+     "height": 1250,
+     "fov": 60
+    },
+    {
+     "name": "edge8-shade",
+     "from": [
+      -7.39,
+      1.7,
+      8.81
+     ],
+     "at": [
+      -3.21,
+      6.4,
+      3.83
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 40
+    },
+    {
+     "name": "d20",
+     "from": [
+      18.97,
+      1.7,
+      -6.36
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    }
+   ]
+  },
+  "pale-nosun": {
+   "lod": 0,
+   "sunScale": 0,
+   "shots": [
+    {
+     "name": "under-up",
+     "from": [
+      2.6,
+      1.6,
+      -2.2
+     ],
+     "at": [
+      3,
+      8,
+      -2.6
+     ],
+     "width": 1000,
+     "height": 1250,
+     "fov": 60
+    },
+    {
+     "name": "edge8-shade",
+     "from": [
+      -7.39,
+      1.7,
+      8.81
+     ],
+     "at": [
+      -3.21,
+      6.4,
+      3.83
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 40
+    },
+    {
+     "name": "d20",
+     "from": [
+      18.97,
+      1.7,
+      -6.36
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    }
+   ]
+  },
+  "pale-nosky": {
+   "lod": 0,
+   "skyScale": 0,
+   "shots": [
+    {
+     "name": "under-up",
+     "from": [
+      2.6,
+      1.6,
+      -2.2
+     ],
+     "at": [
+      3,
+      8,
+      -2.6
+     ],
+     "width": 1000,
+     "height": 1250,
+     "fov": 60
+    },
+    {
+     "name": "edge8-shade",
+     "from": [
+      -7.39,
+      1.7,
+      8.81
+     ],
+     "at": [
+      -3.21,
+      6.4,
+      3.83
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 40
+    },
+    {
+     "name": "d20",
+     "from": [
+      18.97,
+      1.7,
+      -6.36
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    }
+   ]
+  },
+  "foot": {
+   "lod": 0,
+   "shots": [
+    {
+     "name": "sun-2m",
+     "from": [
+      1.66,
+      0.6,
+      -1.12
+     ],
+     "at": [
+      0,
+      0.1,
+      0
+     ],
+     "width": 1250,
+     "height": 1000,
+     "fov": 80
+    },
+    {
+     "name": "side-2m",
+     "from": [
+      -0.62,
+      0.6,
+      -1.9
+     ],
+     "at": [
+      0,
+      0.1,
+      0
+     ],
+     "width": 1250,
+     "height": 1000,
+     "fov": 80
+    }
+   ]
+  },
+  "far-lod0": {
+   "lod": 0,
+   "shots": [
+    {
+     "name": "d120",
+     "from": [
+      113.8,
+      1.7,
+      -38.16
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    }
+   ]
+  },
+  "far-lod2": {
+   "lod": 2,
+   "shots": [
+    {
+     "name": "d120",
+     "from": [
+      113.8,
+      1.7,
+      -38.16
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    }
+   ]
+  },
+  "form-empty": {
+   "lod": 0,
+   "empty": true,
+   "shots": [
+    {
+     "name": "front",
+     "from": [
+      22.27,
+      1.8,
+      -7.47
+     ],
+     "at": [
+      0,
+      6.8,
+      0
+     ],
+     "width": 1050,
+     "height": 1330,
+     "fov": 40
+    },
+    {
+     "name": "a45",
+     "from": [
+      10.48,
+      1.8,
+      -21.02
+     ],
+     "at": [
+      0,
+      6.8,
+      0
+     ],
+     "width": 1050,
+     "height": 1330,
+     "fov": 40
+    },
+    {
+     "name": "side",
+     "from": [
+      -7.45,
+      1.8,
+      -22.28
+     ],
+     "at": [
+      0,
+      6.8,
+      0
+     ],
+     "width": 1050,
+     "height": 1330,
+     "fov": 40
+    }
+   ]
+  },
+  "distance-empty": {
+   "lod": -1,
+   "empty": true,
+   "shots": [
+    {
+     "name": "d20",
+     "from": [
+      18.97,
+      1.7,
+      -6.36
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    },
+    {
+     "name": "d60",
+     "from": [
+      56.9,
+      1.7,
+      -19.08
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    },
+    {
+     "name": "d120",
+     "from": [
+      113.8,
+      1.7,
+      -38.16
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    }
+   ]
+  },
+  "blind": {
+   "lod": -1,
+   "shots": [
+    {
+     "name": "front",
+     "from": [
+      22.27,
+      1.8,
+      -7.47
+     ],
+     "at": [
+      0,
+      6.8,
+      0
+     ],
+     "width": 1050,
+     "height": 1330,
+     "fov": 40
+    },
+    {
+     "name": "d20",
+     "from": [
+      18.97,
+      1.7,
+      -6.36
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    },
+    {
+     "name": "under-up",
+     "from": [
+      2.6,
+      1.6,
+      -2.2
+     ],
+     "at": [
+      3,
+      8,
+      -2.6
+     ],
+     "width": 1000,
+     "height": 1250,
+     "fov": 60
+    },
+    {
+     "name": "edge8-shade",
+     "from": [
+      -7.39,
+      1.7,
+      8.81
+     ],
+     "at": [
+      -3.21,
+      6.4,
+      3.83
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 40
+    },
+    {
+     "name": "d120",
+     "from": [
+      113.8,
+      1.7,
+      -38.16
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    }
+   ]
+  },
+  "blind4": {
+   "lod": -1,
+   "shots": [
+    {
+     "name": "front",
+     "from": [
+      22.27,
+      1.8,
+      -7.47
+     ],
+     "at": [
+      0,
+      6.8,
+      0
+     ],
+     "width": 1050,
+     "height": 1330,
+     "fov": 40
+    },
+    {
+     "name": "d20",
+     "from": [
+      18.97,
+      1.7,
+      -6.36
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    },
+    {
+     "name": "under-up",
+     "from": [
+      2.6,
+      1.6,
+      -2.2
+     ],
+     "at": [
+      3,
+      8,
+      -2.6
+     ],
+     "width": 1000,
+     "height": 1250,
+     "fov": 60
+    },
+    {
+     "name": "edge8-shade",
+     "from": [
+      -7.39,
+      1.7,
+      8.81
+     ],
+     "at": [
+      -3.21,
+      6.4,
+      3.83
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 40
+    },
+    {
+     "name": "d120",
+     "from": [
+      113.8,
+      1.7,
+      -38.16
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    },
+    {
+     "name": "d60",
+     "from": [
+      56.9,
+      1.7,
+      -19.08
+     ],
+     "at": [
+      0,
+      6.5,
+      0
+     ],
+     "width": 3840,
+     "height": 2160,
+     "fov": 40
+    }
+   ]
+  },
+  "pale-debug": {
+   "comment": "The pale set's under-up camera with no sun and no sky: for the leaf shader's Debug View (leafProps _DebugView 1..9), which writes one quantity as plain colour.",
+   "lod": 0,
+   "sunScale": 0,
+   "skyScale": 0,
+   "shots": [
+    {
+     "name": "under-up",
+     "from": [
+      2.6,
+      1.6,
+      -2.2
+     ],
+     "at": [
+      3,
+      8,
+      -2.6
+     ],
+     "width": 1000,
+     "height": 1250,
+     "fov": 60
+    }
+   ]
+  },
+  "foot3": {
+   "lod": 0,
+   "shots": [
+    {
+     "name": "eye-3m-a",
+     "from": [
+      3,
+      1.6,
+      0
+     ],
+     "at": [
+      0,
+      0.45,
+      0
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 40
+    },
+    {
+     "name": "eye-3m-b",
+     "from": [
+      -1.5,
+      1.6,
+      2.6
+     ],
+     "at": [
+      0,
+      0.45,
+      0
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 40
+    },
+    {
+     "name": "eye-3m-c",
+     "from": [
+      -1.5,
+      1.6,
+      -2.6
+     ],
+     "at": [
+      0,
+      0.45,
+      0
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 40
+    },
+    {
+     "name": "eye-6m",
+     "from": [
+      4.2,
+      1.7,
+      -4.2
+     ],
+     "at": [
+      0,
+      0.7,
+      0
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 30
+    },
+    {
+     "name": "low-2m",
+     "from": [
+      0.3,
+      0.5,
+      2.2
+     ],
+     "at": [
+      0,
+      0.4,
+      0
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 50
+    },
+    {
+     "name": "plan",
+     "from": [
+      1.15,
+      2.3,
+      0.4
+     ],
+     "at": [
+      0,
+      0,
+      0
+     ],
+     "width": 1000,
+     "height": 800,
+     "fov": 45
+    }
+   ]
+  },
+  "bare-round": {
+   "lod": 0,
+   "woodOnly": true,
+   "orbit": {
+    "fov": 30,
+    "fill": 0.9,
+    "width": 1400,
+    "height": 1400,
+    "views": [
+     {
+      "name": "az000",
+      "az": -18.5,
+      "el": -5
+     },
+     {
+      "name": "az060",
+      "az": 41.5,
+      "el": -5
+     },
+     {
+      "name": "az120",
+      "az": 101.5,
+      "el": -5
+     },
+     {
+      "name": "az180",
+      "az": 161.5,
+      "el": -5
+     },
+     {
+      "name": "az240",
+      "az": 221.5,
+      "el": -5
+     },
+     {
+      "name": "az300",
+      "az": 281.5,
+      "el": -5
+     }
+    ]
+   }
+  },
+  "branch": {
+   "lod": 0,
+   "woodOnly": true,
+   "ground": false,
+   "still": true,
+   "near": 0.05,
+   "orbit": {
+    "fov": 30,
+    "fill": 0.85,
+    "width": 1400,
+    "height": 1400,
+    "views": [
+     {
+      "name": "front",
+      "az": -18.5,
+      "el": 8
+     },
+     {
+      "name": "right",
+      "az": 71.5,
+      "el": 8
+     },
+     {
+      "name": "back",
+      "az": 161.5,
+      "el": 8
+     },
+     {
+      "name": "left",
+      "az": 251.5,
+      "el": 8
+     },
+     {
+      "name": "above",
+      "az": -18.5,
+      "el": 65
+     },
+     {
+      "name": "below",
+      "az": -18.5,
+      "el": -55
+     }
+    ]
+   }
+  },
+  "branch-leaves": {
+   "lod": 0,
+   "ground": false,
+   "still": true,
+   "near": 0.05,
+   "orbit": {
+    "fov": 30,
+    "fill": 0.85,
+    "width": 1400,
+    "height": 1400,
+    "views": [
+     {
+      "name": "front",
+      "az": -18.5,
+      "el": 8
+     },
+     {
+      "name": "right",
+      "az": 71.5,
+      "el": 8
+     },
+     {
+      "name": "back",
+      "az": 161.5,
+      "el": 8
+     },
+     {
+      "name": "left",
+      "az": 251.5,
+      "el": 8
+     },
+     {
+      "name": "above",
+      "az": -18.5,
+      "el": 65
+     },
+     {
+      "name": "below",
+      "az": -18.5,
+      "el": -55
+     }
+    ]
+   }
+  },
+  "branch-joints": {
+   "lod": 0,
+   "woodOnly": true,
+   "ground": false,
+   "still": true,
+   "near": 0.02,
+   "joints": {
+    "views": [
+     "a",
+     "b",
+     "c"
+    ],
+    "fov": 20,
+    "width": 1000,
+    "height": 1000
+   }
+  },
+  "shoot": {
+   "lod": 0,
+   "ground": false,
+   "still": true,
+   "near": 0.02,
+   "orbit": {
+    "fov": 30,
+    "fill": 0.85,
+    "width": 1400,
+    "height": 1400,
+    "views": [
+     {
+      "name": "front",
+      "az": -18.5,
+      "el": 8
+     },
+     {
+      "name": "right",
+      "az": 71.5,
+      "el": 8
+     },
+     {
+      "name": "back",
+      "az": 161.5,
+      "el": 8
+     },
+     {
+      "name": "left",
+      "az": 251.5,
+      "el": 8
+     },
+     {
+      "name": "above",
+      "az": -18.5,
+      "el": 65
+     },
+     {
+      "name": "below",
+      "az": -18.5,
+      "el": -55
+     },
+     {
+      "name": "face",
+      "along": "n"
+     },
+     {
+      "name": "under",
+      "along": "-n"
+     },
+     {
+      "name": "edge",
+      "along": "w"
+     },
+     {
+      "name": "end",
+      "along": "a"
+     }
+    ]
+   }
+  },
+  "shoot-shape": {
+   "lod": 0,
+   "ground": false,
+   "still": true,
+   "leafProps": {
+    "_EdgeFade": -2
+   },
+   "near": 0.02,
+   "orbit": {
+    "fov": 30,
+    "fill": 0.85,
+    "width": 1400,
+    "height": 1400,
+    "views": [
+     {
+      "name": "front",
+      "az": -18.5,
+      "el": 8
+     },
+     {
+      "name": "right",
+      "az": 71.5,
+      "el": 8
+     },
+     {
+      "name": "back",
+      "az": 161.5,
+      "el": 8
+     },
+     {
+      "name": "left",
+      "az": 251.5,
+      "el": 8
+     },
+     {
+      "name": "above",
+      "az": -18.5,
+      "el": 65
+     },
+     {
+      "name": "below",
+      "az": -18.5,
+      "el": -55
+     },
+     {
+      "name": "face",
+      "along": "n"
+     },
+     {
+      "name": "under",
+      "along": "-n"
+     },
+     {
+      "name": "edge",
+      "along": "w"
+     },
+     {
+      "name": "end",
+      "along": "a"
+     }
+    ]
+   }
+  },
+  "shoot-joints": {
+   "lod": 0,
+   "ground": false,
+   "still": true,
+   "leafProps": {
+    "_EdgeFade": -2
+   },
+   "near": 0.01,
+   "joints": {
+    "views": [
+     "a",
+     "b",
+     "c"
+    ],
+    "fov": 20,
+    "width": 1000,
+    "height": 1000
+   }
+  },
+  "scale": {
+   "lod": 0,
+   "still": true,
+   "scale": {
+    "az": -18.5,
+    "width": 2200,
+    "height": 1300
+   }
+  },
+  "scale-bare": {
+   "lod": 0,
+   "woodOnly": true,
+   "still": true,
+   "scale": {
+    "az": -18.5,
+    "width": 2200,
+    "height": 1300
+   }
+  }
+ }
+}

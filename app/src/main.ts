@@ -185,6 +185,7 @@ for (const group of TREE_CONTROL_GROUPS) {
         box.append(el('label', { className: 'row', title: c.hint }, el('span', { className: 'label' }, c.label), input, out));
         sliders.push({ path: c.path, input, out });
     }
+    if (group.title === 'Root flare') box.id = 'root-flare';
     if (group.title === 'Bark') {
         box.append(el('small', {}, 'Size controls require tiling bark. Judge relief and parallax in Unity HDRP or Godot. Add these options to the engine export command.'),
             el('div', { className: 'row' }, el('code', { id: 'bark-flags', style: 'user-select: all' })));
@@ -193,6 +194,7 @@ for (const group of TREE_CONTROL_GROUPS) {
 }
 
 function refreshTreePanel(): void {
+    $('root-flare').hidden = state.params.foot.lobes <= 0;
     speciesSel.value = state.species;
     presetSel.replaceChildren(...Object.keys(species(state.species).presets).map(p => new Option(p, p)));
     presetSel.value = state.preset;

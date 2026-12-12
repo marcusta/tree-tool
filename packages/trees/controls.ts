@@ -29,6 +29,11 @@ export const TREE_CONTROL_GROUPS: { title: string; controls: TreeControl[] }[] =
         { path: 'skipWhorls', label: 'Skip low limbs', min: 0, max: 8, step: 1, hint: 'The same tree without its lowest limb nodes' },
         { path: 'stubs', label: 'Dead stubs', min: 0, max: 12, step: 1, hint: 'Broken-off stubs on the bare stem' },
     ] },
+    { title: 'Root flare', controls: [
+        { path: 'foot.ribs', label: 'Root ridges', min: 0, max: 0.2, step: 0.01, hint: 'How strongly the main roots stand out along the lower trunk' },
+        { path: 'foot.swell', label: 'Base width', min: 0, max: 0.35, step: 0.01, hint: 'Widen the entire base, including the hollows between roots' },
+        { path: 'foot.variation', label: 'Tree variation', min: 0, max: 1, step: 0.05, hint: 'How much the spread and height of the root flare differ between seeds' },
+    ] },
     { title: 'Bark', controls: [
         { path: 'bark.size', label: 'Pattern size', min: 0.5, max: 2, step: 0.05, hint: 'Average size of the tiling bark pattern, relative to the species setting' },
         { path: 'bark.variation', label: 'Size variation', min: 0, max: 0.4, step: 0.01, hint: 'Vary the spacing of bark fissures along and around the stem and branches' },
