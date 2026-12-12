@@ -31,7 +31,8 @@
 //   POST /compare     { file, maxPx? }: the kept tree and the shown one side by side in one picture, no perspective.
 //   POST /panel       { name }: one of the panel's buttons pressed (another, gallery, gallery-next,
 //                     gallery-earlier, gallery-close, keep, swap, drop, frame): the window set up for the person at it, without a mouse.
-//   POST /view        { from?, turn?, height?: low|level|high|top, distance? }: the window's camera stood round the
+//   POST /view        { from?, turn?, height?: low|level|high|top, distance? } or { eye: [x,y,z], at: [x,y,z], fov? }
+//                     (a camera at eye looking at at, in metres, the tree's foot at 0): the window's camera stood round the
 //                     tree and turned to its middle. from: the side it stands on, one of eight 45 degrees apart
 //                     (front, front-right, right, back-right, back, back-left, left, front-left; front: where the
 //                     scale's reader stands); turn: degrees round the tree to the right (45, -45), to the next whole
@@ -43,7 +44,8 @@
 //                     keyboard state handed to the app's own input (window pixels from the bottom left), as if the
 //                     person held them, until the next one; nothing of the machine's own pointer is touched. For
 //                     checking the view's handling without a hand on the mouse.
-//   POST /screenshot  { file }: the window as it is, panel and all, as a PNG
+//   POST /screenshot  { file, bare? }: the window as it is, panel and all, as a PNG; bare: the window's camera alone over
+//                     the whole window, without the panel (a picture from where /view stood the camera)
 //   POST /shoot       { views, maxPx?, still?, outDir }: pictures of what stands in the lab now
 //   POST /prefab      {}: the built prefab the app was given to compare with, in the shown tree's place
 //   GET  /print       what stands in the lab, as lines (meshes, LOD group, material values)
@@ -76,7 +78,7 @@ namespace TreeTool.LabApp
         /// <summary>With a size asked: asked against built, row by row (null rows: no size was asked). And the tree's measures.</summary>
         public Fit fit; public Built built;
     }
-    [Serializable] class ApiRequest { public string[] views; public int maxPx; public bool still, frame, drop; public string outDir, @out, name, file, from, height; public float distance, turn; }
+    [Serializable] class ApiRequest { public string[] views; public int maxPx; public bool still, frame, drop, bare; public string outDir, @out, name, file, from, height; public float distance, turn, fov; public float[] eye, at; }
     [Serializable] class GalleryRequest { public int[] seeds; public int count = 12, from = 1, px = 260, columns = 6; public string dir; }
     [Serializable] class ShowReply { public ShowResult result; }
     /// <summary>One seed of the gallery: its picture and what the tree measured.</summary>
@@ -703,7 +705,9 @@ namespace TreeTool.LabApp
                 case "view": return OnMain(() =>
                 {
                     var req = JsonUtility.FromJson<ApiRequest>(body);
-                    if (!string.IsNullOrEmpty(req.from) || !string.IsNullOrEmpty(req.height) || req.distance > 0f || req.turn != 0f) StandAround(req.from, req.height, req.distance, req.turn);
+                    if (req.eye != null && req.eye.Length == 3 && req.at != null && req.at.Length == 3)
+                        LookFrom(new Vector3(req.eye[0], req.eye[1], req.eye[2]), new Vector3(req.at[0], req.at[1], req.at[2]), req.fov > 0f ? req.fov : viewFov);
+                    else if (!string.IsNullOrEmpty(req.from) || !string.IsNullOrEmpty(req.height) || req.distance > 0f || req.turn != 0f) StandAround(req.from, req.height, req.distance, req.turn);
                     return "{\"ok\":true,\"view\":" + ViewJson() + "}";
                 });
                 case "input": return OnMain(() =>
@@ -737,14 +741,23 @@ namespace TreeTool.LabApp
                 case "screenshot":
                 {
                     // the window as the person sees it, panel and all (nothing to capture without a window)
-                    var file = JsonUtility.FromJson<ApiRequest>(body).file;
+                    var shotReq = JsonUtility.FromJson<ApiRequest>(body);
+                    var file = shotReq.file;
                     if (string.IsNullOrEmpty(file)) throw new Exception("screenshot needs file");
                     if (Application.isBatchMode) throw new Exception("no window to capture (-batchmode): use show with views");
                     if (File.Exists(file)) File.Delete(file);
                     Directory.CreateDirectory(Path.GetDirectoryName(file));
+                    UIDocument ui = null; var rect = ViewRect;
+                    if (shotReq.bare)
+                    {
+                        // the panel hidden and the camera over the whole window for a few frames
+                        OnMain(() => { ui = FindAnyObjectByType<UIDocument>(); if (ui != null) ui.rootVisualElement.style.display = DisplayStyle.None; ViewRect = new Rect(0f, 0f, 1f, 1f); return 0; });
+                        Thread.Sleep(200);
+                    }
                     OnMain(() => { ScreenCapture.CaptureScreenshot(file); return 0; });
                     for (var i = 0; i < 100 && !File.Exists(file); i++) Thread.Sleep(50);
                     Thread.Sleep(100);
+                    if (shotReq.bare) OnMain(() => { ViewRect = rect; if (ui != null) ui.rootVisualElement.style.display = DisplayStyle.Flex; return 0; });
                     if (!File.Exists(file)) throw new Exception("the screenshot was not written");
                     return "{\"ok\":true,\"file\":" + Quote(file.Replace('\\', '/')) + "}";
                 }
