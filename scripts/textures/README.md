@@ -81,6 +81,8 @@ Generators store a normal map four ways: red to the right or to the left, green 
 - **One channel turned or none**: a height has slopes without curl, and turning one channel breaks that. The program solves a height both ways and keeps the way more of the slopes fit (`normal-reading` prints both shares; they must differ by 0.05).
 - **Inside out or not** (both channels turned gives a surface too, with every crack a ridge): the way whose height is low where the colour has its cracks. That holds for a bark of plates. A flaking bark, whose dark parts are not its low parts, does not say: under 0.2 either way the reading is taken as green up, the check warns, and the person who looks decides (`--flip-red` or `--flip-green`).
 
+`normal-two-slopes` asks whether the picture holds slopes at all. Red and green are the slope across and the slope up, two measures that share little on bark: their correlation is 0.26 to 0.41 in the generated normals taken in so far. A generator can also write the colour picture's brightness into every channel, which looks like a normal map, passes `normal-fits-colour` and has one measure in both channels (0.78 for the young pine's bark, both tries, 2026-12-13; its blue followed the brightness too). Over 0.6 it fails: run without `--normal`, the height then comes from the colour alone.
+
 `normal-fits-colour` is a different question, whether the normal and the colour show the same bark at all: the normal is steep where the colour has edges (0.5 to 0.8 for a pair made together, about 0 for the normal of another picture), whatever way the channels are stored.
 
 ### The repeat
@@ -160,14 +162,14 @@ A species' sheet states what colour its foliage is (`colour` in `sheets.ts`), an
 
 | In the sheet | What it is | Where it is checked |
 |---|---|---|
-| `albedo` | the atlas' mean colour: its drawn pixels, in linear light, as sRGB | `spray` and `install`: `foliage-colour` (L\*a\*b\* distance, pass to 3, warn to 6) and `foliage-bluer` (share of coloured pixels more than 40 degrees to the blue side of the target's hue, pass to 0.03, warn to 0.1). **`install` writes nothing when one fails.** |
+| `albedo` | the foliage's base colour: the atlas' mean (its drawn pixels, in linear light, as sRGB) times the species' `leafTint` in `packages/trees/species.json`; with no `leafTint`, the atlas' mean | `spray` and `install`, against the albedo with the species' tint taken out: `foliage-colour` (L\*a\*b\* distance, pass to 3, warn to 6) and `foliage-bluer` (share of coloured pixels more than 40 degrees to the blue side of the target's hue, pass to 0.03, warn to 0.1). **`install` writes nothing when one fails.** |
 | `crown.lit`, `crown.shaded` | the lightest and the darkest 30 % of the crown's foliage in a picture of the tree as it should look | `crown` |
 | `lab` | the preset and seed `crown` draws | |
 | `from` | where the numbers come from | |
 
 Pine's target is Marcus's picture of `pine/windswept` on Omberg in GSPro (2026-12-13) and the needle atlas that course draws it with, under the course's tint. A tuft atlas is graded to `albedo` (two rounds on a small atlas, then the rest multiplied in: the mean lands on the target). A leaf atlas takes its colour from the leaf pictures; off the target, the pictures are the wrong colour. A species with no `colour` gets one `foliage-colour` warn.
 
-A new target: measure a picture of the tree where it looks right (`crown --reference <picture> --box ...` prints its lit and shaded colours without changing anything else) and the atlas it is drawn with there, times every tint between that atlas and the screen, divided by the Tree Tool leaf shader's own tint (0.86, 0.86, 0.84).
+A new target: measure a picture of the tree where it looks right (`crown --reference <picture> --box ...` prints its lit and shaded colours without changing anything else), and for the albedo the atlas it is drawn with there times every tint between that atlas and the screen. A tint is a material colour: sRGB values multiplied in linear light.
 
 ### `crown`: the colour as the lab draws it
 
@@ -183,6 +185,7 @@ Starts that player on its own port, without a window, on a copy of the species' 
 | `crown-lit`, `crown-shaded` | L\*a\*b\* distance to the sheet's `crown`, pass to 8, warn to 12 | See `foliage-colour` first. If the atlas passes, the lab's light or leaf material moved. |
 | `crown-bluer`, `bough-bluer` | share of coloured pixels to the blue side, pass to 0.05, warn to 0.15 | Blue-green crown; pale blue tips close up. |
 | `lab-adds` | L\* of the black atlas' shade over the target's shade, pass to 4, else warn | What the lab's leaf material adds whatever the atlas: the atlas cannot remove it. |
+| `lab-tint` | the leaf material's `_Tint` as the player reports it (`/print`) against the species' `leafTint`, or white: any difference over 0.01 fails | The player tints the leaves on its own, so every colour in the run is moved and a target measured through it is wrong. Until 2026-12-13 the leaf material fell back to 0.86, 0.86, 0.84 for a species without `leafTint`; a player built before that fails here. Build the player again. |
 
 **The black atlas tells whose fault a grey shade is.** The lab draws a pine's shade at 38, 40, 36 against the target's 20, 19, 13, and an atlas painted black still renders 33, 33, 33 there: a neutral grey on every card (the sky mirrored). The atlas' roughness map and the species' `leafSheen` do not move it (black at 47 with `leafSheen` 1, 45 with 0); what is left is in the leaf shader (`scripts/engine-unity.ts`). Until that is lower, `crown-shaded` warns on a dark conifer and `lab-adds` says why.
 

@@ -59,6 +59,7 @@ Atlas, `sheet.png`: each spray against the sheet's "leaves on the twig" line; ov
 | The normal's directions are stored another way | `normal-reading` says which way was found and how (pass, with a note) | None needed: the channels are turned on the way in. |
 | The picture does not say which side is up | `normal-reading` warn: the cracks say neither (a flaking bark) | Look at the height cell and the stem: cracks and the gaps under flakes must be dark in the height. Inside out: `--flip-red` or `--flip-green` (the note names the way taken). |
 | The normal picture is grey or a colour picture | `normal-is-a-normal-map` fail | Run without `--normal`. |
+| The normal picture is the colour's brightness in blue-violet | `normal-two-slopes` warn or fail (red and green alike) | Fail: run without `--normal`. Warn: run both ways and keep the one that reads as bark under both suns in `proof-cylinder.png`. |
 | A grey map is the colour picture in grey | `grey-map-*` warn (a height, AO or roughness map that came with the source) | Leave it out: the set's own maps come from the height. |
 | Shadow baked into the colour | `shadow-in-colour`, `light-in-colour` warn; cracks black on the stem | The intake takes out what the height explains; what is left is kept as the cracks' own colour. Cracks still black on the stem, or cast shadows from one side (`light-in-colour` over 1.2): send back, asking for even light. |
 | Seam shows | `seam-*` warn; a line in the repeated cell | Another `--seed` for the laid tile. A source that does not tile at all: send back. |
@@ -73,6 +74,7 @@ Atlas, `sheet.png`: each spray against the sheet's "leaves on the twig" line; ov
 | A bundle or shoot stood on its points | the cell shows the sheath or cut end at the top | `--petiole top` (or where the foot is in the source). |
 | Foliage the wrong colour | `foliage-colour`, `foliage-bluer` fail; `install` writes nothing | A tuft atlas: build it with `--request` or `--species`, which grades it to the sheet's `colour`. A leaf atlas: the leaf pictures are the wrong colour, send back. No `colour` in the sheet: state one first (README, "The foliage's colour"). |
 | The crown grey or light in the shade though the atlas passes | `crown-shaded` and `lab-adds` warn, the black render in `crown.png` is grey | The lab's leaf material, not the set: report it with `crown.png`; do not lighten or darken the atlas to hide it. |
+| The player tints the leaves on its own | `lab-tint` fail | Not the set: the player is older than the repo's leaf material. Build it again (`scripts/lab-app/build.ts --player`), then run `crown` again; change no picture on this run's numbers. |
 | Wrong species | your look against the sheet's features | Send back, naming the feature that failed. |
 
 ## Send back

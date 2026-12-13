@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { colourChecks, crownChecks } from './check';
-import { apart, atlasColour, crownColours, type FoliageColour, gainTo, hue, lab, minus, type RGB, toLinear, toSrgb } from './colour';
+import { apart, atlasColour, crownColours, type FoliageColour, gainTo, hue, lab, minus, type RGB, toLinear, toSrgb, untinted, words } from './colour';
 import { crownViews } from './crown';
 import { type Picture, plane } from './image';
 import { leafIntake } from './leaf';
@@ -21,7 +21,7 @@ const paint = (pic: Picture, x0: number, y0: number, x1: number, y1: number, c: 
 };
 
 // the two pines this was written for: the course's olive green and the blue-green that came out of the lab
-const OLIVE: RGB = [47, 59, 33];
+const OLIVE: RGB = [39, 49, 26];
 const TEAL: RGB = [75, 98, 80];
 const PINE = sheet('pine').colour!;
 
@@ -33,7 +33,7 @@ test('colour distance: nothing between a colour and itself, little between near 
     expect(grey[0]).toBeCloseTo(53.6, 0);
     expect(Math.hypot(grey[1], grey[2])).toBeLessThan(0.01);
     expect(apart(OLIVE, OLIVE)).toBe(0);
-    expect(apart(OLIVE, [49, 61, 35])).toBeLessThan(2);
+    expect(apart(OLIVE, [41, 51, 28])).toBeLessThan(2);
     expect(apart(OLIVE, TEAL)).toBeGreaterThan(14);
     expect(hue(OLIVE).hue).toBeGreaterThan(80);
     expect(hue(OLIVE).hue).toBeLessThan(100);
@@ -74,7 +74,7 @@ test('colour checks: no target warns, the target passes, the blue-green atlas fa
     const blue = colourChecks(atlasColour(flat(32, 32, TEAL, 1), PINE.albedo), PINE);
     expect(blue.map((c) => `${c.id} ${c.verdict}`)).toEqual(['foliage-colour fail', 'foliage-bluer fail']);
     // right in the mean, a fifth of it teal: the hue check alone tells
-    const mixed = flat(40, 40, [40, 52, 24], 1);
+    const mixed = flat(40, 40, [34, 44, 18], 1);
     paint(mixed, 0, 0, 40, 8, [60, 92, 78], 1);
     const m = colourChecks(atlasColour(mixed, PINE.albedo), PINE);
     expect(m.find((c) => c.id === 'foliage-bluer')!.verdict).toBe('fail');
@@ -125,6 +125,26 @@ test('crown checks: the blue-green crown fails; the target passes; a shade the l
     expect(shade.note).toContain('painted black');
     expect(shade.note).toContain('leafSheen');
     expect(veiled.checks.find((c) => c.id === 'lab-adds')!.verdict).toBe('warn');
+});
+
+test('a leaf tint: the atlas is lighter by it, and a lab that tints the leaves on its own fails the crown', () => {
+    // no tint: the atlas' mean is the foliage's colour
+    expect(untinted(PINE.albedo)).toEqual(PINE.albedo);
+    // the tint a lab player had by default until 2026-12-13: through it an atlas has to be 47, 59, 33 for these needles
+    const through = untinted(PINE.albedo, [0.86, 0.86, 0.84]);
+    expect(apart(through, [47, 59, 33])).toBeLessThan(0.6);
+    const back = through.map((v, i) => toSrgb(toLinear(v / 255) * toLinear([0.86, 0.86, 0.84][i]!)) * 255) as RGB;
+    expect(apart(back, PINE.albedo)).toBeLessThan(0.2);
+    const at = (lit: RGB, shaded: RGB) => crownColours(scene(lit, shaded, [205, 210, 220]), undefined, PINE.crown.lit);
+    const good = at(PINE.crown.lit, PINE.crown.shaded);
+    const dark = at([8, 8, 8], [4, 4, 4]);
+    const tint = (t?: { lab?: RGB; species?: RGB }) => crownChecks('pine/windswept', PINE, good, good, dark, t).checks.find((c) => c.id === 'lab-tint');
+    expect(tint()).toBeUndefined();
+    expect(tint({ lab: [1, 1, 1] })!.verdict).toBe('pass');
+    expect(tint({ lab: [0.86, 0.86, 0.84] })!.verdict).toBe('fail');
+    expect(crownChecks('pine/windswept', PINE, good, good, dark, { lab: [0.86, 0.86, 0.84] }).verdict).toBe('fail');
+    expect(tint({ lab: [0.9, 0.86, 0.4], species: [0.9, 0.86, 0.4] })!.verdict).toBe('pass');
+    expect(tint({})!.verdict).toBe('warn');
 });
 
 test('a render with the black render taken away shows the atlas\' own light', () => {
@@ -191,7 +211,7 @@ test('a tuft atlas is graded to the species\' colour whatever colour the bundle 
     expect(colourChecks(now, PINE).map((c) => c.verdict)).toEqual(['pass', 'pass']);
     // blue comes down most, and the drawing is the same: only the colour moved
     expect(graded.gain[2]).toBeLessThan(graded.gain[0]);
-    expect(graded.report.join('\n')).toContain('graded to the species\' target 47, 59, 33');
+    expect(graded.report.join('\n')).toContain(`graded to the species' target ${words(PINE.albedo)}`);
     let moved = 0;
     for (let i = 0; i < plain.albedo.ch[3]!.d.length; i++) if (plain.albedo.ch[3]!.d[i] !== graded.albedo.ch[3]!.d[i]) moved++;
     expect(moved).toBe(0);

@@ -7,7 +7,7 @@
 
 import { writeFileSync } from 'node:fs';
 import type { BarkNumbers } from './bark';
-import { apart, type AtlasColour, type CrownColours, type FoliageColour, lab, words } from './colour';
+import { apart, type AtlasColour, type CrownColours, type FoliageColour, lab, type RGB, words } from './colour';
 import { correlation, luminance, type Picture, type Plane, resizePlane } from './image';
 import { readingWords } from './maps';
 import type { LeafNumbers } from './leaf';
@@ -134,6 +134,17 @@ export function normalColour(pic: Picture): number {
     return sum / r.d.length;
 }
 
+/**
+ * How alike the red and the green of a picture given as a normal map are (correlation, 0 to 1). Red and green are
+ * the surface's slope across and its slope up: two measures that share little on bark (0.26 to 0.41 in the generated
+ * normals taken in so far). A generator that writes the colour picture's brightness into every channel gives a
+ * picture that looks like a normal map and has one measure in both (0.78 for the young pine's, 2026-12-13).
+ */
+export function normalSameSlopes(pic: Picture): number {
+    if (pic.ch.length < 3) return 1;
+    return Math.abs(correlation(pic.ch[0]!, pic.ch[1]!));
+}
+
 export interface BarkFacts {
     numbers: BarkNumbers;
     /** Which of the written tiles this report is for. */
@@ -144,6 +155,8 @@ export interface BarkFacts {
     albedoRange: [number, number];
     /** Given as a normal map: how blue it is (see normalColour). */
     normalColour: number | null;
+    /** Given as a normal map: how alike its red and green are (see normalSameSlopes). */
+    normalSameSlopes?: number | null;
     /** Grey maps that came with the source, each with its likeness to the colour picture. */
     greyMaps: { name: string; likeness: number }[];
     provenance: Provenance;
@@ -166,6 +179,10 @@ export function barkChecks(f: BarkFacts): CheckReport {
     c.push(under('seam-down', 'difference across the cut seam, top to bottom', n.seam.down.cut, 0.25, 0.4, 'the seam may show: look at the tile repeated'));
     if (f.normalColour !== null) {
         c.push(over('normal-is-a-normal-map', 'the normal picture is mostly blue, as a normal map is', f.normalColour, 0.25, 0.1, 'the picture given as a normal map is grey or a colour picture: leave --normal out (the height then comes from the colour\'s cracks) or have it made again'));
+    }
+    if (f.normalSameSlopes !== undefined && f.normalSameSlopes !== null) {
+        c.push(under('normal-two-slopes', 'how alike the normal picture\'s red and green are (two slopes of one surface share little)', f.normalSameSlopes, 0.5, 0.6,
+            'red and green hold the same picture: brightness written into both, not the slope across and the slope up. The height would lean on a relief that is not there: run without --normal (the height then comes from the colour alone), or have the normal made again'));
     }
     if (n.normal.unitErrorBefore !== null) {
         c.push({
@@ -333,7 +350,7 @@ export function atlasChecks(sprites: { id: string; leaves: number; cover: number
  * The crown as the tree lab renders it with the installed atlas, against the species' target (crown.ts). `black` is
  * the same view with the atlas painted black: what the lab's leaf material adds whatever the atlas' colour.
  */
-export function crownChecks(name: string, target: FoliageColour, crown: CrownColours, bough: CrownColours, black: CrownColours): CheckReport {
+export function crownChecks(name: string, target: FoliageColour, crown: CrownColours, bough: CrownColours, black: CrownColours, tint?: { lab?: RGB; species?: RGB }): CheckReport {
     const sheen = 'the lab\'s leaf material adds this whatever the atlas\' colour: the sky mirrored in every card. It is not the atlas, not its roughness map, and not the species\' leafSheen (at 0 the black atlas rendered 45 where it renders 47 at 1, 2026-12-13): what is left is in the Tree Tool leaf shader (scripts/engine-unity.ts), most likely its reflection at a glancing angle';
     const floor = lab(black.shaded)[0] - lab(target.crown.shaded)[0];
     // most of the shade's light is there with a black atlas too: the shade is the lab's, not the atlas'
@@ -349,6 +366,16 @@ export function crownChecks(name: string, target: FoliageColour, crown: CrownCol
         under('bough-bluer', 'the same on a bough from 4 m', bough.bluer, 0.05, 0.15, 'pale blue tips or teal needles close up'),
         under('lab-adds', `an atlas painted black renders ${words(black.all)} (lit ${words(black.lit)}, shaded ${words(black.shaded)}): L* over the target's shade`, floor, 4, 1000, sheen),
     ];
+    if (tint) {
+        // the lab's leaf material must multiply the atlas by the species' tint and nothing else: a default tint in a
+        // player moves every crown, and a target measured through it is wrong by that much
+        const want = tint.species ?? [1, 1, 1];
+        const off = tint.lab ? Math.max(...tint.lab.map((v, i) => Math.abs(v - want[i]!))) : -1;
+        c.unshift(tint.lab
+            ? under('lab-tint', `the lab's leaf material tints the atlas by ${tint.lab.join(', ')}; the species states ${tint.species ? tint.species.join(', ') : 'none (white)'}: largest difference`, off, 0.01, 0.01,
+                'this player draws the leaves through a tint the species does not state (a player built before the leaf\'s fallback tint 0.86, 0.86, 0.84 went, 2026-12-13, or a new default): every colour above is moved by it. Build the player again (scripts/lab-app/build.ts --player) and run this again')
+            : { id: 'lab-tint', what: 'the tint of the lab\'s leaf material', value: 'not reported', limit: 'the lab\'s /print names _Tint of the leaves', verdict: 'warn', note: 'the player did not say what tint its leaf material has: a default tint would move every colour above' });
+    }
     const verdict: Verdict = c.some((x) => x.verdict === 'fail') ? 'fail' : c.some((x) => x.verdict === 'warn') ? 'warn' : 'pass';
     return {
         kind: 'crown', name, verdict, checks: c,

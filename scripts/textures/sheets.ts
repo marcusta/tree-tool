@@ -321,12 +321,12 @@ export const SHEETS: Sheet[] = [
         }],
         arrangement: 'needle pairs all round the shoot in a dense spiral, the last two or three years\' needles kept', rules: 'pine',
         colour: {
-            albedo: [47, 59, 33],
+            albedo: [39, 49, 26],
             crown: { lit: [62, 64, 55], shaded: [20, 19, 13] },
             lab: { preset: 'windswept', seed: 1 },
             from: 'Crown: Marcus\'s picture of pine/windswept on Omberg in GSPro (2026-12-13), the lightest and the darkest 30 % of its foliage. '
                 + 'Albedo: the needle atlas that course draws the tree with (linear mean of its needles 60, 70, 38) under the two tints of the course\'s leaf material '
-                + '(0.66, 0.73, 0.76 and 0.74, 0.75, 0.76) is 39, 50, 26; divided by the Tree Tool leaf shader\'s own tint (0.86, 0.86, 0.84) that is the atlas\' mean. '
+                + '(0.66, 0.73, 0.76 and 0.74, 0.75, 0.76) is 39, 49, 26: the needles\' base colour on the course, and here the atlas\' mean, the species stating no leaf tint. '
                 + 'The needle picture\'s own blue-grey-green is the studio\'s and the generator\'s: the crown is graded to this.',
         },
         reference: 'One shoot end of a Scots pine (Pinus sylvestris), 15 cm long, with its needle pairs standing all round the twig',

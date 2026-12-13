@@ -1,7 +1,7 @@
 // The colour of foliage: what a species' crown must show, and the measures that hold an atlas and a render to it.
 //
-// A species sheet states the target (sheets.ts `colour`): the atlas' own mean, and the crown as a picture shows it,
-// its lit and its shaded part. Three things are measured against it:
+// A species sheet states the target (sheets.ts `colour`): the foliage's base colour (the atlas' mean under the
+// species' leaf tint), and the crown as a picture shows it, its lit and its shaded part. Three things are measured against it:
 //   - an atlas' drawn pixels (`atlasColour`): at the atlas' build and again at install;
 //   - a picture of the tree against sky (`crownColours`): the tree lab's render (crown.ts) and the reference picture;
 //   - how far two colours are apart (`apart`): CIE L*a*b* distance, where 2 is about the least the eye tells side by
@@ -17,7 +17,11 @@ export type RGB = [number, number, number];
 
 /** A species' foliage colour (sheets.ts). Colours are sRGB, 0 to 255. */
 export interface FoliageColour {
-    /** The atlas' mean: the mean of its drawn pixels, taken in linear light. Tufts are graded to it. */
+    /**
+     * The foliage's base colour: the atlas' mean (its drawn pixels, in linear light) times the species' `leafTint` in
+     * the generator's species.json. A species that states no tint is drawn with the atlas as it is, and this is the
+     * atlas' mean. Tufts are graded to it (`untinted`).
+     */
     albedo: RGB;
     /** The crown in a picture under a high sun: the lightest 30 % of its foliage and the darkest 30 %. */
     crown: { lit: RGB; shaded: RGB };
@@ -32,6 +36,16 @@ export const toSrgb = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v <= 0.0
 
 const linear = (c: RGB): RGB => [toLinear(c[0] / 255), toLinear(c[1] / 255), toLinear(c[2] / 255)];
 const code = (l: number[]): RGB => [Math.round(toSrgb(l[0]!) * 2550) / 10, Math.round(toSrgb(l[1]!) * 2550) / 10, Math.round(toSrgb(l[2]!) * 2550) / 10];
+
+/**
+ * What an atlas' mean must be for the foliage to have `albedo` under a tint. A tint is a Unity material colour: sRGB
+ * values, 0 to 1, multiplied in linear light.
+ */
+export function untinted(albedo: RGB, tint?: RGB): RGB {
+    if (!tint) return albedo;
+    const l = linear(albedo);
+    return code([l[0] / toLinear(tint[0]), l[1] / toLinear(tint[1]), l[2] / toLinear(tint[2])]);
+}
 
 /** CIE L*a*b* (D65) of an sRGB colour. */
 export function lab(c: RGB): RGB {

@@ -12,8 +12,8 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { ageSeries } from './ages';
 import { barkIntake, type BarkSet, writeBarkSet } from './bark';
-import { atlasChecks, barkChecks, type CheckReport, checkLines, colourChecks, greyCopy, leafChecks, normalColour, type Provenance, writeCheck } from './check';
-import { atlasColour, words } from './colour';
+import { atlasChecks, barkChecks, type CheckReport, checkLines, colourChecks, greyCopy, leafChecks, normalColour, normalSameSlopes, type Provenance, writeCheck } from './check';
+import { atlasColour, type FoliageColour, type RGB, untinted, words } from './colour';
 import { crownInLab } from './crown';
 import { contactSheet, cropPlane, type Picture, type Plane, readPicture, resizePicture, writePng } from './image';
 import { readingWords } from './maps';
@@ -146,6 +146,7 @@ function bark(a: Args): boolean {
             plateWidthMetres: n.plateWidthMetres,
             albedoRange: range,
             normalColour: normal ? normalColour(normal) : null,
+            normalSameSlopes: normal ? normalSameSlopes(normal) : null,
             greyMaps,
             provenance: p,
         });
@@ -257,7 +258,7 @@ function spray(a: Args): boolean {
     const dir = resolve(a.flags.out);
     mkdirSync(dir, { recursive: true });
     // the species' colour target, when its sheet states one: a tuft atlas is graded to it, every atlas is checked against it
-    const target = SHEETS.find((s) => s.id === p.species?.id)?.colour;
+    const { target } = atlasTarget(p.species?.id);
     let atlas: SprayAtlas;
     if (name in TUFTS) {
         // needle tufts: branchlets built out of bundles (tuft.ts)
@@ -292,13 +293,34 @@ function spray(a: Args): boolean {
     return report(dir, r, 'atlas');
 }
 
+/** The species' `leafTint` in the generator's settings (read as data): what the leaf material multiplies the atlas by. Unset: the atlas as it is. */
+function leafTint(id: string | undefined): RGB | undefined {
+    if (!id) return undefined;
+    try {
+        const all = JSON.parse(readFileSync(join(import.meta.dir, '..', '..', 'packages', 'trees', 'species.json'), 'utf8')) as { species: Record<string, { leafTint?: number[] }> };
+        const t = all.species[id]?.leafTint;
+        return t?.length === 3 ? [t[0]!, t[1]!, t[2]!] : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** A species' colour target as its atlas must hold it: the stated albedo with the species' leaf tint taken out. */
+function atlasTarget(id: string | undefined): { target?: FoliageColour; tint?: RGB } {
+    const stated = SHEETS.find((s) => s.id === id)?.colour;
+    const tint = leafTint(id);
+    if (!stated) return { tint };
+    if (tint) console.log(`colour: the species states a leaf tint ${tint.join(', ')}: for the foliage's ${words(stated.albedo)} the atlas' mean is to be ${words(untinted(stated.albedo, tint))}`);
+    return { target: { ...stated, albedo: untinted(stated.albedo, tint) }, tint };
+}
+
 /** The pictures the tree lab draws a species from, written out of an atlas and one or two bark sets (install.ts). */
 function install(a: Args): void {
     const id = a._[1];
     if (!id || !a.flags.atlas || !a.flags.bark || !a.flags.out) throw new Error('install <species id> --atlas <atlas folder> --bark <bark set> --out <models folder> [--trunk <across>x<up> [--bark-upper <bark set>]]');
     const lower = readBarkSet(resolve(a.flags.bark));
     // the gate: an atlas off the species' colour target is not installed; a species without a target is, with a warning
-    const target = SHEETS.find((s) => s.id === id)?.colour;
+    const { target, tint } = atlasTarget(id);
     const measured = atlasColour(readPicture(join(resolve(a.flags.atlas), 'albedo.png')), target?.albedo);
     const colour = colourChecks(measured, target);
     for (const k of colour) console.log(`${k.verdict.toUpperCase().padEnd(4)} ${k.what}: ${k.value} (${k.limit})${k.note ? `\n     ${k.note}` : ''}`);
@@ -309,7 +331,7 @@ function install(a: Args): void {
         license: 'CC0-1.0',
         madeBy: 'scripts/textures/intake.ts install',
         leaves: { atlas: atlasJson.name, rules: atlasJson.rules, source: atlasJson.source },
-        colour: { mean: measured.mean, ...(target ? { target: target.albedo, crown: target.crown, from: target.from } : { target: null }), checks: colour.map((k) => ({ id: k.id, value: k.value, verdict: k.verdict })) },
+        colour: { mean: measured.mean, leafTint: tint ?? null, ...(target ? { target: target.albedo, crown: target.crown, from: target.from } : { target: null }), checks: colour.map((k) => ({ id: k.id, value: k.value, verdict: k.verdict })) },
         bark: { set: lower.json.name, source: lower.json.source },
     };
     let bark = lower as ReturnType<typeof readBarkSet> | ReturnType<typeof trunkPicture>;
@@ -349,6 +371,7 @@ async function crown(a: Args): Promise<boolean> {
     const box = a.flags.box?.split(',').map(Number) as [number, number, number, number] | undefined;
     const res = await crownInLab({
         species: id, target, app: resolve(a.flags.app), models, out,
+        ...(leafTint(id) ? { tint: leafTint(id)! } : {}),
         ...(a.flags.port ? { port: num(a, 'port') } : {}),
         ...(a.flags.reference ? { reference: { file: resolve(a.flags.reference), box } } : {}),
     });

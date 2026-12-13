@@ -9,7 +9,7 @@
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type CheckReport, crownChecks } from './check';
-import { type CrownColours, crownColours, type FoliageColour, minus } from './colour';
+import { type CrownColours, crownColours, type FoliageColour, minus, type RGB } from './colour';
 import { type Picture, readPicture, resizePicture, writePng } from './image';
 import { strip } from './render';
 
@@ -28,6 +28,8 @@ export interface CrownRun {
     models: string;
     out: string;
     port?: number;
+    /** The species' `leafTint` in the generator's species.json; unset when it states none. The lab's leaf material must have this tint and no other. */
+    tint?: RGB;
     /** A picture of the crown the target was measured in, for the sheet; `box` is where the crown is in it. */
     reference?: { file: string; box?: [number, number, number, number] };
 }
@@ -107,6 +109,13 @@ export async function crownInLab(run: CrownRun): Promise<CrownResult> {
             return out;
         };
         const lit = await shoot('');
+        // what the leaf material really multiplies the atlas by, as the player reports its materials
+        let labTint: RGB | undefined;
+        try {
+            const printed = await (await fetch(`${base}/print`, { signal: AbortSignal.timeout(20_000) })).text();
+            const m = /material leaves[^"]*?_Tint=([\d.]+),([\d.]+),([\d.]+)/.exec(printed);
+            if (m) labTint = [Number(m[1]), Number(m[2]), Number(m[3])];
+        } catch { /* a player without /print: the check says so */ }
         const atlas = readPicture(atlasFile);
         for (let k = 0; k < 3; k++) atlas.ch[k]!.d.fill(0);
         writePng(join(mine, `${run.species}.png`), atlas);
@@ -128,12 +137,12 @@ export async function crownInLab(run: CrownRun): Promise<CrownResult> {
         const sheet = join(run.out, 'crown.png');
         writePng(sheet, strip(cells.map((p) => fit(p, 720))));
         files.push(sheet);
-        const report = crownChecks(`${run.species}/${run.target.lab.preset}`, run.target, crown, bough, black);
+        const report = crownChecks(`${run.species}/${run.target.lab.preset}`, run.target, crown, bough, black, { lab: labTint, species: run.tint });
         report.sheet = {
             file: 'crown.png',
             cells: [...(run.reference ? ['the reference picture'] : []), 'the lab\'s crown', 'the same with the black render taken away: the atlas\' own colour in the lab\'s light', 'the atlas painted black: what the lab\'s leaf material adds', 'a bough from 4 m', 'the bough with the black render taken away'],
         };
-        writeFileSync(join(run.out, 'crown-check.json'), JSON.stringify({ ...report, target: run.target, measured: { crown, bough, black, own, ...(reference ? { reference } : {}) }, app: run.app, recipe }, null, 2) + '\n');
+        writeFileSync(join(run.out, 'crown-check.json'), JSON.stringify({ ...report, target: run.target, measured: { crown, bough, black, own, ...(reference ? { reference } : {}) }, leafTint: { lab: labTint ?? null, species: run.tint ?? null }, app: run.app, recipe }, null, 2) + '\n');
         files.push(join(run.out, 'crown-check.json'));
         return { report, crown, bough, black, own, reference, files };
     } finally {
