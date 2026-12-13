@@ -37,7 +37,8 @@ On a fresh clone, Mac or Windows, when Marcus asks for the lab app ("bygg treela
    - **Bun** missing: `curl -fsSL https://bun.sh/install | bash` (macOS), `powershell -c "irm bun.sh/install.ps1 | iex"`
      (Windows); then a new shell.
    - **packages**: `bun install` in the repo.
-   - **pictures**: clone `https://github.com/marcusta/tree-tool-models` beside this repo (`../tree-tool-models`).
+   - **pictures**: clone `https://github.com/marcusta/tree-tool-models` beside this repo (`../tree-tool-models`); its
+     `models/pine` and `models/park-broadleaf` are the species' pictures the lab draws with.
    - **Unity**: Unity Hub first (macOS: `brew install --cask unity-hub`, or https://unity.com/download). Marcus signs in
      and activates a licence in the Hub himself: ask him, never enter his account. Then run the install command the
      check prints (the project's exact version, from `treelab/ProjectSettings/ProjectVersion.txt`). The editor builds a
