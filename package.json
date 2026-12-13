@@ -2,6 +2,7 @@
     "name": "tree-tool",
     "private": true,
     "type": "module",
+    "packageManager": "bun@1.4.5",
     "workspaces": [
         "packages/*",
         "app"
@@ -11,7 +12,7 @@
         "build": "cd app && bunx vite build",
         "preview": "cd app && bunx vite preview",
         "test": "bun test packages --timeout 60000",
-        "typecheck": "tsc --noEmit -p . && cd packages/trees && bun run build",
+        "typecheck": "bun check && cd packages/trees && bun run build",
         "package": "bun scripts/package.ts",
         "engine": "bun scripts/engine.ts",
         "build:package": "cd packages/trees && bun run build",
@@ -22,7 +23,7 @@
     },
     "devDependencies": {
         "@types/bun": "^1",
-        "typescript": "^5.9.3",
+        "typescript": "^7.0.2",
         "vite": "^7.3.1"
     }
 }
