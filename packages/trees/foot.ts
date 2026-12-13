@@ -27,6 +27,12 @@ export interface FootParams {
     /** The part of a root's gain that comes in the last hand's breadth above the ground line, where the top of the
      *  root runs out into the soil. 0 = the buttress meets the ground at its own slope. */
     toe: number;
+    /** How high the toe reaches, in stem diameters at breast height (it fades by 1/e there): higher, and a root's
+     *  top runs out over the ground in a longer, flatter slope. Default TOE_HEIGHT. */
+    toeHeight?: number;
+    /** 0..1: each root runs on out along the ground as a tapering root of its own and sinks into it (the generator's
+     *  surface roots, from the lobes' places and strengths), this much of it above the soil. 0 = none. */
+    roots?: number;
     /** 0..1: how unlike the roots are in strength, thickness, height and spacing. */
     uneven: number;
     /** Variation between trees in overall spread, height and dominance of the taller shoulders. */
@@ -52,7 +58,9 @@ export interface FootLobe {
 
 export interface Foot { lobes: FootLobe[]; topM: number; amount: number; swell: number; ribs: number; sinkM: number;
     /** The toe's part of a root's gain, and the height it fades by 1/e in, metres. */
-    toe: number; toeM: number; fluting: number; exposure: number }
+    toe: number; toeM: number; fluting: number; exposure: number;
+    /** FootParams.roots. */
+    roots: number }
 
 /** A buttress in profile: its crest's gain is t^PROFILE, t running from 0 where it leaves the stem to 1 at the ground
  *  line (and on past 1 below it). Above 1 the crest is tangent to the stem at its top and steepens all the way down,
@@ -116,7 +124,7 @@ export function growFoot(p: FootParams, dbhM: number, rand: () => number, flutin
         lobe.topM *= lift * (1 - 0.35 * variation * (1 - lobe.k));
         lobe.lean *= 1 + variation;
     }
-    return { lobes, topM, fluting, exposure: Math.max(0, Math.min(1, exposure)), amount: p.amount * (1 + 0.18 * spread), swell: p.swell * (1 + 0.28 * spread), ribs: p.ribs, sinkM: Math.max(0, p.sinkM), toe: Math.max(0, Math.min(0.8, p.toe)), toeM: TOE_HEIGHT * dbhM };
+    return { lobes, topM, fluting, exposure: Math.max(0, Math.min(1, exposure)), amount: p.amount * (1 + 0.18 * spread), swell: p.swell * (1 + 0.28 * spread), ribs: p.ribs, sinkM: Math.max(0, p.sinkM), toe: Math.max(0, Math.min(0.8, p.toe)), toeM: (p.toeHeight ?? TOE_HEIGHT) * dbhM, roots: Math.max(0, Math.min(1, p.roots ?? 0)) };
 }
 
 /** One root at a height: a round tube of radius `rho` with its axis `c` from the stem's (both as parts of the stem's

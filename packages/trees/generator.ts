@@ -378,7 +378,7 @@ export const DEFAULT_PARAMS: TreeParams = {
     bark: { size: 1, variation: 0, normalScale: 1, parallax: 0.025, tileM: 0 },
     heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stubs: 2, stemTipRadiusM: 0.03, stemEndsAt: 1,
     flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0, rough: 0, irregular: 0, rootReach: 0, rootExposure: 0, fluting: 0 },
-    foot: { lobes: 0, heightDbh: 0.9, amount: 0.5, swell: 0.12, toe: 0.35, uneven: 1, variation: 0, ribs: 0.04, sinkM: 0.3 },
+    foot: { lobes: 0, heightDbh: 0.9, amount: 0.5, swell: 0.12, toe: 0.35, toeHeight: 0.12, roots: 0, uneven: 1, variation: 0, ribs: 0.04, sinkM: 0.3 },
     stemTaper: { amount: 0.78, power: 1.15, butt: 0.45 },
     stemRelief: { amountM: 0, sizeM: 0.12, toM: 2.5 },
     crownForm: 'tiered', crownSlopeDeg: 0, barkTopV: 1, stemPath: [], guideWanderM: 0, guideSpread: 0, guideReachM: 0, boughWeld: 0, boughGuides: [],
@@ -2635,6 +2635,8 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         seamTubes.set(sk.trunk, stem); seamGroups.push([stem]);
     }
     if (!foot && !joined && closeUp && exposure > 0) surfaceRoots(mb, sk, exposure, tile);
+    // the foot by rule's roots running on out along the ground, from its lobes
+    if (foot && closeUp && foot.roots > 0) surfaceRoots(mb, { ...sk, ridges: foot.lobes.map(L => ({ az: L.az, k: L.k })) }, foot.roots, tile);
     noteWood(sk.trunk, 0, stemEnds);
     // only the limbs are rounded between their points: on thin wood a bend shows little and costs as much
     const groups: [Branch[], number, boolean, number][] = [[sk.limbs, lod.limb, false, lod.smooth ?? 0], [sk.stubs, lod.limb, false, 0], [sk.sides, lod.side, true, 0], [sk.twigs, lod.twig, false, 0]];

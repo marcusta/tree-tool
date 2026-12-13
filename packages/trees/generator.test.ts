@@ -445,6 +445,9 @@ test('the young pine\'s stem: 6.5 to 8.5 m, 20 to 25 cm at breast height, a foot
         // stout for its height, as an open-grown pine: under 35 diameters tall; the foot no higher than a stem diameter
         expect(top[2] / dbh).toBeLessThan(35);
         expect(sk.foot!.topM).toBeLessThan(dbh);
+        // the roots run on out along the ground and into it: wood beyond the foot's own reach, at the nearest level only
+        const reachOf = (mm: TreeMesh): number => { let r = 0; for (let i = 0; i < mm.positions.length / 3; i++) if (Math.abs(mm.positions[i * 3 + 2]!) < 0.05) r = Math.max(r, Math.hypot(mm.positions[i * 3]!, mm.positions[i * 3 + 1]!)); return r; };
+        expect(reachOf(m)).toBeGreaterThan(1.5 * reachOf(tree.lods[1]!));
         // the relief: the nearest level's outline is uneven to 2.5 m, the far levels' round
         const far = generateTree({ ...p, stemRelief: { ...p.stemRelief, amountM: 0 } }, materials, seed, lods);
         expect(far.lods[1]!.positions).toEqual(tree.lods[1]!.positions);
