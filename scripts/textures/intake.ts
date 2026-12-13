@@ -5,7 +5,7 @@
 //   bun scripts/textures/intake.ts leaf  <picture> --length <m> --out <dir> [...]
 //   bun scripts/textures/intake.ts spray <leaf set dir>... --rules <name|file> --out <dir> [...]
 //   bun scripts/textures/intake.ts install <species> --atlas <dir> --bark <dir> --out <models folder> [...]
-//   bun scripts/textures/intake.ts crown <species> --app <TreeLab.exe> [--models <folder>] [--out <dir>] [--reference <picture> [--box x0,y0,x1,y1]]
+//   bun scripts/textures/intake.ts crown <species> --app <lab build folder | TreeLab.exe | TreeLab.app> [--models <folder>] [--out <dir>] [--reference <picture> [--box x0,y0,x1,y1]]
 //   bun scripts/textures/intake.ts stand-in <oak|ovate> --out <file>
 
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -437,13 +437,13 @@ function install(a: Args): void {
     }
     const files = installLab(resolve(a.flags.out), { id, atlas: resolve(a.flags.atlas), bark, about });
     console.log(`wrote ${files.length} files to ${join(resolve(a.flags.out), id)}: ${files.join(', ')}`);
-    if (target) console.log(`next: the crown in the tree lab, which is what a person sees: bun scripts/textures/intake.ts crown ${id} --app <TreeLab.exe of an up-to-date build>`);
+    if (target) console.log(`next: the crown in the tree lab, which is what a person sees: bun scripts/textures/intake.ts crown ${id} --app <the folder of an up-to-date lab build>`);
 }
 
 /** The installed pictures drawn by the tree lab and held against the species' crown colour (crown.ts). Fails loudly: this is the gate. */
 async function crown(a: Args): Promise<boolean> {
     const id = a._[1];
-    if (!id || !a.flags.app) throw new Error('crown <species id> --app <TreeLab.exe> [--models <folder>] [--out <dir>] [--port <n>] [--reference <picture> [--box x0,y0,x1,y1]]');
+    if (!id || !a.flags.app) throw new Error('crown <species id> --app <lab build folder | TreeLab.exe | TreeLab.app> [--models <folder>] [--out <dir>] [--port <n>] [--reference <picture> [--box x0,y0,x1,y1]]');
     const target = SHEETS.find((s) => s.id === id)?.colour;
     if (!target) throw new Error(`the ${id} sheet states no colour (sheets.ts \`colour\`): there is nothing to hold its crown against`);
     const models = resolve(a.flags.models ?? join(import.meta.dir, '..', '..', '..', 'tree-tool-models', 'models'));

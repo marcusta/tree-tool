@@ -14,7 +14,7 @@ bun scripts/textures/intake.ts bark  <colour> [--normal <file>] --picture-width 
 bun scripts/textures/intake.ts leaf  <picture> --length <m> --out <dir> [...]
 bun scripts/textures/intake.ts spray <leaf set dir>... --rules <oak|beech|maple|ash|pine|file.json> --out <dir> [...]
 bun scripts/textures/intake.ts install <species id> --atlas <atlas dir> --bark <bark set dir> --out <models dir> [...]
-bun scripts/textures/intake.ts crown <species id> --app <TreeLab.exe> [--reference <picture> --box x0,y0,x1,y1]
+bun scripts/textures/intake.ts crown <species id> --app <lab build folder, TreeLab.exe or TreeLab.app> [--reference <picture> --box x0,y0,x1,y1]
 bun scripts/textures/intake.ts stand-in <oak|ovate> --out <file>
 bun test scripts/textures
 ```
@@ -194,8 +194,10 @@ A new target: measure a picture of the tree where it looks right (`crown --refer
 
 ```
 bun scripts/lab-app/build.ts --refresh --out <your copy of the player>
-bun scripts/textures/intake.ts crown pine --app <your copy>/TreeLab.exe --reference <the target picture> --box 60,60,910,600
+bun scripts/textures/intake.ts crown pine --app <your copy> --reference <the target picture> --box 60,60,910,600
 ```
+
+`--app` names a build's folder, `TreeLab.exe`, or `TreeLab.app` on a Mac. Without `--out`, `build.ts` writes the player to `treelab/Builds/TreeLab/` in the repo; a copy of your own keeps a running lab out of the way.
 
 Starts that player on its own port, without a window, on a copy of the species' installed pictures (`--models`, default `../tree-tool-models/models`), draws the sheet's preset with the wind off, and takes two pictures: the crown from the ground with the sun behind the left shoulder, and a bough from 4 m. Then it paints its copy of the atlas black and takes both again. It writes `crown.png` (reference, crown, crown minus black, black, bough, bough minus black) and `crown-check.json` to `out/crown/<id>/`, and closes the player. Exit code 3 on a fail.
 

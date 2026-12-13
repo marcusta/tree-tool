@@ -6,8 +6,9 @@
 // lab somebody has open is left alone. Two renders of each view: with the installed atlas, and with the atlas painted
 // black, which shows what the lab's leaf material adds whatever the atlas' colour.
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { playerIn, playerProgram } from '../lab-app/platform';
 import { type CheckReport, crownChecks } from './check';
 import { type CrownColours, crownColours, type FoliageColour, minus, type RGB } from './colour';
 import { type Picture, readPicture, resizePicture, writePng } from './image';
@@ -22,7 +23,7 @@ const SUN: [number, number] = [0.643, -0.766];
 export interface CrownRun {
     species: string;
     target: FoliageColour;
-    /** TreeLab.exe of a lab build that is up to date (scripts/lab-app/build.ts --refresh). */
+    /** A lab build that is up to date (scripts/lab-app/build.ts --refresh): its folder, TreeLab.exe, or TreeLab.app on a Mac. */
     app: string;
     /** The picture library: `<models>/<species>/` holds the installed pictures. */
     models: string;
@@ -58,13 +59,27 @@ export function crownViews(heightM: number): Record<'crown' | 'bough', { eye: nu
     };
 }
 
+/**
+ * The file to start for `--app`: a build's folder (the player in it), TreeLab.exe, or TreeLab.app, whose program
+ * lies inside it. build.ts writes the player to `treelab/Builds/TreeLab/` in the repo, or to its `--out`.
+ */
+export function labProgram(app: string): string {
+    const none = `no tree lab app at ${app}: --app names a build's folder, TreeLab.exe or TreeLab.app (bun scripts/lab-app/build.ts builds treelab/Builds/TreeLab/; scripts/lab-app/README.md)`;
+    if (!existsSync(app)) throw new Error(none);
+    const player = statSync(app).isDirectory() && !app.endsWith('.app') ? playerIn(app) : app;
+    if (!player) throw new Error(none);
+    const program = playerProgram(player);
+    if (!existsSync(program)) throw new Error(`${player} holds no program at ${program}`);
+    return program;
+}
+
 export async function crownInLab(run: CrownRun): Promise<CrownResult> {
     const port = run.port ?? 5199;
     const base = `http://127.0.0.1:${port}`;
     const from = join(run.models, run.species);
     const atlasFile = join(from, `${run.species}.png`);
     if (!existsSync(atlasFile)) throw new Error(`no installed atlas ${atlasFile}`);
-    if (!existsSync(run.app)) throw new Error(`no tree lab app ${run.app} (--app names TreeLab.exe of a build; scripts/lab-app/README.md)`);
+    const program = labProgram(run.app);
     try {
         if ((await fetch(`${base}/status`, { signal: AbortSignal.timeout(800) })).ok) throw new Error(`port ${port} is taken`);
     } catch (e) {
@@ -82,7 +97,7 @@ export async function crownInLab(run: CrownRun): Promise<CrownResult> {
         if (!j.ok) throw new Error(`the tree lab app refused ${route}: ${j.error ?? JSON.stringify(j).slice(0, 300)}`);
         return j;
     };
-    const app = Bun.spawn([run.app, '-batchmode', '-treelab-port', String(port), '-treelab-textures', lib.replace(/\\/g, '/'), '-logFile', join(run.out, 'TreeLab.log')], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
+    const app = Bun.spawn([program, '-batchmode', '-treelab-port', String(port), '-treelab-textures', lib.replace(/\\/g, '/'), '-logFile', join(run.out, 'TreeLab.log')], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
     const files: string[] = [];
     try {
         const t0 = performance.now();
