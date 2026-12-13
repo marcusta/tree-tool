@@ -27,7 +27,7 @@ namespace TreeTool.LabApp
     [Serializable] public class ShotSet
     {
         public string name; public bool woodOnly; public int lod = -1; public float sunScale = 1f, skyScale = 1f; public bool sunShadows = true;
-        public float near = 0.1f; public bool hideGround, still; public Prop[] leafProps; public Shot[] shots;
+        public float near = 0.1f; public bool hideGround, still; public Prop[] leafProps, barkProps; public Shot[] shots;
         // the lab's height fog off for these shots (lab-sets.json fog: false)
         public bool noFog;
         // no bloom for these shots (lab-sets.json bloom: false): the default profile's bloom glows the sky over a dark crown
@@ -39,7 +39,7 @@ namespace TreeTool.LabApp
     }
     // scripts/unity/Editor/TreeToolBuilder.cs' TreeConfig, the pictures by full path
     [Serializable] public class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; public float skyReflection = -1; }
-    [Serializable] public class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion, crownShade, crownBaseM; }
+    [Serializable] public class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion, crownShade, crownBaseM; public float skyReflection = -1; }
     [Serializable] public class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; }
     [Serializable] public class TreeConfig { public string name; public float heightM, trunkRadiusM; public float[] lodEndM; public LeafFiles leaves; public BarkFiles bark; }
     // what stands beside the tree for scale (scripts/lab-scale.ts): forward is the way the reader looks
@@ -208,6 +208,7 @@ namespace TreeTool.LabApp
                 if (!originals.TryGetValue(r.GetInstanceID(), out var mats)) originals[r.GetInstanceID()] = mats = r.sharedMaterials;
                 mats = (Material[])mats.Clone();
                 if (set.leafProps != null && set.leafProps.Length > 0 && mats.Length > 1) mats[1] = Copy(mats[1], "lab", m => Put(m, set.leafProps));
+                if (set.barkProps != null && set.barkProps.Length > 0 && mats.Length > 0) mats[0] = Copy(mats[0], "lab", m => Put(m, set.barkProps));
                 if (set.still) for (var i = 0; i < mats.Length; i++) mats[i] = Copy(mats[i], "still", m => m.SetFloat("_WindStrength", 0f));
                 r.sharedMaterials = set.woodOnly ? new[] { mats[0] } : mats;
             }

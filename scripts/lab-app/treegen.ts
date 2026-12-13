@@ -165,20 +165,28 @@ function requireDrawable(speciesId: string) {
         `Species that can be drawn: ${can.join(', ') || 'none'}.`);
 }
 
-function pictures(speciesId: string): Record<keyof typeof REQUIRED, string> & Partial<Record<keyof typeof OPTIONAL, string>> {
+/** The pictures by role, with a preset's bark set (bark.set, '' = the species' own): <id>-bark-<set>.jpg, -normal.jpg,
+ *  -rough.png and the optional -ao.jpg, -height.png in place of <id>-bark*. A set whose required files are missing stops
+ *  the request with their names; nothing falls back to the species' own bark. */
+function pictures(speciesId: string, barkSet = ''): Record<keyof typeof REQUIRED, string> & Partial<Record<keyof typeof OPTIONAL, string>> {
     requireDrawable(speciesId);
     const dir = path.join(modelsDir(), speciesId), out: Record<string, string> = {};
+    const tailOf = (key: string, tail: string) => barkSet && key.startsWith('bark') ? tail.replace('-bark', `-bark-${barkSet}`) : tail;
+    const missing: string[] = [];
     for (const [key, tail] of Object.entries({ ...REQUIRED, ...OPTIONAL })) {
-        const file = path.join(dir, speciesId + tail);
+        const file = path.join(dir, speciesId + tailOf(key, tail));
         if (existsSync(file)) out[key] = file.replace(/\\/g, '/');
+        else if (key in REQUIRED) missing.push(path.basename(file));
     }
+    if (missing.length) throw Error(`The preset's bark set '${barkSet}' of ${speciesId} has no ${missing.join(', ')} in ${dir.replace(/\\/g, '/')}.`);
     return out as ReturnType<typeof pictures>;
 }
 
 /** As engine.ts' `config` (tree.json), the pictures by full path. */
 function materialConfig(tree: LinkTree) {
-    const sp = species(tree.recipe.species), f = pictures(tree.recipe.species);
+    const sp = species(tree.recipe.species);
     const params = presetParams(tree.recipe.species, tree.recipe.preset);
+    const f = pictures(tree.recipe.species, (params.bark as { set?: string }).set ?? '');
     for (const [key, v] of Object.entries(tree.recipe.set)) { const keys = key.split('.'), last = keys.pop()!; (keys.reduce<any>((o, k) => o[k], params))[last] = v; }
     const { normalScale, parallax } = params.bark;
     return {

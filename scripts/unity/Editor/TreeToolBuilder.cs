@@ -27,7 +27,7 @@ namespace TreeTool.EditorTools
     // crownShade: the leaf shader's Crown Shade, 0..1 (-1 = not given: the shader's own)
     [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; public float skyReflection = -1; }
     // New exports flag explicit zeros for relief and parallax. Older files use zero for an absent value.
-    [Serializable] class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion, crownShade, crownBaseM; }
+    [Serializable] class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion, crownShade, crownBaseM; public float skyReflection = -1; }
     [Serializable] class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; }
     [Serializable] class TreeConfig
     {
@@ -156,6 +156,8 @@ namespace TreeTool.EditorTools
             if (bark.HasProperty("_CrownBase")) bark.SetFloat("_CrownBase", look == null ? 0f : look.crownBaseM);
             // likewise the bark: no tint stated, the bark picture as it is
             bark.SetColor("_Tint", look != null && look.tint != null && look.tint.Length == 3 ? new Color(look.tint[0], look.tint[1], look.tint[2], 1f) : Color.white);
+            // skyReflection: the bark shader's Sky Reflection, the share of the sky's glancing reflection kept (absent = 1, HDRP's own)
+            if (bark.HasProperty("_SkyReflection")) bark.SetFloat("_SkyReflection", look != null && look.skyReflection >= 0 ? Mathf.Clamp01(look.skyReflection) : 1f);
             if (look != null)
             {
                 if (look.overrideRelief || look.normalScale > 0) bark.SetFloat("_NormalScale", look.normalScale);

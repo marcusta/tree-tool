@@ -209,7 +209,17 @@ Occlusion = lerp(1, m.r, AOStrength) * lerp(1, Color.a, StemOcclusion);
 // Crown Shade (0 = off): wood inside the crown darkens with its vertex shade as the leaves do (sun and sky light
 // alike), from Crown Base (the lowest leaf, metres above the foot) up over a metre; the stem below keeps its colour.
 BaseColor *= lerp(1, Color.a, CrownShade * saturate(PosOS.y - CrownBase));
-Smoothness = m.g * SmoothnessScale;`;
+Smoothness = m.g * SmoothnessScale;
+// Sky Reflection (1 = HDRP's own): the share of the sky's reflection the bark keeps, as the leaves' (LEAF_BODY): HDRP's
+// From AO specular occlusion written out, times this.
+SpecularOcclusion = SkyReflection;
+#ifndef SHADERGRAPH_PREVIEW
+{
+    float3 nso = normalize(TangentWS * NormalTS.x + BitangentWS * NormalTS.y + NormalWS * NormalTS.z);
+    float nv = max(dot(nso, normalize(ViewWS)), 0.0001), r = (1 - Smoothness) * (1 - Smoothness);
+    SpecularOcclusion = SkyReflection * saturate(pow(max(abs(nv + Occlusion), 1.192092896e-07), exp2(-16.0 * r - 1.0)) - 1.0 + Occlusion);
+}
+#endif`;
 
 /** The wind properties and function, wired to the Position block. */
 function wind(g: ShaderGraph, position: Port, heightM: number) {
@@ -279,7 +289,7 @@ export function leavesGraph(heightM: number): string {
 /** HDRP Lit, opaque, with offset parallax from the mask's height. */
 export function barkGraph(heightM: number): string {
     const g = new ShaderGraph('tree-tool-bark', 'Tree Tool');
-    const b = g.hdLit({ materialType: 0, alphaTest: false, doubleSided: 0 });
+    const b = g.hdLit({ materialType: 0, alphaTest: false, doubleSided: 0, specularOcclusion: true });
     wind(g, b.Position!, heightM);
     const x = -1700;
     const s = g.customFunction('TreeToolBark', [
@@ -301,8 +311,13 @@ export function barkGraph(heightM: number): string {
         ['LeadUV', 'vec4', g.uv([x, 1200], 1)],
         ['LeadWeight', 'vec4', g.uv([x, 1260], 2)],
         ['BarkBlend', 'float', g.float('Bark Blend', '_BarkBlend', 1, [x, 1320], [0, 1])],
-    ], [['BaseColor', 'vec3'], ['NormalTS', 'vec3'], ['Smoothness', 'float'], ['Occlusion', 'float']], BARK_BODY, [-900, 400], 2);
-    for (const k of ['BaseColor', 'NormalTS', 'Smoothness', 'Occlusion']) g.connect(s[k]!, b[k]!);
+        ['SkyReflection', 'float', g.float('Sky Reflection', '_SkyReflection', 1, [x, 1380], [0, 1])],
+        ['ViewWS', 'vec3', g.viewDirection(2, [x, 1440])],
+        ['NormalWS', 'vec3', g.normal(2, [x, 1500])],
+        ['TangentWS', 'vec3', g.tangent(2, [x, 1560])],
+        ['BitangentWS', 'vec3', g.tangent(2, [x, 1620], true)],
+    ], [['BaseColor', 'vec3'], ['NormalTS', 'vec3'], ['Smoothness', 'float'], ['Occlusion', 'float'], ['SpecularOcclusion', 'float']], BARK_BODY, [-900, 400], 2);
+    for (const k of ['BaseColor', 'NormalTS', 'Smoothness', 'Occlusion', 'SpecularOcclusion']) g.connect(s[k]!, b[k]!);
     return g.toString();
 }
 
@@ -326,5 +341,7 @@ export interface UnityTreeConfig {
     leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string; tint?: number[]; sheen?: number; backFaceView?: number; crownShade?: number; underLift?: number; safeView?: number; worldFaceView?: number; skyReflection?: number };
     /** look: the species' barkLook (tint, normalScale, parallax, ao, stemOcclusion), each unset one the shader's own;
      *  tint unset = white, the bark picture as it is. */
-    bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string; look?: { overrideRelief?: boolean; tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number; stemOcclusion?: number; crownShade?: number; crownBaseM?: number } };
+    bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string; look?: { overrideRelief?: boolean; tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number; stemOcclusion?: number; crownShade?: number; crownBaseM?: number;
+        /** the bark shader's Sky Reflection (0..1; unset = 1, HDRP's own), the species' barkLook.skyReflection */
+        skyReflection?: number } };
 }

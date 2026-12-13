@@ -312,17 +312,20 @@ if (barkCrownShade !== undefined) {
     Object.assign(barkLook, { crownShade: barkCrownShade, crownBaseM: Number((Number.isFinite(low) ? low : 0).toFixed(2)) });
 }
 
+// the preset's bark set (bark.set): '' the species' own pictures (<id>-bark*), else <id>-bark-<set>* beside them
+const barkSet = (params.bark as { set?: string }).set ?? '';
+const bk = `${speciesId}-bark${barkSet ? `-${barkSet}` : ''}`;
 const required = {
     leaf: `${speciesId}.png`, leafNormal: `${speciesId}-normal.png`, leafRough: `${speciesId}-rough.png`,
-    bark: `${speciesId}-bark.jpg`, barkNormal: `${speciesId}-bark-normal.jpg`, barkRough: `${speciesId}-bark-rough.png`,
+    bark: `${bk}.jpg`, barkNormal: `${bk}-normal.jpg`, barkRough: `${bk}-rough.png`,
 };
-const optional = { leafAo: `${speciesId}-ao.png`, leafTrans: `${speciesId}-trans.png`, barkAo: `${speciesId}-bark-ao.jpg`, barkHeight: `${speciesId}-bark-height.png` };
+const optional = { leafAo: `${speciesId}-ao.png`, leafTrans: `${speciesId}-trans.png`, barkAo: `${bk}-ao.jpg`, barkHeight: `${bk}-height.png` };
 mkdirSync(path.join(outDir, 'textures'), { recursive: true });
 const files: Partial<Record<keyof typeof required | keyof typeof optional, string>> & typeof required = { ...required };
 for (const [key, f] of Object.entries({ ...required, ...optional })) {
     const from = path.join(texDir, f);
     if (!existsSync(from)) {
-        if (key in required) throw Error(`No ${from}`);
+        if (key in required) throw Error(`No ${from}${barkSet && key.startsWith('bark') ? ` (the preset's bark set '${barkSet}': ${bk}.jpg, -normal.jpg, -rough.png)` : ''}`);
         continue;
     }
     copyFileSync(from, path.join(outDir, 'textures', f));

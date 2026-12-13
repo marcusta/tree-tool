@@ -37,6 +37,11 @@ TreeLab/
  status bar  every level's triangles (wood, leaves), the level drawn in bold | Budget | Details (the build's times)
 ```
 
+- **A preset can draw with its own bark set**: `bark.set` in its `species.json` entry (`"bark": {"tileM": 0.7,
+  "set": "young"}`) takes `<id>-bark-<set>.jpg`, `<id>-bark-<set>-normal.jpg`, `<id>-bark-<set>-rough.png` and the
+  optional `-ao.jpg`, `-height.png` from the same folder in place of `<id>-bark*`, in the lab and in the Unity and Godot
+  export (`scripts/engine.ts`; `tree.json` names the files). A preset without one keeps the species' own; a set whose
+  three required files are missing stops the request with their names.
 - The camera draws only in the view (`TreeLabApp.ViewRect`), so the bars and the side panel hide nothing of the tree.
   The look is `Runtime/TreeLab.uss` (dark, one blue for what is on or moved, green for what the size fit set).
 - A slider row: name, slider, the value (typed, Enter), the unit, a reset. A slider moved by hand is blue and its

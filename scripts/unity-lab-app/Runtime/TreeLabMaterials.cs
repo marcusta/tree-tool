@@ -251,6 +251,8 @@ namespace TreeTool.LabApp
             if (bark.HasProperty("_CrownBase")) bark.SetFloat("_CrownBase", look == null ? 0f : look.crownBaseM);
             // likewise the bark: no tint stated, the bark picture as it is
             bark.SetColor("_Tint", look != null && look.tint != null && look.tint.Length == 3 ? new Color(look.tint[0], look.tint[1], look.tint[2], 1f) : Color.white);
+            // skyReflection: the bark shader's Sky Reflection, the share of the sky's glancing reflection kept (absent = 1, HDRP's own)
+            if (bark.HasProperty("_SkyReflection")) bark.SetFloat("_SkyReflection", look != null && look.skyReflection >= 0 ? Mathf.Clamp01(look.skyReflection) : 1f);
             if (look != null)
             {
                 if (look.overrideRelief || look.normalScale > 0) bark.SetFloat("_NormalScale", look.normalScale);

@@ -33,10 +33,12 @@ interface LabSet { empty?: boolean; woodOnly?: boolean; lod?: number; sunScale?:
     fog?: boolean;
     /** false: no bloom for these shots (HDRP's default profile glows the bright sky over a dark crown) */
     bloom?: boolean;
-    leafProps?: Record<string, number | number[]>; orbit?: unknown; joints?: unknown; shots?: Shot[] }
+    leafProps?: Record<string, number | number[]>;
+    /** the bark material's properties for these shots, as leafProps the leaves' */
+    barkProps?: Record<string, number | number[]>; orbit?: unknown; joints?: unknown; shots?: Shot[] }
 /** A set as the receiver takes it. */
 export interface SendSet { name: string; woodOnly: boolean; lod: number; sunScale: number; skyScale: number; sunShadows: boolean; near: number; hideGround: boolean; still: boolean; noFog?: boolean; noBloom?: boolean;
-    leafProps: { name: string; value?: number; vector?: number[] }[]; shots: Required<Shot>[] }
+    leafProps: { name: string; value?: number; vector?: number[] }[]; barkProps?: { name: string; value?: number; vector?: number[] }[]; shots: Required<Shot>[] }
 
 let labSetsGiven: { shotSets: Record<string, LabSet> } | null = null;
 /** lab-sets.json handed in by a program built into one file (scripts/lab-app), which has no repo to read it from. */
@@ -65,7 +67,8 @@ export function setsFor(views: string[], o: { maxPx?: number; still?: boolean } 
         if (!out.has(setName)) out.set(setName, {
             name: setName, woodOnly: s.woodOnly ?? false, lod: s.lod ?? -1, sunScale: s.sunScale ?? 1, skyScale: s.skyScale ?? 1, sunShadows: s.sunShadows ?? true,
             near: s.near ?? 0.1, hideGround: s.ground === false, still: o.still ?? s.still ?? false, ...(s.fog === false ? { noFog: true } : {}), ...(s.bloom === false ? { noBloom: true } : {}),
-            leafProps: Object.entries(s.leafProps ?? {}).map(([name, v]) => Array.isArray(v) ? { name, vector: v } : { name, value: v }), shots: [],
+            leafProps: Object.entries(s.leafProps ?? {}).map(([name, v]) => Array.isArray(v) ? { name, vector: v } : { name, value: v }),
+            ...(s.barkProps ? { barkProps: Object.entries(s.barkProps).map(([name, v]) => Array.isArray(v) ? { name, vector: v } : { name, value: v }) } : {}), shots: [],
         });
         for (const shot of s.shots) {
             if (view !== setName && view !== `${setName}-${shot.name}`) continue;
