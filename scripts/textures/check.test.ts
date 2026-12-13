@@ -140,7 +140,7 @@ test('the set json carries species, source, prompt, licence; a missing part warn
     expect(atlasChecks([{ id: 'shoot', leaves: 2, cover: 0.05 }], whole).verdict).toBe('fail');
 });
 
-test('a normal picture with one picture in red and green is named: brightness in both channels, not two slopes', () => {
+test('a normal picture with one picture in red and green is named, as a warning: brightness in both channels, not two slopes', () => {
     const b = blocks();
     // a true normal: its slope across and its slope up share little
     expect(normalSameSlopes(b.normal)).toBeLessThan(0.3);
@@ -152,10 +152,11 @@ test('a normal picture with one picture in red and green is named: brightness in
     const check = (alike: number | null) => barkChecks({ numbers, which: 'tile', tilePx: 64, tileMetres: 0.3, plateWidthMetres: numbers.plateWidthMetres, albedoRange: [0.05, 0.3], normalColour: 0.5, normalSameSlopes: alike, greyMaps: [], provenance: whole })
         .checks.find((c) => c.id === 'normal-two-slopes');
     expect(check(normalSameSlopes(b.normal))!.verdict).toBe('pass');
+    // a warning however alike they are: such a normal can still give the better set, and only a lit proof says
     expect(check(0.55)!.verdict).toBe('warn');
     const bad = check(normalSameSlopes(fake))!;
-    expect(bad.verdict).toBe('fail');
-    expect(bad.note).toContain('run without --normal');
+    expect(bad.verdict).toBe('warn');
+    expect(bad.note).toContain('both ways');
     expect(check(null)).toBeUndefined();
 });
 

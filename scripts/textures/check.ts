@@ -138,7 +138,9 @@ export function normalColour(pic: Picture): number {
  * How alike the red and the green of a picture given as a normal map are (correlation, 0 to 1). Red and green are
  * the surface's slope across and its slope up: two measures that share little on bark (0.26 to 0.41 in the generated
  * normals taken in so far). A generator that writes the colour picture's brightness into every channel gives a
- * picture that looks like a normal map and has one measure in both (0.78 for the young pine's, 2026-12-13).
+ * picture that looks like a normal map and has one measure in both (0.78 for the young pine's, 2026-12-13). That is
+ * a warning, not a fault: on the young pine's stem the set made with such a normal read as flaking bark from 1 m in
+ * the lab, and the set made from the colour alone as a pebbled skin.
  */
 export function normalSameSlopes(pic: Picture): number {
     if (pic.ch.length < 3) return 1;
@@ -181,8 +183,8 @@ export function barkChecks(f: BarkFacts): CheckReport {
         c.push(over('normal-is-a-normal-map', 'the normal picture is mostly blue, as a normal map is', f.normalColour, 0.25, 0.1, 'the picture given as a normal map is grey or a colour picture: leave --normal out (the height then comes from the colour\'s cracks) or have it made again'));
     }
     if (f.normalSameSlopes !== undefined && f.normalSameSlopes !== null) {
-        c.push(under('normal-two-slopes', 'how alike the normal picture\'s red and green are (two slopes of one surface share little)', f.normalSameSlopes, 0.5, 0.6,
-            'red and green hold the same picture: brightness written into both, not the slope across and the slope up. The height would lean on a relief that is not there: run without --normal (the height then comes from the colour alone), or have the normal made again'));
+        c.push(under('normal-two-slopes', 'how alike the normal picture\'s red and green are (two slopes of one surface share little)', f.normalSameSlopes, 0.5, 1,
+            'red and green hold much the same picture: the colour\'s brightness written into both, not the slope across and the slope up. The relief made from it is the generator\'s guess. It can still read better than a height from the colour alone: run the set both ways (with and without --normal), install each to a folder of its own and judge the stem lit from 1 m in the lab'));
     }
     if (n.normal.unitErrorBefore !== null) {
         c.push({
