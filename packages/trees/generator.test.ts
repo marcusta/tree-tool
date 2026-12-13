@@ -271,11 +271,13 @@ test('the park broadleaf keeps its budgets, flares at its foot and trims its car
     const sp = species('park-broadleaf'), params = presetParams('park-broadleaf', 'park');
     const tree = generateTree(params, sp.materials, 1, sp.lods);
     const [lod0, lod1, lod2] = tree.lods.map(triangles);
-    expect(lod0!).toBeGreaterThan(20000); expect(lod0!).toBeLessThan(35000);
-    expect(lod1!).toBeLessThan(14000); expect(lod2!).toBeLessThan(4000);
+    // over the old budget of 35000 on purpose (Marcus, 2026-12-13): since 15f7f8f each leaf spray hangs on a twig of its
+    // own, which is bark at LOD0 (17k -> 57k bark triangles), and the farthest level went from 4000 to 4400
+    expect(lod0!).toBeGreaterThan(20000); expect(lod0!).toBeLessThan(90000);
+    expect(lod1!).toBeLessThan(14000); expect(lod2!).toBeLessThan(5000);
     const m = tree.lods[0]!;
     // the wood's curves are rounded at LOD0 (smooth), which costs bark triangles
-    expect(m.bark.length / 3).toBeLessThan(18000);
+    expect(m.bark.length / 3).toBeLessThan(60000);
     // the foot is wider than the stem a metre up, and goes into the ground
     const ring = (z: number) => {
         let r = 0;
