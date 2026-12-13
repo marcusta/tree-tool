@@ -191,7 +191,9 @@ and the Tree Tool shader graphs; default `C:/gspro_courses/TreeLabLink`, or `--p
 Unity. It
 
 1. builds `treegen.exe` from `scripts/lab-app/treegen.ts` (`bun build --compile`),
-2. copies the app's Unity scripts (`scripts/unity-lab-app`) into the project's `Assets/TreeToolLabApp`,
+2. copies the app's Unity scripts (`scripts/unity-lab-app`) into the project's `Assets/TreeToolLabApp`, and the Tree Tool
+   shader graphs as `scripts/engine-unity.ts` writes them into `Assets/TreeTool/Shaders`, so the app draws with the
+   shaders an export carries,
 3. has Unity make the app's scene and the player: `<project>/Builds/TreeLab/TreeLab.exe`,
 4. puts `treegen.exe` and the pictures (`--models`, default `../tree-tool-models/models`) beside it.
 
@@ -218,8 +220,8 @@ it is refreshed. So:
   No Unity: the generator is built again and put beside the player, the build's pictures are made the library's
   (changed files copied, files the library no longer has taken away), and an app running from that folder loads
   both at once (POST `/reload`: the generator started again, the shown tree built again). About 2 s on this machine.
-  New sliders show in a running app's panel only after a restart; a change in `scripts/unity-lab-app` still needs a
-  player build (`--player`).
+  New sliders show in a running app's panel only after a restart; a change in `scripts/unity-lab-app` or in the
+  shaders (`scripts/engine-unity.ts`) still needs a player build (`--player`).
 - **Do not keep a private copy of the player with pictures of its own.** Judge in a refreshed build; if you need
   another copy, refresh it the same way (`--out`), or start it with `-treelab-textures <the library's folder>` so it
   reads the library's pictures itself.

@@ -22,6 +22,9 @@
 //     [--leaf-world-face-view <0|1>]   Unity 6: the leaf material's World Face View (tree.json leaves.worldFaceView;
 //                                      unset = 0, off): Face View's floor held by the final world normal, not the
 //                                      tangent-space one, so a card with a skewed frame does not face away and go cream
+//     [--leaf-sky-reflection <0..1>]   Unity 6: the leaf material's Sky Reflection (tree.json leaves.skyReflection; unset
+//                                      = the species' leafSkyReflection, else 1, HDRP's own): the share of the sky's
+//                                      glancing reflection the leaves keep (lower lets a dark crown's shade follow its picture)
 //     [--bark-crown-shade <0..1>]   Unity 6: the bark material's Crown Shade (tree.json bark.look.crownShade and
 //                                   crownBaseM, the lowest leaf's height; unset = 0, off): the wood's vertex shade
 //                                   (needles.woodShade) darkens its colour from the lowest leaf up
@@ -171,7 +174,7 @@ const unitFlag = (flag: string, max = 1): number | undefined => {
     if (!raw?.trim() || !(Number(raw) >= 0 && Number(raw) <= max)) throw Error(`--${flag} must be between 0 and ${max}`);
     return Number(raw);
 };
-const underLift = unitFlag('leaf-under-lift'), safeView = unitFlag('leaf-safe-view', 0.9), worldFaceView = unitFlag('leaf-world-face-view'), barkCrownShade = unitFlag('bark-crown-shade');
+const underLift = unitFlag('leaf-under-lift'), safeView = unitFlag('leaf-safe-view', 0.9), worldFaceView = unitFlag('leaf-world-face-view'), skyReflectionFlag = unitFlag('leaf-sky-reflection'), barkCrownShade = unitFlag('bark-crown-shade');
 const { normalScale, parallax } = params.bark;
 const barkLook = { ...sp.barkLook, normalScale, parallax };
 if (args.includes('--bark-stem-occlusion')) {
@@ -377,7 +380,10 @@ const config: UnityTreeConfig = {
         ao: place(files.leafAo, true), trans: place(files.leafTrans, true), ...(sp.leafTint ? { tint: sp.leafTint } : {}), ...(sp.leafSheen !== undefined ? { sheen: sp.leafSheen } : {}),
         ...(backFaceView !== undefined ? { backFaceView } : {}), ...(crownShade !== undefined ? { crownShade } : {}),
         ...(underLift !== undefined ? { underLift } : {}), ...(safeView !== undefined ? { safeView } : {}),
-        ...(worldFaceView !== undefined ? { worldFaceView } : {}) },
+        ...(worldFaceView !== undefined ? { worldFaceView } : {}),
+        // --leaf-sky-reflection, else the species' leafSkyReflection (species.json, read loosely until species.ts declares it)
+        ...((skyReflectionFlag ?? (sp as { leafSkyReflection?: number }).leafSkyReflection) !== undefined
+            ? { skyReflection: skyReflectionFlag ?? (sp as { leafSkyReflection?: number }).leafSkyReflection } : {}) },
     bark: { albedo: place(files.bark, false)!, normal: place(files.barkNormal, false)!, rough: place(files.barkRough, true)!,
         ao: place(files.barkAo, true), height: place(files.barkHeight, true), look: { ...barkLook, overrideRelief: true } },
 };

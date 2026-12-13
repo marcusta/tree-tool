@@ -11,7 +11,8 @@
 //
 // Always:
 //   1. the generator program: scripts/lab-app/treegen.ts as one file, out/lab-app/treegen.exe (bun build --compile)
-//   2. the app's Unity scripts (scripts/unity-lab-app) into <project>/Assets/TreeToolLabApp
+//   2. the app's Unity scripts (scripts/unity-lab-app) into <project>/Assets/TreeToolLabApp, and the Tree Tool shader
+//      graphs (scripts/engine-unity.ts) into <project>/Assets/TreeTool/Shaders (a shader change needs --player)
 //   3. treegen.exe and the species' pictures into <project>/TreeLabApp, where the app finds them in the editor's play mode
 // With --player (the project must not be open in Unity): the Windows player, <project>/Builds/TreeLab/TreeLab.exe,
 // through TreeLabAppBuild.BuildFromCommandLine; --compare puts a built tree into it to compare a shown tree with.
@@ -70,6 +71,24 @@ for (const part of refresh ? [] : ['Runtime', 'Editor']) {
     }
 }
 if (!refresh) say(`${changed} script file(s) changed in ${path.join(project, 'Assets', 'TreeToolLabApp')}`);
+// and the Tree Tool shader graphs as this repo writes them (scripts/engine-unity.ts), so the player draws with the
+// shaders an export carries; the Tree Height default stays the one the project's graph holds (scripts/lab.ts writes
+// the graphs with the height of the tree it last built, and every material sets its own)
+if (!refresh) {
+    const { leavesGraph, barkGraph } = await import('../engine-unity');
+    let graphs = 0;
+    for (const [file, make] of [['TreeToolLeaves.shadergraph', leavesGraph], ['TreeToolBark.shadergraph', barkGraph]] as const) {
+        const to = path.join(project, 'Assets', 'TreeTool', 'Shaders', file);
+        const held = existsSync(to) ? readFileSync(to, 'utf8') : '';
+        const height = Number(held.match(/"m_Name": "Tree Height"[\s\S]*?"m_Value": ([\d.]+)/)?.[1] ?? 10);
+        const text = make(height);
+        if (held === text) continue;
+        mkdirSync(path.dirname(to), { recursive: true });
+        writeFileSync(to, text);
+        graphs++;
+    }
+    say(`${graphs} shader graph(s) changed in ${path.join(project, 'Assets', 'TreeTool', 'Shaders')}`);
+}
 
 // 3. the generator and the pictures where the app looks for them
 const same = (a: string, b: string) => existsSync(a) && existsSync(b) && statSync(a).size === statSync(b).size && readFileSync(a).equals(readFileSync(b));

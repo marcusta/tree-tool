@@ -25,7 +25,7 @@ namespace TreeTool.EditorTools
     // sheen: the share of the shader's own smoothness and specular (-1 = not given: all of it)
     // backFaceView: the leaf shader's Back Face View, 0..1 (-1 = not given: off)
     // crownShade: the leaf shader's Crown Shade, 0..1 (-1 = not given: the shader's own)
-    [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; }
+    [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; public float skyReflection = -1; }
     // New exports flag explicit zeros for relief and parallax. Older files use zero for an absent value.
     [Serializable] class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion, crownShade, crownBaseM; }
     [Serializable] class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; }
@@ -142,6 +142,8 @@ namespace TreeTool.EditorTools
             if (leaves.HasProperty("_SafeView")) leaves.SetFloat("_SafeView", Mathf.Clamp(cfg.leaves.safeView, 0f, 0.9f));
             // worldFaceView: the leaf shader's World Face View (0 or absent = off, over 0.5 = on)
             if (leaves.HasProperty("_WorldFaceView")) leaves.SetFloat("_WorldFaceView", Mathf.Clamp01(cfg.leaves.worldFaceView));
+            // skyReflection: the leaf shader's Sky Reflection, the share of the sky's glancing reflection kept (absent = 1, HDRP's own)
+            if (leaves.HasProperty("_SkyReflection")) leaves.SetFloat("_SkyReflection", cfg.leaves.skyReflection >= 0 ? Mathf.Clamp01(cfg.leaves.skyReflection) : 1f);
             var bark = Material($"{dir}/{cfg.name}_Bark.mat", $"{Root}/Shaders/TreeToolBark.shadergraph");
             bark.SetTexture("_BaseColorMap", Load<Texture2D>(At(cfg.bark.albedo)));
             bark.SetTexture("_NormalMap", Load<Texture2D>(At(cfg.bark.normal)));

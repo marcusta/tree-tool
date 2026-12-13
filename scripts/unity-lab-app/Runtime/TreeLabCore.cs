@@ -28,13 +28,17 @@ namespace TreeTool.LabApp
     {
         public string name; public bool woodOnly; public int lod = -1; public float sunScale = 1f, skyScale = 1f; public bool sunShadows = true;
         public float near = 0.1f; public bool hideGround, still; public Prop[] leafProps; public Shot[] shots;
+        // the lab's height fog off for these shots (lab-sets.json fog: false)
+        public bool noFog;
+        // no bloom for these shots (lab-sets.json bloom: false): the default profile's bloom glows the sky over a dark crown
+        public bool noBloom;
         // these shots draw what stands beside the tree for scale (TreeLabScale)
         public bool showScale;
         // these shots draw the kept tree too (the app's own compare picture)
         public bool showKept;
     }
     // scripts/unity/Editor/TreeToolBuilder.cs' TreeConfig, the pictures by full path
-    [Serializable] public class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; }
+    [Serializable] public class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; public float skyReflection = -1; }
     [Serializable] public class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion, crownShade, crownBaseM; }
     [Serializable] public class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; }
     [Serializable] public class TreeConfig { public string name; public float heightM, trunkRadiusM; public float[] lodEndM; public LeafFiles leaves; public BarkFiles bark; }
@@ -461,6 +465,15 @@ namespace TreeTool.LabApp
             var vol = GameObject.Find("TreeLab volume")?.GetComponent<Volume>();
             GradientSky sky = null;
             if (vol != null) vol.sharedProfile.TryGet(out sky);
+            UnityEngine.Rendering.HighDefinition.Fog fog = null;
+            if (vol != null) vol.sharedProfile.TryGet(out fog);
+            var fog0 = fog != null && fog.enabled.value;
+            // bloom comes from HDRP's default profile; an override of the lab's own, held only while a set asks for none
+            UnityEngine.Rendering.HighDefinition.Bloom bloom = null;
+            var bloomAdded = false;
+            if (vol != null && sets.Any(x => x.noBloom) && !vol.sharedProfile.TryGet(out bloom)) { bloom = vol.sharedProfile.Add<UnityEngine.Rendering.HighDefinition.Bloom>(false); bloomAdded = true; }
+            var bloomOverride0 = bloom != null && bloom.intensity.overrideState;
+            var bloomIntensity0 = bloom != null ? bloom.intensity.value : 0f;
             var shadows0 = sun != null ? sun.shadows : LightShadows.Soft;
             float sun0 = sun != null ? sun.intensity : 0f, sky0 = sky != null ? sky.multiplier.value : 0f;
             var ground = GameObject.Find("TreeLab ground")?.GetComponent<MeshRenderer>();
@@ -481,6 +494,8 @@ namespace TreeTool.LabApp
                     if (ground != null) ground.enabled = ground0 && !set.hideGround;
                     if (sun != null) { sun.intensity = sun0 * set.sunScale; sun.shadows = set.sunShadows ? shadows0 : LightShadows.None; }
                     if (sky != null) sky.multiplier.value = sky0 * set.skyScale;
+                    if (fog != null) fog.enabled.value = fog0 && !set.noFog;
+                    if (bloom != null) { bloom.intensity.overrideState = set.noBloom || bloomOverride0; bloom.intensity.value = set.noBloom ? 0f : bloomIntensity0; }
                     SetUpCamera(cam, set.near);
                     foreach (var s in set.shots)
                     {
@@ -524,6 +539,8 @@ namespace TreeTool.LabApp
                 if (animated && group != null) group.animateCrossFading = true;
                 if (sun != null) { sun.intensity = sun0; sun.shadows = shadows0; }
                 if (sky != null) sky.multiplier.value = sky0;
+                if (fog != null) fog.enabled.value = fog0;
+                if (bloom != null) { bloom.intensity.overrideState = bloomOverride0; bloom.intensity.value = bloomIntensity0; if (bloomAdded) vol.sharedProfile.Remove<UnityEngine.Rendering.HighDefinition.Bloom>(); }
                 if (ground != null) ground.enabled = ground0;
                 if (kept != null) kept.SetActive(true);
                 ApplyRest();

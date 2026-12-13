@@ -32,6 +32,8 @@ export interface HdLitOptions {
     alphaTest: boolean;
     /** 0 off, 1 on (normals as authored on both sides), 2 flipped, 3 mirrored. */
     doubleSided: 0 | 1 | 2 | 3;
+    /** The Specular Occlusion block (HDRP's Custom mode) in place of HDRP's own from the ambient occlusion. */
+    specularOcclusion?: boolean;
 }
 
 export class ShaderGraph {
@@ -210,6 +212,7 @@ export class ShaderGraph {
                 { m_ColorMode: 1, m_DefaultColor: { r: 0, g: 0, b: 0, a: 1 } }),
             Alpha: this.floatBlock('SurfaceDescription.Alpha', 'Alpha', 1),
         };
+        if (o.specularOcclusion) b.SpecularOcclusion = this.floatBlock('SurfaceDescription.SpecularOcclusion', 'Specular Occlusion', 1);
         if (o.alphaTest) b.AlphaClipThreshold = this.floatBlock('SurfaceDescription.AlphaClipThreshold', 'Alpha Clip Threshold', 0.5);
         if (o.materialType === 4) b.Specular = this.vecBlock('SurfaceDescription.Specular', 'ColorRGBMaterialSlot', 'Specular Color',
             { x: 0.04, y: 0.04, z: 0.04 }, { m_ColorMode: 0, m_DefaultColor: { r: 0.04, g: 0.04, b: 0.04, a: 1 } });
@@ -238,7 +241,7 @@ export class ShaderGraph {
                 m_AlphaTestShadow: false, m_BackThenFrontRendering: false, m_TransparentDepthPrepass: false, m_TransparentDepthPostpass: false,
                 m_TransparentPerPixelSorting: false, m_SupportLodCrossFade: true }),
             this.add(0, HD + 'LightingData', { m_NormalDropOffSpace: 0, m_BlendPreserveSpecular: true, m_ReceiveDecals: true, m_ReceiveSSR: true,
-                m_ReceiveSSRTransparent: false, m_SpecularAA: false, m_SpecularOcclusionMode: 1, m_OverrideBakedGI: false }),
+                m_ReceiveSSRTransparent: false, m_SpecularAA: false, m_SpecularOcclusionMode: o.specularOcclusion ? 3 : 1, m_OverrideBakedGI: false }),
             this.add(0, HD + 'SystemData', { m_MaterialNeedsUpdateHash: 0, m_SurfaceType: 0, m_RenderingPass: 1, m_BlendMode: 0, m_ZTest: 4,
                 m_ZWrite: false, m_TransparentCullMode: 2, m_OpaqueCullMode: 2, m_SortPriority: 0, m_AlphaTest: o.alphaTest,
                 m_ExcludeFromTUAndAA: false, m_TransparentDepthPrepass: false, m_TransparentDepthPostpass: false, m_SupportLodCrossFade: true,

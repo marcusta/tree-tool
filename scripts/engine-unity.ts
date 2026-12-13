@@ -124,6 +124,26 @@ NormalTS = n;
 float4 m = SAMPLE_TEXTURE2D(MaskMap.tex, MaskMap.samplerstate, uv);
 Occlusion = lerp(1, m.r, AOStrength) * shade;
 Smoothness = m.g * SmoothnessScale;
+// Sky Reflection (1 = HDRP's own): the share of the sky's reflection the leaves keep. HDRP's reflection of a dielectric
+// rises to white at a glancing angle whatever the specular colour (f90 is 1 unless the project's Specular Fade is on),
+// and the crown's soft normals glance at the eye almost everywhere, so every card mirrors a grey of sky that its
+// picture cannot take away: a black atlas still reads about 40 of 255 under the lab's sky. 1 keeps HDRP's own specular
+// occlusion from the ambient occlusion (what the Specular Occlusion block would get by itself); lower lets a dark
+// leaf's shade follow its picture.
+SpecularOcclusion = SkyReflection;
+#ifndef SHADERGRAPH_PREVIEW
+{
+    float ss = 1;
+#if defined(_DOUBLESIDED_ON)
+    ss = IsFront ? 1 : _DoubleSidedConstants.x;
+#endif
+    float3 nso = normalize(TangentWS * (n.x * ss) + BitangentWS * (n.y * ss) + NormalWS * n.z);
+    // HDRP's GetSpecularOcclusionFromAmbientOcclusion(ClampNdotV(N.V), AO, PerceptualSmoothnessToRoughness(smoothness)),
+    // written out: what its From AO mode computes from the surface the graph hands it
+    float nv = max(dot(nso, normalize(ViewWS)), 0.0001), r = (1 - Smoothness) * (1 - Smoothness);
+    SpecularOcclusion = SkyReflection * saturate(pow(max(abs(nv + Occlusion), 1.192092896e-07), exp2(-16.0 * r - 1.0)) - 1.0 + Occlusion);
+}
+#endif
 // A leaf lit from behind shows its edge to the sun, and there a dielectric's reflection rises to white (Fresnel):
 // the cards turned cream against the light. A specular colour under 0.02 lowers what it rises to (HDRP: f90 =
 // 50 x f0), so the sheen stays on the leaves facing the sun and the backlit ones stay green.
@@ -214,7 +234,7 @@ function wind(g: ShaderGraph, position: Port, heightM: number) {
 /** HDRP Lit (specular colour), cut out, both sides lit; a back face's normal flipped (the side away from the eye stays darker). */
 export function leavesGraph(heightM: number): string {
     const g = new ShaderGraph('tree-tool-leaves', 'Tree Tool');
-    const b = g.hdLit({ materialType: 4, alphaTest: true, doubleSided: 2 });
+    const b = g.hdLit({ materialType: 4, alphaTest: true, doubleSided: 2, specularOcclusion: true });
     wind(g, b.Position!, heightM);
     const x = -1700;
     const s = g.customFunction('TreeToolLeaves', [
@@ -245,12 +265,13 @@ export function leavesGraph(heightM: number): string {
         ['SafeView', 'float', g.float('Safe View', '_SafeView', 0, [x, 1500], [0, 0.9])],
         ['DebugView', 'float', g.float('Debug View', '_DebugView', 0, [x, 1560], [0, 9])],
         ['WorldFaceView', 'float', g.float('World Face View', '_WorldFaceView', 0, [x, 1800], [0, 1])],
+        ['SkyReflection', 'float', g.float('Sky Reflection', '_SkyReflection', 1, [x, 1860], [0, 1])],
         ['NormalWS', 'vec3', g.normal(2, [x, 1620])],
         ['TangentWS', 'vec3', g.tangent(2, [x, 1680])],
         ['BitangentWS', 'vec3', g.tangent(2, [x, 1740], true)],
-    ], [['BaseColor', 'vec3'], ['Alpha', 'float'], ['NormalTS', 'vec3'], ['Smoothness', 'float'], ['Occlusion', 'float'], ['Specular', 'vec3'], ['Emission', 'vec3']],
+    ], [['BaseColor', 'vec3'], ['Alpha', 'float'], ['NormalTS', 'vec3'], ['Smoothness', 'float'], ['Occlusion', 'float'], ['Specular', 'vec3'], ['Emission', 'vec3'], ['SpecularOcclusion', 'float']],
     LEAF_BODY, [-900, 400], 2);
-    for (const k of ['BaseColor', 'Alpha', 'NormalTS', 'Smoothness', 'Occlusion', 'Specular', 'Emission']) g.connect(s[k]!, b[k]!);
+    for (const k of ['BaseColor', 'Alpha', 'NormalTS', 'Smoothness', 'Occlusion', 'Specular', 'Emission', 'SpecularOcclusion']) g.connect(s[k]!, b[k]!);
     g.connect(g.float('Alpha Clip', '_AlphaClip', 0.66, [-900, 900], [0.05, 0.95]), b.AlphaClipThreshold!);
     return g.toString();
 }
@@ -300,7 +321,9 @@ export interface UnityTreeConfig {
      *  the leaves' colour (sun and sky light alike) and their sky light. */
     /** underLift: the leaf shader's Under Lift (0..1; unset = 0, off); safeView: its Safe View (0..0.9; unset = 0, off);
      *  worldFaceView: its World Face View (0 or 1; unset = 0, off). */
-    leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string; tint?: number[]; sheen?: number; backFaceView?: number; crownShade?: number; underLift?: number; safeView?: number; worldFaceView?: number };
+    /** skyReflection: the leaf shader's Sky Reflection (0..1; unset = 1, HDRP's own): the share of the sky's glancing
+     *  reflection the leaves keep (the species' leafSkyReflection). */
+    leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string; tint?: number[]; sheen?: number; backFaceView?: number; crownShade?: number; underLift?: number; safeView?: number; worldFaceView?: number; skyReflection?: number };
     /** look: the species' barkLook (tint, normalScale, parallax, ao, stemOcclusion), each unset one the shader's own;
      *  tint unset = white, the bark picture as it is. */
     bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string; look?: { overrideRelief?: boolean; tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number; stemOcclusion?: number; crownShade?: number; crownBaseM?: number } };

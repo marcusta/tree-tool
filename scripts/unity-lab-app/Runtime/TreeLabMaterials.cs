@@ -237,6 +237,8 @@ namespace TreeTool.LabApp
             if (leaves.HasProperty("_UnderLift")) leaves.SetFloat("_UnderLift", Mathf.Clamp01(cfg.leaves.underLift));
             if (leaves.HasProperty("_SafeView")) leaves.SetFloat("_SafeView", Mathf.Clamp(cfg.leaves.safeView, 0f, 0.9f));
             if (leaves.HasProperty("_WorldFaceView")) leaves.SetFloat("_WorldFaceView", Mathf.Clamp01(cfg.leaves.worldFaceView));
+            // skyReflection: the leaf shader's Sky Reflection, the share of the sky's glancing reflection kept (absent = 1, HDRP's own)
+            if (leaves.HasProperty("_SkyReflection")) leaves.SetFloat("_SkyReflection", cfg.leaves.skyReflection >= 0 ? Mathf.Clamp01(cfg.leaves.skyReflection) : 1f);
 
             bark = new Material(barkTemplate) { name = cfg.name + "_Bark" };
             bark.SetTexture("_BaseColorMap", Plain(cfg.bark.albedo, true, false));

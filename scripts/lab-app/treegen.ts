@@ -184,7 +184,8 @@ function materialConfig(tree: LinkTree) {
     return {
         name: tree.name, heightM: tree.heightM, trunkRadiusM: tree.trunkRadiusM, lodEndM: tree.lodEndM,
         leaves: { albedo: f.leaf, normal: f.leafNormal, rough: f.leafRough, ao: f.leafAo ?? '', trans: f.leafTrans ?? '',
-            ...(sp.leafTint ? { tint: sp.leafTint } : {}), sheen: sp.leafSheen ?? -1, backFaceView: -1, crownShade: -1 },
+            ...(sp.leafTint ? { tint: sp.leafTint } : {}), sheen: sp.leafSheen ?? -1, backFaceView: -1, crownShade: -1,
+            skyReflection: (sp as { leafSkyReflection?: number }).leafSkyReflection ?? -1 },
         bark: { albedo: f.bark, normal: f.barkNormal, rough: f.barkRough, ao: f.barkAo ?? '', height: f.barkHeight ?? '',
             look: { ...sp.barkLook, normalScale, parallax, overrideRelief: true } },
     };
@@ -297,7 +298,7 @@ function exportTree(req: Request) {
         bark: { ...cfg.bark, albedo: place(cfg.bark.albedo, false), normal: place(cfg.bark.normal, false), rough: place(cfg.bark.rough, true), ao: place(cfg.bark.ao, true), height: place(cfg.bark.height, true) },
         ...(Object.keys(recipe.set).length ? { paramOverrides: recipe.set } : {}),
     };
-    for (const k of ['sheen', 'backFaceView', 'crownShade'] as const) if (config.leaves[k] === -1) delete (config.leaves as Record<string, unknown>)[k];
+    for (const k of ['sheen', 'backFaceView', 'crownShade', 'skyReflection'] as const) if (config.leaves[k] === -1) delete (config.leaves as Record<string, unknown>)[k];
     writeFileSync(path.join(dir, `${name}.tree.json`), JSON.stringify(config, null, 2) + '\n');
     writeFileSync(path.join(dir, 'recipe.json'), JSON.stringify(recipe, null, 1) + '\n');
     writeFileSync(path.join(root, 'Shaders', 'TreeToolLeaves.shadergraph'), leavesGraph(made.heightM));
