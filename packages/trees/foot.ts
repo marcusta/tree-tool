@@ -1,6 +1,6 @@
 // The foot of a stem: where it widens into the buttresses of its main roots and goes into the ground.
 //
-// The rule (golf-map reports/Trädarkitektur för trädgeneratorn.md, "Trunk taper and flare"): below a height of
+// The rule (docs/tree-architecture.md, "Trunk taper and flare"): below a height of
 // 0.5-1.0 stem diameters (0.3-0.5 for pine and birch) the stem's radius gains one lobe per main root,
 //     r(az, h) = r_stem(h) * (1 + A(h) * sum_j bump(az - az_j)),
 // with A rising from 0 at that height to 0.3-0.8 at the ground line, 5-8 lobes on beech, oak and spruce, 4-7 on pine,

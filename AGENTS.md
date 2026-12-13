@@ -16,6 +16,10 @@ Procedural trees as `.unitypackage` files, built in the browser. Start with [REA
 - `packages/trees/models.ts` and `scripts/models.ts` are the check every pull request to `tree-tool-models` runs (its
   workflow checks out this repo's `main`). A stricter check can fail models already merged: run
   `bun scripts/models.ts check ../tree-tool-models/models` before pushing a change to them.
+- The generator is rebuilt part by part from the root foot upwards, each part to the rules and numbers of the
+  research report [docs/tree-architecture.md](docs/tree-architecture.md) (its notes and the check of its formulas:
+  `docs/tree-architecture-notes/`), shown close up beside photographs of that part, and approved by Marcus before
+  the next part begins.
 - The catalogue's `index.ts` is written by `bun run package -- catalogue`; when adding a profile by hand, add it there.
 - Everything in the repo is English. Chat with Marcus is in Swedish.
 - No `Co-Authored-By` lines in commits.
