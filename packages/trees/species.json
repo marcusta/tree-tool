@@ -21,6 +21,7 @@
       },
       "web": {"bark": "NatureManufacture Assets/Mountain Environment/Pine_trees/Textures/T_Pine_trunk_03_BC.tga", "barkNormal": "NatureManufacture Assets/Mountain Environment/Pine_trees/Textures/T_Pine_trunk_03_N.tga", "leaves": "NatureManufacture Assets/Mountain Environment/Pine_trees/Textures/T_Pine_atlas_01_BC.tga"},
       "barkLook": {"tint": [1, 1, 1]},
+      "leafSkyReflection": 0,
       "defaults": {},
       "presetLods": [{
         "presets": ["young"],

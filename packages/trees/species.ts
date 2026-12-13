@@ -35,6 +35,9 @@ export interface TreeSpecies {
     /** How much of the engine shaders' own sheen the leaves keep (1 = all, 0 = matte). The cards are lit with the crown's
      *  round normals: with a sheen, the ones facing a pale sky take on a grey film. */
     leafSheen?: number;
+    /** The share of the sky's glancing reflection the leaves keep, 0..1 (the leaf shader's Sky Reflection; default 1,
+     *  HDRP's own). Lower, and a dark crown's shaded side loses the sky's grey film and follows its picture. */
+    leafSkyReflection?: number;
     /** The bark in the engine export (Godot, Unity 6): tint multiplies the bark colour, ao shades the
      *  fissures and stemOcclusion shades the hollows. The preset's bark controls set the relief. */
     barkLook?: { tint?: [number, number, number]; ao?: number; stemOcclusion?: number };
