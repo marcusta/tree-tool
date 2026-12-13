@@ -238,7 +238,9 @@ bun scripts/textures/intake.ts install pine --atlas intake/pine/atlas --bark int
 
 Writes `<id>.png`, `-normal.png`, `-rough.png`, `-ao.png`, `-trans.png`, `-bark.jpg`, `-bark-normal.jpg`, `-bark-rough.png`, `-bark-ao.jpg`, `-bark-height.png` and `<id>.json` (where the pictures come from, and the sprites) into `<out>/<id>/`: the six the lab needs to draw a species and the four it takes when they are there (`scripts/lab-app/treegen.ts`). It overwrites what is there: run it when the person says the set should be the tree's. It first holds the atlas' colour against the species' target ("The foliage's colour") and writes nothing when that fails; the measured colour and the target go into `<id>.json`. Then run `crown`. The `--bark` set is held to the species' bark colour in the same way ("The bark's colour").
 
-The bark slot is one picture. What goes into it follows how the species' settings lay bark on the stem:
+A species can hold more bark sets beside its default bark: `install <id> --bark-set <name> --bark <bark set> --out <models folder>` writes `<id>-bark-<name>.jpg`, `-normal.jpg`, `-rough.png`, `-ao.jpg` and `-height.png` and lists the set in `<id>.json` under `barkSets` (source, colour, `heightMetres`, `tileMetres`, files). It changes no other file, and it is held to the species' bark colour like the default bark. A preset picks the set with `bark.set` in `packages/trees/species.json`; the lab and the Unity export stop with an error when a set a preset names is not there. The young pine's is `--bark-set young`.
+
+The default bark slot is one picture. What goes into it follows how the species' settings lay bark on the stem:
 
 | The species has | Give | The slot gets |
 |---|---|---|

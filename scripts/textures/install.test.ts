@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BarkSet } from './bark';
 import { decodeJpeg, encodeJpeg, type Picture, plane, readPicture, writePng } from './image';
-import { installLab, trunkPicture } from './install';
+import { installBarkSet, installLab, trunkPicture } from './install';
 
 test('a JPEG written here reads back as the same picture, colour and grey, at a size that is not whole blocks', () => {
     const w = 70;
@@ -97,6 +97,45 @@ test('the lab gets its six pictures by name, and the four it takes when they are
         const bark = readPicture(join(dir, 'models', 'pine', 'pine-bark.jpg'));
         expect([bark.w, bark.h, bark.ch.length]).toEqual([64, 64, 3]);
         expect(bark.ch[0]!.d[100]).toBeCloseTo(0.4, 1);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a named bark set goes in beside the default bark, which stays; the species\' json lists it; a name that is one of the default\'s files is refused', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bark-set-'));
+    try {
+        const atlas = join(dir, 'atlas');
+        mkdirSync(atlas, { recursive: true });
+        const grey = (v: number): Picture => ({ w: 16, h: 16, ch: [plane(16, 16, v)] });
+        writePng(join(atlas, 'albedo.png'), { w: 16, h: 16, ch: [plane(16, 16, 0.2), plane(16, 16, 0.4), plane(16, 16, 0.1), plane(16, 16, 1)] });
+        writePng(join(atlas, 'normal.png'), { w: 16, h: 16, ch: [plane(16, 16, 0.5), plane(16, 16, 0.5), plane(16, 16, 1)] });
+        writePng(join(atlas, 'roughness.png'), grey(0.6));
+        writeFileSync(join(atlas, 'atlas.json'), JSON.stringify({ sprites: [] }));
+        const models = join(dir, 'models');
+        const young = flatSet(64, 0.875, [0.16, 0.15, 0.14], 0.01);
+        // nothing to add a set to yet
+        expect(() => installBarkSet(models, { id: 'pine', set: 'young', bark: young, about: {} })).toThrow('install the species first');
+        installLab(models, { id: 'pine', atlas, bark: flatSet(64, 0.5, [0.4, 0.3, 0.25]), about: { license: 'CC0-1.0' } });
+        const at = (f: string): string => join(models, 'pine', f);
+        const before = readFileSync(at('pine-bark.jpg'));
+        for (const taken of ['normal', 'rough', 'ao', 'height', 'Young', 'a b', '']) expect(() => installBarkSet(models, { id: 'pine', set: taken, bark: young, about: {} })).toThrow('bark set\'s name');
+
+        const files = installBarkSet(models, { id: 'pine', set: 'young', bark: young, about: { set: 'pine bark-young', license: 'CC0 1.0' } });
+        expect(files).toEqual(['pine-bark-young.jpg', 'pine-bark-young-normal.jpg', 'pine-bark-young-rough.png', 'pine-bark-young-ao.jpg', 'pine-bark-young-height.png', 'pine.json']);
+        for (const f of files) expect(existsSync(at(f))).toBe(true);
+        // the default bark is the same bytes, and the set is its own picture
+        expect(readFileSync(at('pine-bark.jpg')).equals(before)).toBe(true);
+        expect(readPicture(at('pine-bark-young.jpg')).ch[0]!.d[100]).toBeCloseTo(0.16, 1);
+        const json = JSON.parse(readFileSync(at('pine.json'), 'utf8'));
+        expect(json.license).toBe('CC0-1.0');
+        expect(json.barkHeightMetres).toHaveLength(2);
+        expect(json.barkSets.young.set).toBe('pine bark-young');
+        expect(json.barkSets.young.files).toHaveLength(5);
+        expect(json.barkSets.young.heightMetres[1]).toBeGreaterThan(json.barkSets.young.heightMetres[0]);
+        // a second set leaves the first listed
+        installBarkSet(models, { id: 'pine', set: 'old', bark: young, about: {} });
+        expect(Object.keys(JSON.parse(readFileSync(at('pine.json'), 'utf8')).barkSets)).toEqual(['young', 'old']);
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }

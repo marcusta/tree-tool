@@ -25,7 +25,7 @@ import { SHEETS, sheet } from './sheets';
 import { previewSprite, RULES, type SprayAtlas, type SprayRules, sprayAtlas, writeSprayAtlas } from './spray';
 import { standInLeaf } from './standin';
 import { shootEnd, TUFTS, tuftAtlas, type TuftRules } from './tuft';
-import { installLab, readBarkSet, trunkPicture, trunkProof } from './install';
+import { installBarkSet, installLab, readBarkSet, trunkPicture, trunkProof } from './install';
 
 interface Args {
     _: string[];
@@ -343,9 +343,46 @@ function atlasTarget(id: string | undefined): { target?: FoliageColour; tint?: R
     return { target: { ...stated, albedo: untinted(stated.albedo, tint) }, tint };
 }
 
+/**
+ * One more bark set for a species beside its default bark (install.ts installBarkSet): a preset picks it with
+ * `bark.set`. Held to the species' bark colour when its piece is one the sheet holds, as the default bark is.
+ */
+function installSet(a: Args): void {
+    const id = a._[1];
+    const name = a.flags['bark-set']!;
+    if (!id || !a.flags.bark || !a.flags.out) throw new Error('install <species id> --bark-set <name> --bark <bark set> --out <models folder>');
+    const set = readBarkSet(resolve(a.flags.bark));
+    const stated = SHEETS.find((s) => s.id === id)?.barkColour;
+    // the piece the set was taken in as (`--request <species>/bark-<piece>`); a set that names none is held like the default bark
+    const piece = /\/bark-(.+)$/.exec(String(set.json.source?.request ?? ''))?.[1];
+    const target = stated && (!piece || stated.pieces.includes(piece)) ? stated : undefined;
+    const tint = barkTint(id);
+    const measured = barkColour(set.albedo);
+    const checks = barkColourChecks(measured, target, tint);
+    for (const k of checks) console.log(`${k.verdict.toUpperCase().padEnd(4)} ${k.what}: ${k.value} (${k.limit})${k.note ? `\n     ${k.note}` : ''}`);
+    if (checks.some((k) => k.verdict === 'fail')) {
+        throw new Error(`${id}'s bark set "${name}" is not installed: its colour (${words(tinted(measured.mean, tint))}, contrast ${measured.contrast.toFixed(1)}) is off the species' target (${words(target!.albedo)}, contrast ${target!.contrast}). `
+            + `Run the bark set again with its piece named (--request ${id}/bark-<piece>). Nothing was written`);
+    }
+    const files = installBarkSet(resolve(a.flags.out), {
+        id,
+        set: name,
+        bark: set,
+        about: {
+            set: set.json.name,
+            license: set.json.license,
+            source: set.json.source,
+            tileMetres: set.metres,
+            colour: { mean: measured.mean, contrast: Number(measured.contrast.toFixed(1)), barkTint: tint ?? null, ...(target ? { target: target.albedo, targetContrast: target.contrast, from: target.from } : { target: null }), checks: checks.map((k) => ({ id: k.id, value: k.value, verdict: k.verdict })) },
+        },
+    });
+    console.log(`wrote ${files.length} files to ${join(resolve(a.flags.out), id)}: ${files.join(', ')}`);
+}
+
 /** The pictures the tree lab draws a species from, written out of an atlas and one or two bark sets (install.ts). */
 function install(a: Args): void {
     const id = a._[1];
+    if (a.flags['bark-set']) return installSet(a);
     if (!id || !a.flags.atlas || !a.flags.bark || !a.flags.out) throw new Error('install <species id> --atlas <atlas folder> --bark <bark set> --out <models folder> [--trunk <across>x<up> [--bark-upper <bark set>]]');
     const lower = readBarkSet(resolve(a.flags.bark));
     // the gate: an atlas off the species' colour target is not installed; a species without a target is, with a warning

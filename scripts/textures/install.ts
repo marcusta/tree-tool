@@ -218,3 +218,41 @@ export function installLab(models: string, o: LabInstall): string[] {
     written.push(`${o.id}.json`);
     return written;
 }
+
+/** Names a bark set cannot take: `<id>-bark-<set>.jpg` would be one of the default bark's own files. */
+const TAKEN = ['normal', 'rough', 'ao', 'height'];
+
+/**
+ * One more bark set for a species, beside its default bark: `<id>-bark-<set>.jpg`, `-normal.jpg`, `-rough.png`,
+ * `-ao.jpg` and `-height.png` in `<models>/<id>/`, which a preset picks with `bark.set` in the generator's
+ * species.json. The species' other pictures are left as they are; `<id>.json`, which `install` wrote, gets the set
+ * under `barkSets` (where it comes from, its height in metres, its files). Returns the files written.
+ */
+export function installBarkSet(models: string, o: { id: string; set: string; bark: BarkSet; about: Record<string, unknown> }): string[] {
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(o.set) || TAKEN.includes(o.set)) throw new Error(`a bark set's name is lower-case letters, digits and hyphens, and not one of ${TAKEN.join(', ')} (those are the default bark's files): "${o.set}"`);
+    const dir = join(models, o.id);
+    const about = join(dir, `${o.id}.json`);
+    if (!existsSync(about)) throw new Error(`${about} is not there: install the species first (its atlas and default bark), then add bark sets`);
+    const written: string[] = [];
+    const name = (tail: string): string => `${o.id}-bark-${o.set}${tail}`;
+    const grey = (p: Plane): Picture => ({ w: p.w, h: p.h, ch: [p] });
+    const jpg = (tail: string, pic: Picture, quality: number): void => {
+        writeJpeg(join(dir, name(tail)), pic, quality);
+        written.push(name(tail));
+    };
+    const png = (tail: string, pic: Picture): void => {
+        writePng(join(dir, name(tail)), pic);
+        written.push(name(tail));
+    };
+    jpg('.jpg', o.bark.albedo, 93);
+    jpg('-normal.jpg', o.bark.normal, 96);
+    png('-rough.png', grey(o.bark.roughness));
+    jpg('-ao.jpg', grey(o.bark.ao), 93);
+    const st = stats(o.bark.height);
+    png('-height.png', grey({ w: o.bark.height.w, h: o.bark.height.h, d: o.bark.height.d.map((v) => (v - st.min) / (st.max - st.min || 1)) }));
+    const json = JSON.parse(readFileSync(about, 'utf8')) as { barkSets?: Record<string, unknown> };
+    json.barkSets = { ...json.barkSets, [o.set]: { ...o.about, heightMetres: [Number(st.min.toFixed(5)), Number(st.max.toFixed(5))], files: [...written] } };
+    writeFileSync(about, JSON.stringify(json, null, 1) + '\n');
+    written.push(`${o.id}.json`);
+    return written;
+}
