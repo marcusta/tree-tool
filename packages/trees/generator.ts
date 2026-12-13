@@ -62,7 +62,10 @@ export interface TreeParams {
      *  tileM: above 0, this tree's bark tiles whatever the species' materials say, one picture this many metres
      *  wide and high (a preset drawn with a tiling bark in a species whose other presets take a trunk picture).
      *  0 = the species' own (materials.barkTileM, or the trunk picture). */
-    bark: { size: number; variation: number; normalScale: number; parallax: number; tileM: number };
+    bark: { size: number; variation: number; normalScale: number; parallax: number; tileM: number;
+        /** The bark set this tree's pictures come from: '' the species' own (<id>-bark*.jpg/png), else
+         *  <id>-bark-<set>*.jpg/png in the species folder. The lab and the export read it; the generator does not. */
+        set: string };
     heightM: number;
     trunkRadiusM: number;
     /** Where the crown starts, as a part of the height. */
@@ -375,7 +378,7 @@ export interface TreeParams {
 }
 
 export const DEFAULT_PARAMS: TreeParams = {
-    bark: { size: 1, variation: 0, normalScale: 1, parallax: 0.025, tileM: 0 },
+    bark: { size: 1, variation: 0, normalScale: 1, parallax: 0.025, tileM: 0, set: '' },
     heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stubs: 2, stemTipRadiusM: 0.03, stemEndsAt: 1,
     flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0, rough: 0, irregular: 0, rootReach: 0, rootExposure: 0, fluting: 0 },
     foot: { lobes: 0, heightDbh: 0.9, amount: 0.5, swell: 0.12, toe: 0.35, toeHeight: 0.12, roots: 0, uneven: 1, variation: 0, ribs: 0.04, sinkM: 0.3 },
