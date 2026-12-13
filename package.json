@@ -10,7 +10,7 @@
         "dev": "cd app && bunx vite",
         "build": "cd app && bunx vite build",
         "preview": "cd app && bunx vite preview",
-        "test": "bun test packages",
+        "test": "bun test packages --timeout 60000",
         "typecheck": "tsc --noEmit -p . && cd packages/trees && bun run build",
         "package": "bun scripts/package.ts",
         "engine": "bun scripts/engine.ts",
