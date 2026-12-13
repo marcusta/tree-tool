@@ -2446,6 +2446,42 @@ function surfaceRoots(mb: MeshBuilder, sk: Skeleton, exposure: number, tile?: nu
     }
 }
 
+/** A foot by rule's roots past the foot: each leaves the foot as a broad, low swelling, much of a stem's radius wide,
+ *  with a rounded shoulder, and turns down into the ground while still thick, within one or two stem diameters of
+ *  the stem: what shows is the top of a root whose axis is at or under the soil, so its end is blunt, never a tip.
+ *  The strong roots run farther; the weak ones hardly show. `foot.roots` scales how far they run. */
+function footRoots(mb: MeshBuilder, sk: Skeleton, foot: Foot, tile?: number): void {
+    const r = sk.trunk.radii[0]!;
+    const bark = (_i: number, l: number, u: number): [number, number] => [u, tile ? l / tile : 0.18 * l / r];
+    const along = [0, 0.2, 0.4, 0.58, 0.74, 0.88, 1, 1.12, 1.25];
+    for (const L of foot.lobes) {
+        const h = (n: number): number => hash01(L.az * 7.31 + n);
+        // the stem tube starts on the positive Y axis, with angles measured towards negative X
+        const turn = (h(1) - 0.5) * 0.6, az = L.az + turn * 0.25;
+        const axis: V3 = [-Math.sin(az), Math.cos(az), 0], side: V3 = [-axis[1], axis[0], 0];
+        // how much of it shows: the strongest root fully, the weakest not at all
+        const show = Math.max(0, Math.min(1, (L.k - 0.45) / 0.55));
+        if (show < 0.05) continue;
+        // thickness where it leaves the foot, the height of its top on the stem, and where that top has gone into the
+        // ground (all as parts of the stem's radius)
+        const rho0 = 1.25 * L.root * (0.6 + 0.4 * show) * (0.9 + 0.25 * h(2));
+        const top0 = (0.5 + 0.7 * show) * (0.85 + 0.3 * h(4));
+        const x0 = 0.35, reachTop = 1.3 + foot.roots * show * (0.5 + 1.1 * show) * (0.7 + 0.6 * h(3));
+        const pts: V3[] = [], radii: number[] = [];
+        for (const u of along) {
+            const rho = rho0 * (1 - 0.25 * Math.min(1, u));
+            // hollow where it leaves the stem, as the stem's own flare, then turning down into the soil
+            const top = top0 * ((1 - Math.min(1, u)) ** 1.6 - 0.35 * u ** 4) + 0.02 * Math.sin(6 * u + L.az);
+            const y = turn * u * u * (reachTop - x0) * 0.5;
+            pts.push(mul(add(add(mul(axis, x0 + (reachTop - x0) * u), mul(side, y)), [0, 0, top - rho]), r));
+            radii.push(rho * r);
+        }
+        const last = pts.findIndex((p, i) => p[2] + radii[i]! < 0);
+        if (last < 1) continue;
+        tube(mb, pts.slice(0, last + 1), radii, 11, bark, tile ?? 1);
+    }
+}
+
 /** Stretch and compress the pattern locally, keeping each full wrap exactly one tile.
  *  Work one axis at a time so the signed texture area changes linearly with strength.
  *  Limit each shift on the stem where relaxed UV triangles can be very thin. */
@@ -2636,7 +2672,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     }
     if (!foot && !joined && closeUp && exposure > 0) surfaceRoots(mb, sk, exposure, tile);
     // the foot by rule's roots running on out along the ground, from its lobes
-    if (foot && closeUp && foot.roots > 0) surfaceRoots(mb, { ...sk, ridges: foot.lobes.map(L => ({ az: L.az, k: L.k })) }, foot.roots, tile);
+    if (foot && closeUp && foot.roots > 0) footRoots(mb, sk, foot, tile);
     noteWood(sk.trunk, 0, stemEnds);
     // only the limbs are rounded between their points: on thin wood a bend shows little and costs as much
     const groups: [Branch[], number, boolean, number][] = [[sk.limbs, lod.limb, false, lod.smooth ?? 0], [sk.stubs, lod.limb, false, 0], [sk.sides, lod.side, true, 0], [sk.twigs, lod.twig, false, 0]];
