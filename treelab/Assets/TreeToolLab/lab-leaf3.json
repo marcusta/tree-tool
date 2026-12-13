@@ -1,0 +1,6 @@
+{ "prefab": "Assets/TreeTool/Trees/lab_leaf3/park_broadleaf.prefab", "woodOnly": false, "lod": 0,
+  "outDir": "D:/tree-tool/out/lab2/leaf3",
+  "shots": [
+    { "name": "a0",  "from": [22.27, 1.8, -7.47],  "at": [0, 6.8, 0] },
+    { "name": "a45", "from": [10.48, 1.8, -21.02], "at": [0, 6.8, 0] },
+    { "name": "a90", "from": [-7.45, 1.8, -22.28], "at": [0, 6.8, 0] } ] }

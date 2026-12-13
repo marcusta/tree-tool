@@ -24,3 +24,35 @@ Procedural trees as `.unitypackage` files, built in the browser. Start with [REA
 
 `bun run typecheck`, `bun run test`, `bun run build`. For a change to the writers, build a package
 (`bun run package -- pine/full --out out`) and import it into a Unity project that has the NatureManufacture packs.
+
+## Tree lab app (Windows and macOS)
+
+The lab app (a Unity 6 HDRP player with the generator beside it) is built from this repo alone: its Unity project is
+`treelab/`, its scripts are `scripts/unity-lab-app` (copied into the project by the build; the project's copies are
+not in git, so edit `scripts/`). What it does and how to drive it: [scripts/lab-app/README.md](scripts/lab-app/README.md).
+
+On a fresh clone, Mac or Windows, when Marcus asks for the lab app ("bygg treelab", "kör labbet"):
+
+1. `bun run lab:check`. It lists what this computer lacks, each with the command that fixes it. Work through them:
+   - **Bun** missing: `curl -fsSL https://bun.sh/install | bash` (macOS), `powershell -c "irm bun.sh/install.ps1 | iex"`
+     (Windows); then a new shell.
+   - **packages**: `bun install` in the repo.
+   - **pictures**: clone `https://github.com/marcusta/tree-tool-models` beside this repo (`../tree-tool-models`).
+   - **Unity**: Unity Hub first (macOS: `brew install --cask unity-hub`, or https://unity.com/download). Marcus signs in
+     and activates a licence in the Hub himself: ask him, never enter his account. Then run the install command the
+     check prints (the project's exact version, from `treelab/ProjectSettings/ProjectVersion.txt`). The editor builds a
+     player for its own platform as it comes; no Xcode is needed (the app is Mono, not IL2CPP).
+   - **project open in Unity**: the build runs Unity on its own; ask Marcus to close the project.
+2. `bun run lab:build`: the generator, the scripts, the player. The first run imports the project (several minutes);
+   later ones take under a minute. It ends with the player's folder: `treelab/Builds/TreeLab/` with `TreeLab.app` (macOS)
+   or `TreeLab.exe` (Windows), `treegen` and `models/` beside it.
+3. `bun run lab:open` starts it with its window. Check it before saying it works: `treelab/Builds/TreeLab/treegen
+   status` (`treegen.exe` on Windows) answers with `"ok": true`, and `treegen show pine/full --views form-front` writes
+   a picture to look at.
+4. After a change in `packages/trees` or the pictures: `bun run lab:refresh` (seconds, no Unity, the app may run).
+   After a change in `scripts/unity-lab-app`, `scripts/unity` or the shaders: `bun run lab:build` again.
+
+macOS: if Gatekeeper stops `TreeLab.app` or `treegen` ("cannot be opened"), they were copied from another computer:
+build them on this Mac, or clear the mark with `xattr -dr com.apple.quarantine treelab/Builds/TreeLab`. A Windows
+player cannot be built on a Mac or the other way round unless Unity has that platform's module
+(`bun scripts/lab-app/build.ts --check --target windows|mac` prints the command); nothing needs it.

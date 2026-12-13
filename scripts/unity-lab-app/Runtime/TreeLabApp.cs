@@ -63,7 +63,7 @@
 //   POST /quit        {}
 // A POST needs the header X-Tree-Lab (any value): a web page of another origin cannot send it.
 //
-// Command line: -treelab-port <n>, -treelab-gen <treegen.exe>, -treelab-textures <folder of species folders>.
+// Command line: -treelab-port <n>, -treelab-gen <treegen(.exe)>, -treelab-textures <folder of species folders>.
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
@@ -479,12 +479,24 @@ namespace TreeTool.LabApp
 
         // ---- the generator program ----
 
+        /// <summary>The folder the app's files lie in: beside TreeLab.exe, beside TreeLab.app on a Mac (its data folder is
+        /// TreeLab.app/Contents), the project folder in the editor.</summary>
+        public static string AppFolder
+        {
+            get
+            {
+                var dir = Path.GetDirectoryName(Application.dataPath);
+                return Application.platform == RuntimePlatform.OSXPlayer ? Path.GetDirectoryName(dir) : dir;
+            }
+        }
+
         void StartGenerator(bool again = false)
         {
-            var dir = Path.GetDirectoryName(Application.dataPath);
-            var candidates = new[] { Arg("-treelab-gen"), Environment.GetEnvironmentVariable("TREE_LAB_GEN"), Path.Combine(dir, "treegen.exe"), Path.Combine(dir, "TreeLabApp", "treegen.exe") };
+            var dir = AppFolder;
+            var genName = Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor ? "treegen.exe" : "treegen";
+            var candidates = new[] { Arg("-treelab-gen"), Environment.GetEnvironmentVariable("TREE_LAB_GEN"), Path.Combine(dir, genName), Path.Combine(dir, "TreeLabApp", genName) };
             genPath = candidates.FirstOrDefault(c => !string.IsNullOrEmpty(c) && File.Exists(c)) ?? "";
-            if (genPath == "") { Debug.LogError("[TreeLab] no generator program: treegen.exe beside the app, or -treelab-gen <path>"); return; }
+            if (genPath == "") { Debug.LogError($"[TreeLab] no generator program: {genName} beside the app, or -treelab-gen <path>"); return; }
             var textures = Arg("-treelab-textures") ?? Environment.GetEnvironmentVariable("TREE_LAB_TEXTURES");
             if (string.IsNullOrEmpty(textures)) { var beside = Path.Combine(Path.GetDirectoryName(genPath), "models"); if (Directory.Exists(beside)) textures = beside; }
             var info = new ProcessStartInfo(genPath, "serve" + (string.IsNullOrEmpty(textures) ? "" : $" --textures \"{textures}\""))

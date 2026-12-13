@@ -1,0 +1,21 @@
+# Unity's own
+/Library/
+/Temp/
+/Logs/
+/UserSettings/
+/obj/
+/Builds/
+*.csproj
+*.sln
+.vs/
+.idea/
+
+# put here by scripts/lab-app/build.ts from this repo's scripts/: edit those, never these
+/Assets/TreeToolLabApp/
+/Assets/TreeToolLabApp.meta
+/Assets/TreeTool/
+/Assets/TreeTool.meta
+/Assets/TreeToolLab/Editor/
+/Assets/TreeToolLab/Editor.meta
+/TreeLabApp/
+.vsconfig

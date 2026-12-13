@@ -14,7 +14,11 @@
         "typecheck": "tsc --noEmit -p . && cd packages/trees && bun run build",
         "package": "bun scripts/package.ts",
         "engine": "bun scripts/engine.ts",
-        "build:package": "cd packages/trees && bun run build"
+        "build:package": "cd packages/trees && bun run build",
+        "lab:check": "bun scripts/lab-app/build.ts --check",
+        "lab:build": "bun scripts/lab-app/build.ts --player",
+        "lab:refresh": "bun scripts/lab-app/build.ts --refresh",
+        "lab:open": "bun scripts/lab-app/open.ts"
     },
     "devDependencies": {
         "@types/bun": "^1",

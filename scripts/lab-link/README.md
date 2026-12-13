@@ -18,11 +18,11 @@ Then open http://localhost:5193/ . The command
 3. starts the local process (http://127.0.0.1:5191) and the page (the app's Vite server on port 5193, with the lab
    panel added).
 
-The lab project is the link's own copy, `C:/gspro_courses/TreeLabLink` (or `--project`, or `TREE_LAB_LINK_PROJECT`), so
-a tree lab another session shoots in is never touched. If the folder does not exist, make it once:
+The lab project is this repo's `treelab/` (or `--project`, or `TREE_LAB_LINK_PROJECT`: a copy of its own, so that a tree
+lab another session shoots in is never touched). A folder that does not exist yet is made from a tree lab once:
 
 ```
-bun scripts/lab-link/start.ts --from C:/gspro_courses/TreeLabU6
+bun scripts/lab-link/start.ts --project <new folder> --from <tree lab project>
 ```
 
 (`--from` copies that project's `Assets` without the built trees, `Packages` and `ProjectSettings`; Unity builds its

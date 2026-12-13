@@ -1000,7 +1000,7 @@ namespace TreeTool.LabApp
 
         // ---- the save dialog ----
 
-        static string DefaultSaveFolder => Path.Combine(Path.GetDirectoryName(Application.dataPath), "saved").Replace('\\', '/');
+        static string DefaultSaveFolder => Path.Combine(TreeLabApp.AppFolder, "saved").Replace('\\', '/');
 
         void BuildSaveDialog()
         {
@@ -1112,11 +1112,15 @@ namespace TreeTool.LabApp
             });
         }
 
-        /// <summary>Windows' own folder dialog, from PowerShell (a player has no editor dialogs), on a thread of its own.</summary>
+        static bool OnMac => Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor;
+
+        /// <summary>The computer's own folder dialog (a player has no editor dialogs), on a thread of its own: Windows' from
+        /// PowerShell, the Mac's from AppleScript.</summary>
         void Browse()
         {
             var start = (saveFolder.value ?? "").Trim().Replace('/', '\\').Replace("'", "''");
             browseButton.SetEnabled(false);
+            if (OnMac) { BrowseMac((saveFolder.value ?? "").Trim()); return; }
             new Thread(() =>
             {
                 var picked = "";
@@ -1141,10 +1145,38 @@ namespace TreeTool.LabApp
             }) { IsBackground = true, Name = "TreeLab folder dialog" }.Start();
         }
 
+        void BrowseMac(string start)
+        {
+            new Thread(() =>
+            {
+                var picked = "";
+                try
+                {
+                    var from = Directory.Exists(start) ? " default location (POSIX file \"" + start.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\")" : "";
+                    var script = "POSIX path of (choose folder with prompt \"Where the tree is saved\"" + from + ")";
+                    var info = new System.Diagnostics.ProcessStartInfo("/usr/bin/osascript", "-e \"" + script.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"")
+                    {
+                        UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8,
+                    };
+                    using (var p = System.Diagnostics.Process.Start(info))
+                    {
+                        picked = p.StandardOutput.ReadToEnd().Trim().TrimEnd('/');
+                        p.WaitForExit();
+                    }
+                }
+                catch (Exception e) { Debug.LogWarning("[TreeLab] folder dialog: " + e.Message); }
+                browsed = picked;
+            }) { IsBackground = true, Name = "TreeLab folder dialog" }.Start();
+        }
+
         static void OpenFolder(string folder)
         {
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
-            try { System.Diagnostics.Process.Start("explorer.exe", "\"" + folder.Replace('/', '\\') + "\""); }
+            try
+            {
+                if (OnMac) System.Diagnostics.Process.Start("/usr/bin/open", "\"" + folder + "\"");
+                else System.Diagnostics.Process.Start("explorer.exe", "\"" + folder.Replace('/', '\\') + "\"");
+            }
             catch (Exception e) { Debug.LogWarning("[TreeLab] open folder: " + e.Message); }
         }
 

@@ -47,6 +47,7 @@ import { barkGraph, leavesGraph } from '../engine-unity';
 import { client } from './client';
 import { builtFrom, fitSize, measure, QUESTIONS, type Fit, type Size } from './size';
 import { frameOf, measuresOf, scaleSet, sceneOf, SCALE_VIEWS, useScaleSets } from './scale';
+import { isTreegen } from './platform';
 
 useEngineText(engineText as string);
 useLabSets(labSetsJson);
@@ -117,7 +118,7 @@ function headOf(repo: string): string | null {
  *  the library's. `line` says it in words, with the command that brings the build up to date. */
 function about() {
     const st = stamp(), here = modelsDir().replace(/\\/g, '/');
-    const library = (st?.library ?? (process.execPath.endsWith('treegen.exe') ? '' : path.resolve(import.meta.dir, '..', '..', '..', 'tree-tool-models', 'models'))).replace(/\\/g, '/');
+    const library = (st?.library ?? (isTreegen(process.execPath) ? '' : path.resolve(import.meta.dir, '..', '..', '..', 'tree-tool-models', 'models'))).replace(/\\/g, '/');
     const changed = st && existsSync(st.repo) ? Object.entries(st.inputs).filter(([f, h]) => hashOf(path.join(st.repo, f)) !== h).map(([f]) => f) : [];
     const differ: string[] = [];
     if (library && existsSync(library) && path.resolve(library) !== path.resolve(here)) {

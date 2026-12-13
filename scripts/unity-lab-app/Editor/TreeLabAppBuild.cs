@@ -3,11 +3,13 @@
 //   Tools/Tree Tool/Lab app/Make app scene        Assets/TreeToolLabApp/TreeLabApp.unity: the lab scene
 //       (Assets/TreeToolLab/TreeLab.unity, made by Tools/Tree Tool/Lab/Build lab scene) with the app's object in it,
 //       the two material templates made from the Tree Tool shader graphs, and the panel's settings
-//   Tools/Tree Tool/Lab app/Build Windows player  the scene as a program: <project>/Builds/TreeLab/TreeLab.exe
+//   Tools/Tree Tool/Lab app/Build player          the scene as a program for this computer: <project>/Builds/TreeLab/
+//       TreeLab.exe on Windows, TreeLab.app on a Mac
 //
 // From a command line, with the project closed:
 //   Unity.exe -batchmode -quit -projectPath <project> -executeMethod TreeTool.LabApp.EditorTools.TreeLabAppBuild.BuildFromCommandLine
-//       [-treelab-out <folder>] [-treelab-compare <Assets/.../tree.prefab>]
+//       [-treelab-out <folder>] [-treelab-target windows|mac] [-treelab-compare <Assets/.../tree.prefab>]
+// -treelab-target: the other computer's player (Unity needs that platform's build support module).
 // -treelab-compare (or the environment's TREE_LAB_COMPARE, or the line in <project>/TreeLabApp/compare.txt, which
 // scripts/lab-app/build.ts --compare writes): a built tree put into the app to compare a shown tree with (POST /prefab).
 using System;
@@ -97,9 +99,10 @@ namespace TreeTool.LabApp.EditorTools
             Debug.Log($"[TreeLab app] made {AppScene}{(app.comparePrefab != null ? " with " + compare + " to compare with" : "")}");
         }
 
-        [MenuItem("Tools/Tree Tool/Lab app/Build Windows player")]
+        [MenuItem("Tools/Tree Tool/Lab app/Build player")]
         public static void BuildPlayer()
         {
+            var mac = (Arg("-treelab-target") ?? (Application.platform == RuntimePlatform.OSXEditor ? "mac" : "windows")) == "mac";
             MakeScene();
             // Mono, not IL2CPP: the app starts the generator program (System.Diagnostics.Process)
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
@@ -114,7 +117,7 @@ namespace TreeTool.LabApp.EditorTools
             var started = DateTime.UtcNow;
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = new[] { AppScene }, locationPathName = Path.Combine(folder, "TreeLab.exe"), target = BuildTarget.StandaloneWindows64, options = BuildOptions.None,
+                scenes = new[] { AppScene }, locationPathName = Path.Combine(folder, mac ? "TreeLab.app" : "TreeLab.exe"), target = mac ? BuildTarget.StandaloneOSX : BuildTarget.StandaloneWindows64, options = BuildOptions.None,
             });
             var s = report.summary;
             var text = $"{{\"result\":\"{s.result}\",\"seconds\":{(DateTime.UtcNow - started).TotalSeconds:0},\"bytes\":{s.totalSize},\"errors\":{s.totalErrors},\"warnings\":{s.totalWarnings},\"folder\":\"{folder.Replace('\\', '/')}\"}}";

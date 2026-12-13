@@ -40,7 +40,7 @@
 //       lowest branch leaves the stem); any of them may be left out. The reply's `fit` tells asked against built.
 //
 //   --port <n>        the app's port (default 5194, or TREE_LAB_PORT)
-//   --app <exe>       start the app when none answers (default: TreeLab.exe beside this program)
+//   --app <player>    start the app when none answers (default: TreeLab.exe, or TreeLab.app on a Mac, beside this program)
 //   --headless        when starting it: no window (-batchmode); with --exit it is closed again after the command
 //
 // Every command that talks to the app first asks it whether its build is behind (GET /build): a generator older than
@@ -50,13 +50,14 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { checkRecipe, type Recipe } from '../lab-link/tree';
 import { fitSize, type Size } from './size';
+import { playerIn, playerName, playerProgram } from './platform';
 
 export async function client(args: string[]): Promise<number> {
     const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
     const port = Number(flag('port') ?? process.env.TREE_LAB_PORT ?? 5194), base = `http://127.0.0.1:${port}`;
     const command = args[0];
     if (!command || command === '--help' || command === 'help') {
-        console.log('treegen show|save|values <species>/<preset> [--seed n] [--set path=value]... [--height m] [--width m] [--branches-from m] [--views a,b] [--out folder] [--max-px n] [--still]\ntreegen fit <species>/<preset> --height m [--width m] [--branches-from m] [--seed n] [--set path=value]...   (no app needed)\ntreegen seeds <species>/<preset> [--from n] [--count 12] [--seeds a,b,c] [--max-px 260] [--out dir]\ntreegen keep [--name label] | keep --drop\ntreegen compare [--out file] [--max-px 1600]\ntreegen view [--from front|front-right|right|...] [--turn 45|-45] [--height low|level|high|top] [--distance m]\ntreegen look [--scale on|off] [--leaves on|off] [--wind on|off] [--lod n|auto]\ntreegen status|controls|views|quit   [--port n] [--app TreeLab.exe] [--headless] [--exit]');
+        console.log('treegen show|save|values <species>/<preset> [--seed n] [--set path=value]... [--height m] [--width m] [--branches-from m] [--views a,b] [--out folder] [--max-px n] [--still]\ntreegen fit <species>/<preset> --height m [--width m] [--branches-from m] [--seed n] [--set path=value]...   (no app needed)\ntreegen seeds <species>/<preset> [--from n] [--count 12] [--seeds a,b,c] [--max-px 260] [--out dir]\ntreegen keep [--name label] | keep --drop\ntreegen compare [--out file] [--max-px 1600]\ntreegen view [--from front|front-right|right|...] [--turn 45|-45] [--height low|level|high|top] [--distance m]\ntreegen look [--scale on|off] [--leaves on|off] [--wind on|off] [--lod n|auto]\ntreegen status|controls|views|quit   [--port n] [--app TreeLab.exe|TreeLab.app] [--headless] [--exit]');
         return command ? 0 : 1;
     }
     const call = async (route: string, body?: unknown, timeoutS = 300): Promise<any> => {
@@ -104,11 +105,12 @@ export async function client(args: string[]): Promise<number> {
 
     let started: ReturnType<typeof Bun.spawn> | null = null, startMs = 0;
     if (!(await up())) {
-        const exe = flag('app') ?? path.join(path.dirname(process.execPath), 'TreeLab.exe');
+        const player = flag('app') ?? playerIn(path.dirname(process.execPath)) ?? path.join(path.dirname(process.execPath), playerName());
+        const exe = playerProgram(player);
         if (command === 'quit') { console.log(JSON.stringify({ ok: true, running: false })); return 0; }
         if (!existsSync(exe)) { console.error(`No tree lab app answers on port ${port}, and there is no ${exe} to start (--app names it).`); return 1; }
         const t0 = performance.now();
-        started = Bun.spawn([exe, ...(args.includes('--headless') ? ['-batchmode'] : []), '-treelab-port', String(port), '-logFile', path.join(path.dirname(exe), 'TreeLab.log'), ...(args.includes('--headless') ? [] : ['-screen-width', '1600', '-screen-height', '900', '-screen-fullscreen', '0'])], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', windowsHide: false, detached: true } as never);
+        started = Bun.spawn([exe, ...(args.includes('--headless') ? ['-batchmode'] : []), '-treelab-port', String(port), '-logFile', path.join(path.dirname(player), 'TreeLab.log'), ...(args.includes('--headless') ? [] : ['-screen-width', '1600', '-screen-height', '900', '-screen-fullscreen', '0'])], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', windowsHide: false, detached: true } as never);
         started.unref();   // the app stays when this command ends
         while (!(await up())) {
             if (started.exitCode !== null) { console.error(`${exe} ended (exit ${started.exitCode}) before it answered: see TreeLab.log beside it.`); return 1; }

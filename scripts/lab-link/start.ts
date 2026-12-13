@@ -8,8 +8,8 @@
 // Unity) and serves the page with the lab link in it. Open the address it prints; Ctrl+C stops the page and the local
 // process and leaves Unity open.
 //
-// The lab project is a copy of the tree lab of its own (default C:/gspro_courses/TreeLabLink, or
-// TREE_LAB_LINK_PROJECT), so that a lab another session shoots in is never touched. When the folder does not exist,
+// The lab project is the repo's treelab/ (or TREE_LAB_LINK_PROJECT / --project: a copy of its own, so that a lab
+// another session shoots in is never touched). When the folder does not exist,
 // --from <tree lab project> makes it: that project's Assets (without the built trees), Packages and ProjectSettings.
 //
 // The local process answers on 127.0.0.1 (the page reaches it through its own server, as /lab-link/...):
@@ -19,10 +19,11 @@
 //   POST /lab-link/show       { recipe, views?, maxPx?, still? }: the tree shown in Unity, pictures and numbers
 //   POST /lab-link/save       { recipe, name, views? }: the tree written through scripts/lab.ts, with its recipe
 //   GET  /lab-link/picture    ?file=<a picture under the link's out folder>
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { checkRecipe, controlList, recipeValues, repo } from './tree';
 import { DEFAULTS, save, setsFor, show, unityStatus, viewList, type LinkOptions } from './link';
+import { isWindows, projectUnity, unityEditor } from '../lab-app/platform';
 
 const args = process.argv.slice(2);
 const value = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
@@ -47,13 +48,7 @@ if (receiverChanged) { mkdirSync(path.dirname(receiverTo), { recursive: true });
 
 /** Is an editor open on the project? Unity keeps Temp/UnityLockfile while it is. */
 const editorOpen = () => existsSync(path.join(o.project, 'Temp', 'UnityLockfile'));
-function unityExe(): string | null {
-    if (process.env.UNITY_EXE) return process.env.UNITY_EXE;
-    const version = /m_EditorVersion: (\S+)/.exec(readFileSync(path.join(o.project, 'ProjectSettings', 'ProjectVersion.txt'), 'utf8'))?.[1];
-    const hub = 'C:/Program Files/Unity/Hub/Editor';
-    const found = version && existsSync(`${hub}/${version}/Editor/Unity.exe`) ? `${hub}/${version}/Editor/Unity.exe` : existsSync(hub) ? readdirSync(hub).filter(v => v.startsWith('6000.')).sort().map(v => `${hub}/${v}/Editor/Unity.exe`).filter(f => existsSync(f)).pop() : undefined;
-    return found ?? null;
-}
+const unityExe = () => unityEditor(projectUnity(o.project).version, true);
 async function receiverUp(seconds: number, what: string): Promise<boolean> {
     for (let i = 0; i < seconds; i += 2) {
         if (await unityStatus(o)) return true;
@@ -65,9 +60,9 @@ async function receiverUp(seconds: number, what: string): Promise<boolean> {
 if (!args.includes('--no-unity')) {
     if (!editorOpen()) {
         const exe = unityExe();
-        if (!exe) { console.error('No Unity 6 editor found under C:/Program Files/Unity/Hub/Editor: set UNITY_EXE, or open the lab project yourself and pass --no-unity.'); process.exit(1); }
+        if (!exe) { console.error('No Unity 6 editor found through Unity Hub: set UNITY_EXE, or open the lab project yourself and pass --no-unity.'); process.exit(1); }
         say(`starting Unity on ${o.project} (a first start imports the project: some minutes)`);
-        Bun.spawn([exe, '-projectPath', o.project.replace(/\//g, '\\')], { stdio: ['ignore', 'ignore', 'ignore'] }).unref();
+        Bun.spawn([exe, '-projectPath', isWindows ? o.project.replace(/\//g, '\\') : o.project], { stdio: ['ignore', 'ignore', 'ignore'] }).unref();
         if (!await receiverUp(900, 'waiting for Unity')) { console.error('Unity did not bring the receiver up in 15 minutes: look at the editor.'); process.exit(1); }
     } else if (receiverChanged || !await unityStatus(o)) {
         // an open editor reads a changed script only when told to (or when its window gets the focus)

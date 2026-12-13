@@ -1,14 +1,18 @@
 # Tree lab app: the lab as a program of its own
 
-The tree lab scene (Unity 6 HDRP: the lab's light, ground and views) built as a Windows program, with the tree
-generator beside it as a second program. Nothing else is needed to run it: no Unity editor, no browser, no Bun.
+The tree lab scene (Unity 6 HDRP: the lab's light, ground and views) built as a program for Windows or macOS, with
+the tree generator beside it as a second program. Nothing else is needed to run it: no Unity editor, no browser, no Bun.
 
 ```
 TreeLab/
-  TreeLab.exe          the lab scene and the panel (a Unity player)
+  TreeLab.exe          the lab scene and the panel (a Unity player); TreeLab.app on a Mac
   treegen.exe          the generator, the control list, the lab's views, the export writers; also the command line
+                       (treegen on a Mac)
   models/<species>/    the species' pictures (leaf atlas, bark, normal, roughness ...)
 ```
+
+Below, `TreeLab.exe` and `treegen.exe` stand for the Mac's `TreeLab.app` and `treegen` too. Setting a new computer up
+(Mac or Windows) from a clone: the root [AGENTS.md](../../AGENTS.md), "Tree lab app".
 
 - **A person** starts `TreeLab.exe`: the tree stands in the lab's light (The window, below). A change is sent when
   the pointer is let go. **Save tree** writes the tree as `scripts/engine.ts` exports it for Unity 6 (FBX, tree.json,
@@ -188,23 +192,26 @@ window in front also hears the real mouse, which takes the state back: hand stat
 ## Build it
 
 ```
-bun scripts/lab-app/build.ts --player
+bun run lab:check      # what this computer lacks, each with the command that fixes it
+bun run lab:build      # = bun scripts/lab-app/build.ts --player
+bun run lab:open       # starts the built app
 ```
 
-needs Bun, a Unity 6 editor and a tree lab project (a Unity 6 HDRP project with `Assets/TreeToolLab/TreeLab.unity`
-and the Tree Tool shader graphs; default `C:/gspro_courses/TreeLabLink`, or `--project`), which must not be open in
-Unity. It
+needs Bun, the project's Unity 6 editor (through Unity Hub, or `UNITY_EXE`) and the tree lab project: this repo's
+`treelab/` (or `--project` / `TREE_LAB_LINK_PROJECT`, such as a private copy), which must not be open in Unity. It
 
-1. builds `treegen.exe` from `scripts/lab-app/treegen.ts` (`bun build --compile`),
-2. copies the app's Unity scripts (`scripts/unity-lab-app`) into the project's `Assets/TreeToolLabApp`, and the Tree Tool
-   shader graphs as `scripts/engine-unity.ts` writes them into `Assets/TreeTool/Shaders`, so the app draws with the
-   shaders an export carries,
-3. has Unity make the app's scene and the player: `<project>/Builds/TreeLab/TreeLab.exe`,
+1. builds `treegen.exe` from `scripts/lab-app/treegen.ts` (`bun build --compile`, for the computer it runs on),
+2. copies the Unity scripts into the project (the app's from `scripts/unity-lab-app` into `Assets/TreeToolLabApp`, the
+   tree builder and wind from `scripts/unity` into `Assets/TreeTool`, the editor lab from `scripts/unity-lab`), and the
+   Tree Tool shader graphs as `scripts/engine-unity.ts` writes them into `Assets/TreeTool/Shaders`, so the app draws
+   with the shaders an export carries. These copies are not in git (`treelab/.gitignore`): edit `scripts/`,
+3. has Unity make the app's scene and the player: `<project>/Builds/TreeLab/TreeLab.exe`, or `TreeLab.app` on a Mac
+   (`--target windows|mac` builds the other one, when Unity has that platform's module),
 4. puts `treegen.exe` and the pictures (`--models`, default `../tree-tool-models/models`) beside it.
 
 `--out <folder>` builds the player there instead: a running app holds its own files, so the next one is built beside
 it. Without `--player` it does 1, 2 and 4 only; with the project open, build the player there
-(**Tools > Tree Tool > Lab app > Build Windows player**) and run `build.ts` once more to put the generator beside it.
+(**Tools > Tree Tool > Lab app > Build player**) and run `build.ts` once more to put the generator beside it.
 In the editor the app also runs in play mode in `Assets/TreeToolLabApp/TreeLabApp.unity`.
 
 The folder `Builds/TreeLab` is the whole program: copy or zip it.

@@ -6,6 +6,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, wri
 import path from 'node:path';
 import { engineArgs, makeTree, packTree, repo, texturesDir, type LevelCount, type LinkTree, type Recipe } from './tree';
 import { species } from '../../packages/trees/species';
+import { defaultProject } from '../lab-app/platform';
 
 export interface LinkOptions {
     /** The lab project the receiver runs in: a copy of the tree lab, never the lab another session shoots in. */
@@ -20,7 +21,7 @@ export interface LinkOptions {
 }
 
 export const DEFAULTS: LinkOptions = {
-    project: process.env.TREE_LAB_LINK_PROJECT ?? 'C:/gspro_courses/TreeLabLink',
+    project: process.env.TREE_LAB_LINK_PROJECT ?? defaultProject,
     unityPort: Number(process.env.TREE_LAB_LINK_PORT ?? 5192),
     outDir: path.join(repo, 'out', 'lab-link'),
 };
