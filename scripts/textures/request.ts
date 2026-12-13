@@ -1,6 +1,7 @@
 // The request template: a species sheet in, the words to give an image generator out, with the checks to hold the
 // answer against and the intake command for each picture. REQUESTS.md explains the template; sheets.ts holds the species.
 
+import type { BarkColour } from './colour';
 import { type BarkPiece, type FoliagePiece, SHEETS, type Sheet, sheet, UNITS, type Unit } from './sheets';
 
 /** The conditions every picture is asked under. They are what lets the intake treat a picture as a measurement. */
@@ -46,6 +47,9 @@ export interface Asked {
     pictureWidthM?: number;
     radiusM?: number;
     albedoRange?: [number, number];
+    reliefM?: number;
+    /** The species' bark colour, when this bark piece is one it holds (sheets.ts `barkColour`). */
+    barkColour?: BarkColour;
     rules?: string;
 }
 
@@ -62,7 +66,7 @@ export function asked(ref: string): Asked {
 
 function pieces(s: Sheet): Omit<Asked, 'species'>[] {
     const out: Omit<Asked, 'species'>[] = [];
-    for (const b of s.bark) out.push({ kind: 'bark', piece: `bark-${b.id}`, prompt: barkPrompt(s, b), pictureWidthM: b.pictureWidthM, radiusM: b.radiusM, albedoRange: b.albedoRange });
+    for (const b of s.bark) out.push({ kind: 'bark', piece: `bark-${b.id}`, prompt: barkPrompt(s, b), pictureWidthM: b.pictureWidthM, radiusM: b.radiusM, albedoRange: b.albedoRange, reliefM: b.reliefM, ...(s.barkColour?.pieces.includes(b.id) ? { barkColour: s.barkColour } : {}) });
     for (const f of s.foliage) {
         const rules = s.rules.split(' ')[0];
         out.push({ kind: 'foliage', piece: f.id, prompt: foliagePrompt(s, f), unit: f.unit, lengthM: f.lengthM, rules });

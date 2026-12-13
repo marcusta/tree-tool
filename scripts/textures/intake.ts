@@ -12,8 +12,8 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { ageSeries } from './ages';
 import { barkIntake, type BarkSet, writeBarkSet } from './bark';
-import { atlasChecks, barkChecks, type CheckReport, checkLines, colourChecks, greyCopy, leafChecks, normalColour, normalSameSlopes, type Provenance, writeCheck } from './check';
-import { atlasColour, type FoliageColour, type RGB, untinted, words } from './colour';
+import { atlasChecks, barkChecks, barkColourChecks, type CheckReport, checkLines, colourChecks, greyCopy, leafChecks, normalColour, normalSameSlopes, type Provenance, writeCheck } from './check';
+import { atlasColour, type BarkColour, barkColour, type FoliageColour, type RGB, tinted, untinted, words } from './colour';
 import { crownInLab } from './crown';
 import { contactSheet, cropPlane, type Picture, type Plane, readPicture, resizePicture, writePng } from './image';
 import { readingWords } from './maps';
@@ -106,6 +106,13 @@ function bark(a: Args): boolean {
     const colour = readPicture(colourPath);
     const normal = a.flags.normal ? readPicture(a.flags.normal) : undefined;
     const range = a.flags['albedo-range'] ? (a.flags['albedo-range'].split(',').map(Number) as [number, number]) : (ask?.albedoRange ?? [0.05, 0.3]);
+    // the bark colour this piece is held to: the species sheet's, or one given for a bark without a sheet
+    const sheetOf = SHEETS.find((s) => s.id === (ask?.species.id ?? p.species?.id));
+    const stated: BarkColour | undefined = a.flags.albedo
+        ? { albedo: a.flags.albedo.split(',').map(Number) as RGB, contrast: num(a, 'contrast', 0), from: 'given with --albedo and --contrast' }
+        : ask?.barkColour;
+    const tint = barkTint(sheetOf?.id);
+    const unnamed = !stated && !ask && sheetOf?.barkColour ? sheetOf.barkColour.pieces.map((id) => `${sheetOf.id}/bark-${id}`) : undefined;
     const plateWidth = a.flags['plate-width'] ? num(a, 'plate-width') : undefined;
     const pictureWidth = a.flags['picture-width'] ? num(a, 'picture-width') : plateWidth === undefined ? ask?.pictureWidthM : undefined;
     const opt = {
@@ -117,8 +124,11 @@ function bark(a: Args): boolean {
         platesAcross: a.flags['plates-across'] ? num(a, 'plates-across') : undefined,
         size: num(a, 'size', 1024),
         synth: num(a, 'synth', 0),
-        relief: a.flags.relief ? num(a, 'relief') / 1000 : undefined,
+        relief: a.flags.relief ? num(a, 'relief') / 1000 : ask?.reliefM,
         albedoRange: range,
+        shadowOut: a.flags['shadow-out'] ? num(a, 'shadow-out') : undefined,
+        // graded to the bark's colour as the picture must hold it: the species' bark tint taken out
+        colour: stated ? { albedo: untinted(stated.albedo, tint), contrast: stated.contrast } : undefined,
         seed: num(a, 'seed', 1),
     };
     const radius = num(a, 'radius', ask?.radiusM ?? 0.25);
@@ -129,7 +139,12 @@ function bark(a: Args): boolean {
         name: a.flags.name ?? (ask ? `${ask.species.id} ${ask.piece}` : 'bark'),
         pictures: { colour: colourPath, ...(a.flags.normal ? { normal: a.flags.normal } : {}) },
         provenance: p,
-        extra: { plateWidthMetres: Number(n.plateWidthMetres.toFixed(5)), stemRadiusMetres: radius, numbers: n },
+        extra: {
+            plateWidthMetres: Number(n.plateWidthMetres.toFixed(5)),
+            stemRadiusMetres: radius,
+            colour: stated ? { target: stated.albedo, contrast: stated.contrast, barkTint: tint ?? null, from: stated.from } : null,
+            numbers: n,
+        },
     };
     const greyMaps = (['ao', 'roughness', 'height'] as const)
         .filter((k) => a.flags[`before-${k}`])
@@ -148,6 +163,7 @@ function bark(a: Args): boolean {
             normalColour: normal ? normalColour(normal) : null,
             normalSameSlopes: normal ? normalSameSlopes(normal) : null,
             greyMaps,
+            colour: { target: stated, tint, unnamed },
             provenance: p,
         });
         r.sheet = { file: 'sheet.png', cells: BARK_CELLS };
@@ -169,6 +185,7 @@ function bark(a: Args): boolean {
         `relief kept from the source normal: ${xy(n.normal.keptFromSource)}; normal map against the colour's cracks: ${n.normal.crackAgreement.toFixed(2)}, steep where the colour has edges: ${n.normal.edgesTogether === null ? '-' : n.normal.edgesTogether.toFixed(2)}`,
         `luminance: mean ${n.luminance.before.mean.toFixed(3)} -> ${n.luminance.after.mean.toFixed(3)}, spread (std/mean) ${n.luminance.before.relative.toFixed(3)} -> ${n.luminance.after.relative.toFixed(3)}, 5th percentile ${n.luminance.before.p5.toFixed(3)} -> ${n.luminance.after.p5.toFixed(3)}`,
         `shadow: darkness followed occlusion^${n.shadow.occlusionPower.toFixed(2)}, taken out ^${n.shadow.removedPower.toFixed(2)}; baked light tilt ${n.shadow.bakedLight.x.toFixed(2)} right, ${n.shadow.bakedLight.y.toFixed(2)} up`,
+        `colour: source mean ${words(n.colour.source.mean)}, contrast ${n.colour.source.contrast.toFixed(1)} -> albedo ${words(n.colour.albedo.mean)}, contrast ${n.colour.albedo.contrast.toFixed(1)}${n.colour.grade ? ` (graded to ${words(stated!.albedo)}${tint ? ` under the bark tint ${tint.join(', ')}` : ''}: luminance to the power ${n.colour.grade.power.toFixed(2)} about its middle, then times ${n.colour.grade.gain.map((g) => g.toFixed(3)).join(', ')})` : ' (no bark colour stated: not graded)'}`,
         `repeat (correlation with itself at the worst shift): source ${n.repeat.source.toFixed(2)}, tile laid edge to edge ${n.repeat.tile.toFixed(2)}${n.repeat.laid === null ? '' : `, laid tile ${n.repeat.laid.toFixed(2)}`}`,
     ];
     console.log(lines.join('\n'));
@@ -293,6 +310,18 @@ function spray(a: Args): boolean {
     return report(dir, r, 'atlas');
 }
 
+/** The species' `barkLook.tint` in the generator's settings (read as data): what the bark material multiplies the albedo by. Unset: the albedo as it is. */
+function barkTint(id: string | undefined): RGB | undefined {
+    if (!id) return undefined;
+    try {
+        const all = JSON.parse(readFileSync(join(import.meta.dir, '..', '..', 'packages', 'trees', 'species.json'), 'utf8')) as { species: Record<string, { barkLook?: { tint?: number[] } }> };
+        const t = all.species[id]?.barkLook?.tint;
+        return t && t.length >= 3 ? [t[0]!, t[1]!, t[2]!] : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 /** The species' `leafTint` in the generator's settings (read as data): what the leaf material multiplies the atlas by. Unset: the atlas as it is. */
 function leafTint(id: string | undefined): RGB | undefined {
     if (!id) return undefined;
@@ -325,6 +354,16 @@ function install(a: Args): void {
     const colour = colourChecks(measured, target);
     for (const k of colour) console.log(`${k.verdict.toUpperCase().padEnd(4)} ${k.what}: ${k.value} (${k.limit})${k.note ? `\n     ${k.note}` : ''}`);
     if (colour.some((k) => k.verdict === 'fail')) throw new Error(`${id} is not installed: its atlas' colour (${words(measured.mean)}) is off the species' target (${words(target!.albedo)}). Build the atlas again with the species given (--request ${id}/... or --species ${id})`);
+    // the same gate for the stem: `--bark` is the species' main bark, held to the sheet's bark colour
+    const barkTarget = SHEETS.find((s) => s.id === id)?.barkColour;
+    const barkShade = barkTint(id);
+    const barkMeasured = barkColour(lower.albedo);
+    const barkCol = barkColourChecks(barkMeasured, barkTarget, barkShade);
+    for (const k of barkCol) console.log(`${k.verdict.toUpperCase().padEnd(4)} ${k.what}: ${k.value} (${k.limit})${k.note ? `\n     ${k.note}` : ''}`);
+    if (barkCol.some((k) => k.verdict === 'fail')) {
+        throw new Error(`${id} is not installed: its bark's colour (${words(tinted(barkMeasured.mean, barkShade))}, contrast ${barkMeasured.contrast.toFixed(1)}) is off the species' target (${words(barkTarget!.albedo)}, contrast ${barkTarget!.contrast}). `
+            + `Run the bark set again with its piece named (--request ${id}/bark-<piece>): the albedo is graded to the target. Nothing was written`);
+    }
     const atlasJson = JSON.parse(readFileSync(join(resolve(a.flags.atlas), 'atlas.json'), 'utf8')) as { name?: string; rules?: unknown; source?: unknown };
     const about: Record<string, unknown> = {
         name: id,
@@ -332,7 +371,11 @@ function install(a: Args): void {
         madeBy: 'scripts/textures/intake.ts install',
         leaves: { atlas: atlasJson.name, rules: atlasJson.rules, source: atlasJson.source },
         colour: { mean: measured.mean, leafTint: tint ?? null, ...(target ? { target: target.albedo, crown: target.crown, from: target.from } : { target: null }), checks: colour.map((k) => ({ id: k.id, value: k.value, verdict: k.verdict })) },
-        bark: { set: lower.json.name, source: lower.json.source },
+        bark: {
+            set: lower.json.name,
+            source: lower.json.source,
+            colour: { mean: barkMeasured.mean, contrast: Number(barkMeasured.contrast.toFixed(1)), barkTint: barkShade ?? null, ...(barkTarget ? { target: barkTarget.albedo, targetContrast: barkTarget.contrast, from: barkTarget.from } : { target: null }), checks: barkCol.map((k) => ({ id: k.id, value: k.value, verdict: k.verdict })) },
+        },
     };
     let bark = lower as ReturnType<typeof readBarkSet> | ReturnType<typeof trunkPicture>;
     if (a.flags.trunk) {

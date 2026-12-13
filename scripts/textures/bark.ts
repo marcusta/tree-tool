@@ -4,7 +4,8 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { type Provenance, provenanceJson } from './check';
+import { normalSameSlopes, type Provenance, provenanceJson } from './check';
+import { barkColour, gradeBark, type RGB } from './colour';
 import { isPowerOfTwo } from './fft';
 import { blur, correlation, luminance, type Picture, type Plane, percentile, plane, resizePlane, stats, writePng } from './image';
 import {
@@ -56,6 +57,20 @@ export interface BarkOptions {
     relief?: number;
     /** The range the albedo's mean linear luminance is kept in. */
     albedoRange?: [number, number];
+    /**
+     * The share of the crack shadow that is taken out of the colour, 0 to 1. Default 1, and 0 when `colour` states a
+     * contrast: the cracks' darkness is then part of the target. The shader shades no crack by the sun (a normal map
+     * casts no shadow, the occlusion map dims the sky's light only), so an albedo without it draws as putty.
+     */
+    shadowOut?: number;
+    /**
+     * The share of the light from one side that is taken out of the colour. Default 1, and 0 when the normal picture
+     * is the colour's brightness in red and green (check.ts normalSameSlopes over 0.5): the fit is then the
+     * brightness against itself, and taking it out takes the picture's own contrast.
+     */
+    lightOut?: number;
+    /** The colour the albedo is graded to: its mean, and its contrast when stated (colour.ts gradeBark). */
+    colour?: { albedo: RGB; contrast?: number };
     seed?: number;
 }
 
@@ -92,7 +107,13 @@ export interface BarkNumbers {
     /** Metres from crack to crack: given, or the counted spacing at the picture's scale. */
     plateWidthMetres: number;
     luminance: { before: Spread; after: Spread };
-    shadow: { occlusionPower: number; removedPower: number; bakedLight: { x: number; y: number } };
+    /** `removedPower`: the power of the occlusion taken out of the colour; `lightOut`: the share of the baked light taken out. */
+    shadow: { occlusionPower: number; removedPower: number; bakedLight: { x: number; y: number }; lightOut: number };
+    /**
+     * The written albedo's colour (the set to use: the laid tile when there is one), the source picture's, and the
+     * grade that took one to the other: the power on the luminance and the gain per channel.
+     */
+    colour: { albedo: ReturnType<typeof barkColour>; source: ReturnType<typeof barkColour>; grade: { power: number; gain: RGB } | null };
     /** Highest correlation of the tile with itself at a shift beyond two plates: the source, the unique tile, the laid tile. */
     repeat: { source: number; tile: number; laid: number | null };
 }
@@ -139,6 +160,8 @@ interface Surface {
     crackAgreement: number;
     shadow: BarkNumbers['shadow'];
     spreadAfter: Spread;
+    grade: { power: number; gain: RGB } | null;
+    measured: ReturnType<typeof barkColour>;
     relief: number;
 }
 
@@ -195,11 +218,13 @@ function surface(rgb: Plane[], normal: [Plane, Plane, Plane] | undefined, opt: B
     const out = slopesFromHeight(height);
     const ao = blur(occlusion(height, Math.round(spacing)), 0.7, true);
     const roughness = barkRoughness(height, ao, spacing / 2);
-    const shade = delight(colour, ao, out, opt.albedoRange ?? [0.05, 0.3]);
+    const shade = delight(colour, ao, out, opt.albedoRange ?? [0.05, 0.3], opt.shadowOut ?? 1, opt.lightOut ?? 1);
+    const grade = opt.colour ? gradeBark(shade.albedo, opt.colour) : null;
+    const albedo = grade ? grade.albedo : shade.albedo;
     const metres = plane(w, h);
     for (let i = 0; i < metres.d.length; i++) metres.d[i] = height.d[i]! * metresPerPx;
     return {
-        set: { px: [w, h], metres: [w * metresPerPx, h * metresPerPx], albedo: shade.albedo, normal: normalPicture(out), height: metres, ao, roughness },
+        set: { px: [w, h], metres: [w * metresPerPx, h * metresPerPx], albedo, normal: normalPicture(out), height: metres, ao, roughness },
         spacing,
         integrable: normal ? solved.integrable : null,
         colourSlopes,
@@ -208,8 +233,10 @@ function surface(rgb: Plane[], normal: [Plane, Plane, Plane] | undefined, opt: B
         together,
         kept: normal ? slopeAgreement(slopes, out) : null,
         crackAgreement: solved.priorAgreement,
-        shadow: { occlusionPower: shade.occlusionPower, removedPower: shade.removedPower, bakedLight: shade.bakedLight },
-        spreadAfter: luminanceSpread(luminance(shade.albedo)),
+        shadow: { occlusionPower: shade.occlusionPower, removedPower: shade.removedPower, bakedLight: shade.bakedLight, lightOut: opt.lightOut ?? 1 },
+        spreadAfter: luminanceSpread(luminance(albedo)),
+        grade: grade ? { power: grade.power, gain: grade.gain } : null,
+        measured: barkColour(albedo),
         relief: depth,
     };
 }
@@ -217,7 +244,13 @@ function surface(rgb: Plane[], normal: [Plane, Plane, Plane] | undefined, opt: B
 /** The plates' spacing in px, from the colour's cracks at a first guess of their scale. */
 const spacingOf = (lum: Plane, opt: BarkOptions): number => (opt.platesAcross ? lum.w / opt.platesAcross : plateSpacing(blur(crackPrior(lum, lum.w / 24), 2, true)));
 
-export function barkIntake(colour: Picture, normalPic: Picture | undefined, opt: BarkOptions): BarkResult {
+export function barkIntake(colour: Picture, normalPic: Picture | undefined, given: BarkOptions): BarkResult {
+    const same = normalPic ? normalSameSlopes(normalPic) : null;
+    const opt: BarkOptions = {
+        ...given,
+        shadowOut: given.shadowOut ?? (given.colour?.contrast ? 0 : 1),
+        lightOut: given.lightOut ?? (same !== null && same > 0.5 ? 0 : 1),
+    };
     const size = opt.size ?? 1024;
     if ((opt.plateWidth === undefined) === (opt.pictureWidth === undefined)) throw new Error('give the scale one way: --plate-width or --picture-width, in metres');
     if (!isPowerOfTwo(size)) throw new Error('--size must be a power of two');
@@ -321,6 +354,7 @@ export function barkIntake(colour: Picture, normalPic: Picture | undefined, opt:
             plateWidthMetres: tile.spacing * tile.metresPerPx,
             luminance: { before: luminanceSpread(lum), after: tile.spreadAfter },
             shadow: tile.shadow,
+            colour: { albedo: (laid ?? tile).measured, source: barkColour({ w: colour.w, h: colour.h, ch: rgb }), grade: (laid ?? tile).grade },
             repeat: { source: repeatSource, tile: repeatTile, laid: repeatLaid },
         },
     };

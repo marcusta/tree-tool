@@ -11,7 +11,7 @@
 // colour that is the studio's. Without a target the atlas took its mean from a generated reference picture, and the
 // pine came out blue-green.
 
-import type { Picture } from './image';
+import { type Picture, plane } from './image';
 
 export type RGB = [number, number, number];
 
@@ -45,6 +45,13 @@ export function untinted(albedo: RGB, tint?: RGB): RGB {
     if (!tint) return albedo;
     const l = linear(albedo);
     return code([l[0] / toLinear(tint[0]), l[1] / toLinear(tint[1]), l[2] / toLinear(tint[2])]);
+}
+
+/** A picture's mean as a material shows it under a tint: the other way from `untinted`. */
+export function tinted(mean: RGB, tint?: RGB): RGB {
+    if (!tint) return mean;
+    const l = linear(mean);
+    return code([l[0] * toLinear(tint[0]), l[1] * toLinear(tint[1]), l[2] * toLinear(tint[2])]);
 }
 
 /** CIE L*a*b* (D65) of an sRGB colour. */
@@ -223,3 +230,99 @@ export function minus(pic: Picture, other: Picture): Picture {
 }
 
 export const words = (c: RGB): string => `${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}`;
+
+/** A bark's colour (sheets.ts BarkPiece `colour`). Colours are sRGB, 0 to 255. */
+export interface BarkColour {
+    /**
+     * The bark's base colour: the albedo's mean (in linear light) times the species' `barkLook.tint` in the
+     * generator's species.json. A species that states no tint, or white, is drawn with the albedo as it is.
+     */
+    albedo: RGB;
+    /**
+     * How far the bark's light parts lie from its dark ones: the albedo's luminance at its 95th percentile over that
+     * at its 5th (linear light). The fissures' darkness is in this number: the shader shades no crack by the sun.
+     */
+    contrast: number;
+    /** Where the numbers come from, in words. */
+    from: string;
+}
+
+export interface BarkMeasure {
+    /** The mean, taken in linear light, as sRGB. */
+    mean: RGB;
+    /** Luminance (linear) at the 5th and the 95th percentile, and the second over the first. */
+    p5: number;
+    p95: number;
+    contrast: number;
+}
+
+const lumOf = (r: number, g: number, b: number): number => 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+
+/** The colour of a bark's albedo: its mean and how far its light parts lie from its dark ones. */
+export function barkColour(albedo: Picture): BarkMeasure {
+    const [r, g, b] = [albedo.ch[0]!.d, albedo.ch[1]!.d, albedo.ch[2]!.d];
+    const n = r.length;
+    const sum = [0, 0, 0];
+    const lum = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        sum[0]! += toLinear(r[i]!);
+        sum[1]! += toLinear(g[i]!);
+        sum[2]! += toLinear(b[i]!);
+        lum[i] = lumOf(r[i]!, g[i]!, b[i]!);
+    }
+    lum.sort();
+    const p5 = lum[Math.floor(0.05 * (n - 1))]!;
+    const p95 = lum[Math.floor(0.95 * (n - 1))]!;
+    return { mean: code([sum[0]! / n, sum[1]! / n, sum[2]! / n]), p5, p95, contrast: p95 / Math.max(p5, 1e-4) };
+}
+
+export interface BarkGrade {
+    albedo: Picture;
+    /** The power the luminance was raised to about its own middle (1: untouched), and the gain per channel after it. */
+    power: number;
+    gain: RGB;
+}
+
+/**
+ * A bark albedo brought to a target: first its contrast (each pixel's luminance moved away from the picture's
+ * geometric mean by a power, its colour kept), then its mean (a gain per channel, in linear light).
+ */
+export function gradeBark(albedo: Picture, target: { albedo: RGB; contrast?: number }): BarkGrade {
+    const { w, h } = albedo;
+    const n = w * h;
+    const src = [albedo.ch[0]!.d, albedo.ch[1]!.d, albedo.ch[2]!.d];
+    const lin = src.map((c) => Float32Array.from(c, toLinear));
+    let power = 1;
+    if (target.contrast) {
+        const now = barkColour(albedo).contrast;
+        power = now > 1.01 ? Math.max(0.25, Math.min(4, Math.log(target.contrast) / Math.log(now))) : 1;
+        let logSum = 0;
+        const lum = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+            lum[i] = Math.max(1e-4, 0.2126 * lin[0]![i]! + 0.7152 * lin[1]![i]! + 0.0722 * lin[2]![i]!);
+            logSum += Math.log(lum[i]!);
+        }
+        const mid = Math.exp(logSum / n);
+        for (let i = 0; i < n; i++) {
+            const k = Math.pow(lum[i]! / mid, power - 1);
+            for (const c of lin) c[i] = c[i]! * k;
+        }
+    }
+    const want = linear(target.albedo);
+    const gain: RGB = [1, 1, 1];
+    const out = [plane(w, h), plane(w, h), plane(w, h)];
+    for (let c = 0; c < 3; c++) {
+        let sum = 0;
+        for (let i = 0; i < n; i++) sum += lin[c]![i]!;
+        // a second pass where the gain clips the lightest pixels, so the mean lands on the target
+        let k = want[c]! / Math.max(1e-6, sum / n);
+        for (let pass = 0; pass < 3; pass++) {
+            let got = 0;
+            for (let i = 0; i < n; i++) got += Math.min(1, lin[c]![i]! * k);
+            k *= want[c]! / Math.max(1e-6, got / n);
+        }
+        gain[c] = k;
+        for (let i = 0; i < n; i++) out[c]!.d[i] = toSrgb(Math.min(1, lin[c]![i]! * k));
+    }
+    return { albedo: { w, h, ch: albedo.ch[3] ? [...out, albedo.ch[3]] : out }, power, gain };
+}

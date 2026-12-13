@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { colourChecks, crownChecks } from './check';
-import { apart, atlasColour, crownColours, type FoliageColour, gainTo, hue, lab, minus, type RGB, toLinear, toSrgb, untinted, words } from './colour';
+import { barkColourChecks, colourChecks, crownChecks } from './check';
+import { apart, atlasColour, type BarkColour, barkColour, crownColours, type FoliageColour, gainTo, gradeBark, hue, lab, minus, type RGB, tinted, toLinear, toSrgb, untinted, words } from './colour';
 import { crownViews } from './crown';
 import { type Picture, plane } from './image';
 import { leafIntake } from './leaf';
@@ -216,3 +216,65 @@ test('a tuft atlas is graded to the species\' colour whatever colour the bundle 
     for (let i = 0; i < plain.albedo.ch[3]!.d.length; i++) if (plain.albedo.ch[3]!.d[i] !== graded.albedo.ch[3]!.d[i]) moved++;
     expect(moved).toBe(0);
 }, 120000);
+
+test('a bark is graded to its species\' colour and contrast; a pale bark with grey cracks fails both checks, and nothing is held without a target', () => {
+    const target: BarkColour = { albedo: [40, 37, 36], contrast: 34, from: 'a test' };
+    // a pale generated bark: light grey scales, cracks that are only a little darker
+    const pale = flat(64, 64, [150, 143, 135]);
+    for (let k = 0; k < 8; k++) paint(pale, k * 8, 0, k * 8 + 1, 64, [95, 88, 80]);
+    for (let k = 0; k < 4; k++) paint(pale, 0, k * 16 + 5, 64, k * 16 + 6, [70, 62, 55]);
+    for (let k = 0; k < 8; k++) paint(pale, k * 8 + 3, 0, k * 8 + 6, 64, [185, 180, 172]);
+    const before = barkColour(pale);
+    expect(before.contrast).toBeLessThan(8);
+    const failed = barkColourChecks(before, target);
+    expect(failed.map((c) => c.id)).toEqual(['bark-colour', 'bark-contrast']);
+    expect(failed.map((c) => c.verdict)).toEqual(['fail', 'fail']);
+    expect(failed[1]!.note).toContain('pale and flat');
+
+    const graded = gradeBark(pale, target);
+    const after = barkColour(graded.albedo);
+    expect(apart(after.mean, target.albedo)).toBeLessThan(1);
+    expect(after.contrast / target.contrast).toBeGreaterThan(0.8);
+    expect(after.contrast / target.contrast).toBeLessThan(1.25);
+    expect(graded.power).toBeGreaterThan(1);
+    // the cracks stay the darkest part and the scales the lightest: the grade moves no pixel past another
+    const at = (p: Picture, x: number, y: number): number => p.ch[1]!.d[y * p.w + x]!;
+    expect(at(graded.albedo, 0, 5)).toBeLessThan(at(graded.albedo, 1, 0));
+    expect(at(graded.albedo, 1, 0)).toBeLessThan(at(graded.albedo, 4, 0));
+    expect(barkColourChecks(after, target).every((c) => c.verdict === 'pass')).toBe(true);
+
+    // the right mean with the cracks left grey still fails: the mean alone does not hold a bark
+    const flatBark = gradeBark(pale, { albedo: target.albedo });
+    expect(flatBark.power).toBe(1);
+    const flatChecks = barkColourChecks(barkColour(flatBark.albedo), target);
+    expect(flatChecks[0]!.verdict).toBe('pass');
+    expect(flatChecks[1]!.verdict).toBe('fail');
+
+    // a species that tints its bark: the albedo is lighter by the tint, and passes under it only
+    const tint: RGB = [0.5, 0.5, 0.5];
+    const lighter = barkColour(gradeBark(pale, { albedo: untinted(target.albedo, tint), contrast: 34 }).albedo);
+    expect(apart(tinted(lighter.mean, tint), target.albedo)).toBeLessThan(1);
+    expect(barkColourChecks(lighter, target, tint)[0]!.verdict).toBe('pass');
+    expect(barkColourChecks(lighter, target)[0]!.verdict).toBe('fail');
+
+    // no target: a warning that says which pieces have one, when the run named none
+    const none = barkColourChecks(before, undefined, undefined, ['pine/bark-lower', 'pine/bark-young']);
+    expect(none).toHaveLength(1);
+    expect(none[0]!.verdict).toBe('warn');
+    expect(none[0]!.note).toContain('pine/bark-young');
+    // a colour given without a contrast holds the mean only
+    expect(barkColourChecks(barkColour(flatBark.albedo), { ...target, contrast: 0 }).map((c) => c.id)).toEqual(['bark-colour']);
+});
+
+test('every stated bark colour is whole and names bark pieces its sheet has', () => {
+    const stated = SHEETS.filter((s) => s.barkColour);
+    expect(stated.map((s) => s.id)).toContain('pine');
+    for (const s of stated) {
+        const c = s.barkColour!;
+        for (const v of c.albedo) expect(v >= 0 && v <= 255).toBe(true);
+        expect(c.contrast).toBeGreaterThan(1);
+        expect(c.from.length).toBeGreaterThan(40);
+        expect(c.pieces.length).toBeGreaterThan(0);
+        for (const p of c.pieces) expect(s.bark.map((b) => b.id)).toContain(p);
+    }
+});

@@ -51,7 +51,7 @@ One picture is one kind of bark. A sheet lists one picture for each kind the tre
 
 - **Every species**: the trunk, and the twig (a smooth skin; a shrunk trunk bark does not pass for it). Most also a young stem.
 - **Silver birch**: the white papery bark, the black rugged base of an old tree, the red-brown twig.
-- **Scots pine**: the thick plates of the lower trunk, the thin orange flaking skin of the upper trunk and boughs, the twig.
+- **Scots pine**: the thick plates of the lower trunk, the thin orange flaking skin of the upper trunk and boughs, the small grey scales of a young stem, the twig.
 - **Cork oak**: the cork, the stripped red-brown trunk below the harvest line, the thin cork of boughs.
 - **Aspen, blue gum**: the smooth upper trunk and the rough base.
 

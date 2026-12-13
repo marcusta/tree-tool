@@ -160,6 +160,48 @@ test('a normal picture with one picture in red and green is named, as a warning:
     expect(check(null)).toBeUndefined();
 });
 
+test('a bark held to a colour keeps its cracks\' darkness; a normal made of brightness takes no light out of the colour', () => {
+    const b = blocks();
+    const colour = twice(b.colour);
+    const facts = (numbers: ReturnType<typeof barkIntake>['numbers'], target?: { albedo: [number, number, number]; contrast: number; from: string }): Parameters<typeof barkChecks>[0] => ({
+        numbers, which: 'tile', tilePx: 64, tileMetres: 0.3, plateWidthMetres: numbers.plateWidthMetres, albedoRange: [0.05, 0.3], normalColour: 0.5, greyMaps: [], provenance: whole,
+        colour: { target },
+    });
+    // as before without a target: the crack shadow and the light from one side come out
+    const plain = barkIntake(colour, twice(b.normal), { pictureWidth: 0.6, size: 64, platesAcross: 4 });
+    expect(plain.numbers.shadow.lightOut).toBe(1);
+    expect(plain.numbers.shadow.removedPower).toBeGreaterThan(0);
+    expect(plain.numbers.colour.grade).toBeNull();
+    const unheld = barkChecks(facts(plain.numbers)).checks;
+    expect(unheld.find((c) => c.id === 'bark-colour')!.verdict).toBe('warn');
+    expect(unheld.find((c) => c.id === 'albedo-darkest')).toBeDefined();
+
+    // held to a colour with a contrast: nothing of the cracks' darkness is taken out, and the albedo lands on the target
+    const target = { albedo: [40, 37, 36] as [number, number, number], contrast: plain.numbers.colour.source.contrast * 2, from: 'a test' };
+    const held = barkIntake(colour, twice(b.normal), { pictureWidth: 0.6, size: 64, platesAcross: 4, colour: target });
+    expect(held.numbers.shadow.removedPower).toBe(0);
+    expect(held.numbers.shadow.lightOut).toBe(1);
+    expect(held.numbers.colour.albedo.mean.map(Math.round)).toEqual([40, 37, 36]);
+    expect(held.numbers.colour.albedo.contrast).toBeGreaterThan(plain.numbers.colour.albedo.contrast);
+    const checks = barkChecks(facts(held.numbers, target)).checks;
+    expect(checks.find((c) => c.id === 'bark-colour')!.verdict).toBe('pass');
+    expect(checks.find((c) => c.id === 'bark-contrast')!.verdict).toBe('pass');
+    expect(checks.find((c) => c.id === 'shadow-in-colour')!.verdict).toBe('pass');
+    // its darkest parts are the target's to say
+    expect(checks.find((c) => c.id === 'albedo-darkest')).toBeUndefined();
+    // the same set against another colour fails
+    expect(barkChecks(facts(held.numbers, { ...target, albedo: [126, 120, 112] })).checks.find((c) => c.id === 'bark-colour')!.verdict).toBe('fail');
+
+    // a normal that is the colour's brightness: the "light from one side" is the brightness against itself, and stays
+    const grey = colour.ch[1]!;
+    const fake: Picture = { w: colour.w, h: colour.h, ch: [0.5, 0.5, 0.75].map((base, k) => ({ ...grey, d: grey.d.map((v) => base + (v - 0.2) * (k === 2 ? 0.5 : 0.9)) })) };
+    const bright = barkIntake(colour, fake, { pictureWidth: 0.6, size: 64, platesAcross: 4 });
+    expect(bright.numbers.shadow.lightOut).toBe(0);
+    const light = barkChecks(facts(bright.numbers)).checks.find((c) => c.id === 'light-in-colour')!;
+    expect(light.verdict).toBe('pass');
+    expect(light.note).toContain('brightness against itself');
+});
+
 test('bark checks: a true normal passes, its channels are found however they are stored, the normal of another bark fails, a grey copy is named', () => {
     const b = blocks();
     const colour = twice(b.colour);

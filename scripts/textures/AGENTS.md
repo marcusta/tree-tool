@@ -26,7 +26,7 @@ Bark, `laid/sheet.png` (the set for a tree) and `tile/sheet.png`:
 
 | Cell | Look for |
 |---|---|
-| source colour against albedo | the same bark, the cracks lighter in the albedo, nothing smeared; moss or lichen patches that will repeat |
+| source colour against albedo | the same bark, nothing smeared; the cracks lighter in the albedo, or, for a piece held to a bark colour, darker and the whole at the target's colour; moss or lichen patches that will repeat |
 | source normal against normal | the same ridges; the written one cleaner, lit from no side |
 | height | plates light, cracks dark; a height that is the albedo in grey means the normal gave nothing |
 | albedo repeated | a seam as a straight line; one feature the eye finds again |
@@ -62,6 +62,7 @@ Atlas, `sheet.png`: each spray against the sheet's "leaves on the twig" line; ov
 | The normal picture is the colour's brightness in blue-violet | `normal-two-slopes` warn (red and green alike) | Run with and without `--normal`, `install` each to a try folder, and keep the one whose stem reads as this bark lit from 1 m in the lab. The checks do not decide this: the set from the colour alone can pass them all and look worse. |
 | A grey map is the colour picture in grey | `grey-map-*` warn (a height, AO or roughness map that came with the source) | Leave it out: the set's own maps come from the height. |
 | Shadow baked into the colour | `shadow-in-colour`, `light-in-colour` warn; cracks black on the stem | The intake takes out what the height explains; what is left is kept as the cracks' own colour. Cracks still black on the stem, or cast shadows from one side (`light-in-colour` over 1.2): send back, asking for even light. |
+| Bark pale and flat on the stem, or the wrong colour | `bark-colour`, `bark-contrast` fail; `install` writes nothing | Run the set with its piece named (`--request <species>/bark-<piece>`): the albedo is graded to the sheet's `barkColour` and keeps its cracks' darkness (`shadow-in-colour` then passes with a note). The sheet has no such piece or no `barkColour`: state it first (README, "The bark's colour"). Then look at the stem lit across from 1 m in the lab, beside the course's bark in the same light. |
 | Seam shows | `seam-*` warn; a line in the repeated cell | Another `--seed` for the laid tile. A source that does not tile at all: send back. |
 | A feature comes back | `repeat` warn; the eye finds a knot or a moss patch again | Another `--seed`; a source with one loud feature: send back asking for even bark with no single mark. |
 | Plate count wrong | the count in `judge` against your own on the albedo | `--plates-across <n>`. |

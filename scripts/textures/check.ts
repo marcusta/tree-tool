@@ -7,7 +7,7 @@
 
 import { writeFileSync } from 'node:fs';
 import type { BarkNumbers } from './bark';
-import { apart, type AtlasColour, type CrownColours, type FoliageColour, lab, type RGB, words } from './colour';
+import { apart, type AtlasColour, type BarkColour, type BarkMeasure, type CrownColours, type FoliageColour, lab, type RGB, tinted, words } from './colour';
 import { correlation, luminance, type Picture, type Plane, resizePlane } from './image';
 import { readingWords } from './maps';
 import type { LeafNumbers } from './leaf';
@@ -161,7 +161,51 @@ export interface BarkFacts {
     normalSameSlopes?: number | null;
     /** Grey maps that came with the source, each with its likeness to the colour picture. */
     greyMaps: { name: string; likeness: number }[];
+    /**
+     * The bark colour this set is held to: the species' target for its piece and the species' bark tint; `unnamed`:
+     * the pieces the species states a colour for, when the run named none (no `--request`).
+     */
+    colour?: { target?: BarkColour; tint?: RGB; unnamed?: string[] };
     provenance: Provenance;
+}
+
+/**
+ * A bark albedo against the species' bark colour (sheets.ts `barkColour`): its mean under the species' bark tint, and
+ * how far its light parts lie from its dark ones. A pale bark with grey cracks fails the second with the right mean.
+ */
+export function barkColourChecks(m: BarkMeasure, target?: BarkColour, tint?: RGB, unnamed?: string[]): Check[] {
+    if (!target) {
+        return [{
+            id: 'bark-colour',
+            what: `the albedo's mean colour ${words(m.mean)} (contrast ${round(m.contrast, 1)}) against the species' bark colour`,
+            value: 'no target',
+            limit: 'the species sheet states a bark colour for this piece',
+            verdict: 'warn',
+            note: unnamed?.length
+                ? `the sheet states a bark colour for ${unnamed.join(', ')}, and this run names no piece: give --request <species>/<piece> and the albedo is graded to it`
+                : 'no bark colour is stated for this piece (sheets.ts `barkColour`): nothing holds the stem to a colour. Measure the bark the course draws the species with and state it',
+        }];
+    }
+    const shown = tinted(m.mean, tint);
+    const colour = under('bark-colour', `the bark's base colour ${words(shown)}${tint ? ` (the albedo's mean ${words(m.mean)} under the species' bark tint)` : ''} against the species' target ${words(target.albedo)} (L*a*b* distance)`, apart(shown, target.albedo), 3, 6,
+        'the bark is not the colour the species sheet states: run the bark set with its piece named (`--request <species>/<piece>`) and the albedo is graded to the target');
+    // a colour given without a contrast (--albedo alone) holds the mean only
+    if (!(target.contrast > 0)) return [colour];
+    const share = m.contrast / target.contrast;
+    const verdict: Verdict = share >= 0.8 && share <= 1.25 ? 'pass' : share >= 0.5 && share <= 2 ? 'warn' : 'fail';
+    return [
+        colour,
+        {
+            id: 'bark-contrast',
+            what: `the albedo's light parts over its dark ones (luminance, 95th percentile over 5th) against the target's ${target.contrast}`,
+            value: round(m.contrast, 1),
+            limit: `pass ${round(target.contrast * 0.8, 1)} to ${round(target.contrast * 1.25, 1)}, warn ${round(target.contrast * 0.5, 1)} to ${round(target.contrast * 2, 1)}`,
+            verdict,
+            ...(verdict === 'pass' ? {} : { note: share < 1
+                ? 'the fissures are not dark enough in the colour: the stem draws pale and flat, because the shader shades no crack by the sun. Run the bark set with its piece named and the albedo is graded to the target'
+                : 'the bark is harsher than the target: run the bark set with its piece named and the albedo is graded to it' }),
+        },
+    ];
 }
 
 export function barkChecks(f: BarkFacts): CheckReport {
@@ -249,10 +293,16 @@ export function barkChecks(f: BarkFacts): CheckReport {
         `${round(source)} (written ${round(n.luminance.after.mean)})`, `${f.albedoRange[0]} to ${f.albedoRange[1]}`,
         'the source was outside the range and the albedo was moved into it: right for a picture made too dark or too light, wrong for a bark that is white or black: then set --albedo-range (the species sheet gives one)',
     ));
-    c.push(under('shadow-in-colour', 'how much darker the source colour is in its cracks than their occlusion explains (power; 1 = no more than occlusion)', n.shadow.occlusionPower, 1.6, 3.2, 'the source colour carries crack shadow (or its cracks are a darker material): occlusion to the power 1 is taken out, the rest stays as colour; look at the cylinder in the sheet: cracks must not be black'));
+    const shadow = under('shadow-in-colour', 'how much darker the source colour is in its cracks than their occlusion explains (power; 1 = no more than occlusion)', n.shadow.occlusionPower, 1.6, 3.2, 'the source colour carries crack shadow (or its cracks are a darker material): occlusion to the power 1 is taken out, the rest stays as colour; look at the cylinder in the sheet: cracks must not be black');
+    // left in on purpose: the cracks' darkness is part of the colour the set is graded to
+    c.push(n.shadow.removedPower === 0 ? { ...shadow, limit: 'any: none of it is taken out', verdict: 'pass', note: 'left in the colour: the albedo is graded to the bark\'s stated contrast, and the cracks\' darkness is part of it (the shader shades no crack by the sun; the occlusion map dims the sky\'s light only)' } : shadow);
     const tilt = Math.hypot(n.shadow.bakedLight.x, n.shadow.bakedLight.y);
-    c.push(under('light-in-colour', 'light from one side baked into the source colour (brightness against the normal\'s lean)', tilt, 0.4, 1.2, 'the source picture was lit from a side: that tilt is taken out; over 1.2 the picture has cast shadows and should be made again under even light'));
-    c.push(over('albedo-darkest', 'the albedo\'s 5th percentile, linear', n.luminance.after.p5, 0.02, 0.01, 'the cracks are still near black in the albedo: shadow that could not be told from colour'));
+    const light = under('light-in-colour', 'light from one side baked into the source colour (brightness against the normal\'s lean)', tilt, 0.4, 1.2, 'the source picture was lit from a side: that tilt is taken out; over 1.2 the picture has cast shadows and should be made again under even light');
+    // a normal made of the colour's brightness cannot measure this: the fit is the brightness against itself
+    c.push(n.shadow.lightOut === 0 ? { ...light, limit: 'not measured: the normal picture is the colour\'s brightness', verdict: 'pass', note: 'not taken out and not a measure here: the normal picture holds the colour\'s brightness in red and green (normal-two-slopes), so this is the brightness against itself. Look at the source for light from one side' } : light);
+    // a set held to a bark colour has its darkest parts by that colour's contrast; another must not keep black cracks
+    if (!f.colour?.target) c.push(over('albedo-darkest', 'the albedo\'s 5th percentile, linear', n.luminance.after.p5, 0.02, 0.01, 'the cracks are still near black in the albedo: shadow that could not be told from colour'));
+    if (f.which === 'laid' || n.repeat.laid === null) c.push(...barkColourChecks(n.colour.albedo, f.colour?.target, f.colour?.tint, f.colour?.unnamed));
     const repeat = f.which === 'laid' && n.repeat.laid !== null ? n.repeat.laid : n.repeat.tile;
     c.push(under('repeat', `likeness of the ${f.which === 'laid' ? 'laid' : 'unique'} tile to itself moved by more than two plates`, repeat, 0.25, 0.4, 'a feature comes back inside the tile: look at the tile repeated; another --seed lays it differently'));
     if (f.which === 'tile' && n.repeat.laid === null) {

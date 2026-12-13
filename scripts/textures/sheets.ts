@@ -5,7 +5,7 @@
 // The features are for a look by a person or an agent. Nothing in the intake measures a species, with one exception:
 // `colour`, the foliage's colour in numbers, which the atlas is graded to and checked against (colour.ts).
 
-import type { FoliageColour } from './colour';
+import type { BarkColour, FoliageColour } from './colour';
 
 /** What one foliage picture shows. See UNITS for what the intake does with each. */
 export type Unit = 'leaf' | 'leaflet' | 'needle-shoot' | 'needle-bundle' | 'scale-spray' | 'frond-leaflet';
@@ -88,6 +88,11 @@ export interface BarkPiece {
     radiusM: number;
     /** The range the albedo's mean (linear) is kept in, for a bark lighter or darker than most: the intake's `--albedo-range`. */
     albedoRange?: [number, number];
+    /**
+     * Depth of the relief in metres (2nd to 98th percentile): the intake's `--relief`. For a bark whose normal picture
+     * does not measure it: a generated normal's strength is its generator's, not the bark's.
+     */
+    reliefM?: number;
 }
 
 export interface Sheet {
@@ -111,6 +116,12 @@ export interface Sheet {
      * is off it, and `crown` fails a lab render that is off `crown`. A species without one is checked for nothing.
      */
     colour?: FoliageColour;
+    /**
+     * The bark's colour, measured, not chosen (colour.ts BarkColour): one for the species, held by the bark pieces
+     * named in `pieces`. The `bark` command grades such a piece's albedo to it, and its check and `install` fail a
+     * set that is off it. A piece outside `pieces` is another bark (pine's orange upper bark) and is held to nothing.
+     */
+    barkColour?: BarkColour & { pieces: string[] };
     notes?: string;
 }
 
@@ -329,10 +340,20 @@ export const SHEETS: Sheet[] = [
                 + '(0.66, 0.73, 0.76 and 0.74, 0.75, 0.76) is 39, 49, 26: the needles\' base colour on the course, and here the atlas\' mean, the species stating no leaf tint. '
                 + 'The needle picture\'s own blue-grey-green is the studio\'s and the generator\'s: the crown is graded to this.',
         },
+        barkColour: {
+            albedo: [40, 37, 36],
+            contrast: 34,
+            pieces: ['lower', 'young'],
+            from: 'The bark the course draws the pine with: the grey lower two fifths of its trunk picture (linear mean as sRGB 88, 83, 82; luminance at the 95th percentile 34 times that at the 5th) '
+                + 'under the course material\'s tint 0.5, 0.5, 0.5 (0.214 in linear light) is 40, 37, 36. In Marcus\'s picture of pine/windswept on Omberg in GSPro (2026-12-13) the stems stand in shade '
+                + 'against the sky at 45, 33, 39, as a bark that dark does. Measured only; no pixel copied. A sunlit photograph of a young pine\'s bark is about four times as light: '
+                + 'the darkness is the course\'s. The orange upper bark has no target yet.',
+        },
         reference: 'One shoot end of a Scots pine (Pinus sylvestris), 15 cm long, with its needle pairs standing all round the twig',
         bark: [
             { id: 'lower', where: 'the lower trunk', look: 'thick grey-brown to red-brown plates with deep dark fissures between them, the plates built of thin flaking layers', pictureWidthM: 0.7, radiusM: 0.25 },
             { id: 'upper', where: 'the upper trunk and the boughs', look: 'thin, smooth orange to ochre skin flaking off in papery scales', pictureWidthM: 0.4, radiusM: 0.1 },
+            { id: 'young', where: 'the stem of a young tree, up to about 25 cm thick', look: 'small grey to grey-brown scaly plates 1 to 3 cm across with thin cinnamon fissures between them, no large plates, no orange', pictureWidthM: 0.5, radiusM: 0.11, reliefM: 0.0045 },
             twig('grey-brown skin, rough with the scale-like feet of fallen needles', 0.05, 0.005),
         ],
         checks: {
@@ -346,9 +367,10 @@ export const SHEETS: Sheet[] = [
                 'lower: thick plates and deep fissures',
                 'upper: thin, orange, papery',
                 'the two do not look like the same bark',
+                'young: small grey scales, no plates and no orange',
             ],
         },
-        notes: 'Two trunk pictures. Where the plates give way to the orange skin (about half way up) is the tree generator\'s to place and blend.',
+        notes: 'Two trunk pictures, and the young stem\'s scales. Where the plates give way to the orange skin (about half way up) is the tree generator\'s to place and blend.',
     },
     {
         id: 'spruce', latin: 'Picea abies', common: 'Norway spruce', swedish: 'gran', region: 'north',

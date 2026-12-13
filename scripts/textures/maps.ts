@@ -391,8 +391,9 @@ export interface Delight {
  * its cracks than shadow explains keeps the rest as colour: dirt and damp are albedo), and the tilt with the normal,
  * which is a light baked in from one side, is divided out whole. The occlusion counts light bounced inside the crack
  * for a surface of the picture's own mean reflectance. The mean is then brought inside `range` (linear luminance).
+ * `shadow` and `light` are the shares of the two that are taken out (bark.ts says when either stays in the colour).
  */
-export function delight(colour: Picture, ao: Plane, normal: Slopes, range: [number, number]): Delight {
+export function delight(colour: Picture, ao: Plane, normal: Slopes, range: [number, number], shadow = 1, light = 1): Delight {
     const { w, h } = colour;
     const n = w * h;
     const lin = colour.ch.slice(0, 3).map((c) => {
@@ -431,13 +432,13 @@ export function delight(colour: Picture, ao: Plane, normal: Slopes, range: [numb
     }
     const coef = solve4(m, v);
     const power = coef[1]!;
-    const removed = Math.max(0, Math.min(1, power));
+    const removed = shadow * Math.max(0, Math.min(1, power));
     const lx = Math.max(-1.5, Math.min(1.5, coef[2]!));
     const ly = Math.max(-1.5, Math.min(1.5, coef[3]!));
     const out = [plane(w, h), plane(w, h), plane(w, h)] as [Plane, Plane, Plane];
     let sum = 0;
     for (let i = 0; i < n; i++) {
-        const shade = Math.exp(removed * logAo.d[i]! + lx * nx.d[i]! + ly * ny.d[i]!);
+        const shade = Math.exp(removed * logAo.d[i]! + light * (lx * nx.d[i]! + ly * ny.d[i]!));
         const k = 1 / Math.max(0.2, Math.min(3, shade));
         for (let c = 0; c < 3; c++) out[c]!.d[i] = lin[c]!.d[i]! * k;
         sum += lum.d[i]! * k;

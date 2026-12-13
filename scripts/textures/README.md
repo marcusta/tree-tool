@@ -58,7 +58,9 @@ bun scripts/textures/intake.ts bark textures/oak/bark-trunk.png --normal texture
 | `--prompt-add "<sentence>"` | A sentence that was added to the sheet's prompt for this picture: recorded in the set after the prompt. |
 | `--size <px>` | Size of the unique tile (default 1024). |
 | `--synth <px>` | Also lay a larger tile by example (see "The repeat"). |
-| `--relief <mm>` | Depth of the relief. Default: the solved surface's mean slope brought back to the source normal's. |
+| `--relief <mm>` | Depth of the relief. Default: the sheet's for the piece when it states one (`reliefM`), else the solved surface's mean slope brought back to the source normal's. |
+| `--albedo r,g,b`, `--contrast <n>` | A bark colour for a bark without a sheet: the albedo's mean (sRGB) and its luminance at the 95th percentile over that at the 5th. With `--request` the sheet's bark colour for the piece is used: see "The bark's colour". |
+| `--shadow-out <0 to 1>` | The share of the crack shadow taken out of the colour. Default 1, and 0 for a piece held to a bark colour. |
 | `--albedo-range a,b` | Allowed mean of the albedo, linear (default 0.05,0.30; wider for a white or a black bark). |
 | `--proof` | Proof pictures. `--before-ao`, `--before-roughness`, `--before-height`: grey maps that came with the source, drawn as "before" and checked for being the colour picture in grey. `--radius`: the stem's, default the sheet's or 0.25 m. |
 | `--ages [laid]` | The age series, from the unique tile or from the laid tile. |
@@ -70,9 +72,26 @@ What it does, in order:
 3. **Height.** The source normal is not a surface (its vectors are not unit length and about a quarter of its slopes cannot belong to any height field). The height is solved in the Fourier domain: the normal's slopes decide the detail finer than a plate, the colour's crack structure decides the shape from a plate and up, where a generated normal map carries nothing.
 4. **Normal.** Recomputed from the height, unit length, Unity direction (red right, green up, blue out).
 5. **AO** from the height by horizon search. **Roughness** modelled from the height (cracks rougher, plate tops smoother): not measured.
-6. **Albedo.** The crack shadow and the light baked into the picture are fitted against the AO and the normal and divided out; the mean is kept in a believable range.
+6. **Albedo.** For a piece the sheet states a bark colour for, the cracks keep their darkness and the albedo is graded to the target ("The bark's colour"). For any other, the crack shadow is fitted against the AO and divided out, and the mean is kept in a believable range. The light baked in from one side is fitted against the normal and divided out, unless the normal picture is the colour's brightness (`normal-two-slopes`): the fit is then the brightness against itself, and taking it out takes the picture's own contrast (it took the young pine's from 10.6 to 3.4).
 
 Output per set: `albedo.png`, `normal.png`, `height.png` (16 bit; `set.json` gives its black and white in metres), `ao.png`, `roughness.png`. `tile/` is the unique tile, `laid/` the tile to use on a tree, `age-*/` the series; `numbers.txt` holds the numbers in words.
+
+### The bark's colour
+
+A species' sheet states what colour its bark is (`barkColour` in `sheets.ts`), as it states the foliage's, and the intake holds a bark set to it. Without one the young pine's bark came out pale and flat: albedo mean 126, 120, 112, its light parts 3.4 times its dark ones, where the bark the course draws the pine with has 40, 37, 36 and 34.
+
+| In the sheet | What it is | Where it is checked |
+|---|---|---|
+| `albedo` | the bark's base colour: the albedo's mean (linear light, as sRGB) times the species' `barkLook.tint` in `packages/trees/species.json` | `bark` and `install`: `bark-colour` (L\*a\*b\* distance: pass to 3, warn to 6, over that a fail) |
+| `contrast` | the albedo's luminance at its 95th percentile over that at its 5th | `bark` and `install`: `bark-contrast` (pass within 0.8 to 1.25 of the target, warn within 0.5 to 2, outside a fail) |
+| `pieces` | the bark pieces held to it; a piece left out is another bark (pine's orange upper bark) and is held to nothing | |
+| `from` | where the numbers come from | |
+
+**The cracks' darkness belongs in the colour.** A stem is lit through a normal map, which casts no shadow, and an occlusion map, which dims the sky's light and not the sun's: a crack two millimetres wide is as light as the scale beside it unless the albedo says otherwise. So for a held piece `bark` takes no crack shadow out, raises each pixel's luminance to a power about the picture's geometric mean until the contrast is the target's (colour kept, no pixel moved past another), and then multiplies each channel until the mean is the target with the species' bark tint taken out. `numbers.txt` gives the power and the gains: for the young pine 1.97, then times 0.07.
+
+`install` holds the `--bark` set to the species' bark colour before it writes anything, as it holds the atlas: a set that fails is not installed. Run that set again with its piece named (`--request pine/bark-young`).
+
+A new target: the albedo the course draws the bark with, its mean and its contrast, times every tint between it and the screen; measured, not copied. Pine's is the grey lower two fifths of the trunk picture the course uses, under that material's tint 0.5. It is dark: a sunlit photograph of a young pine's bark is about four times as light. The lab draws a stem with a black albedo at 39 of 255 (the bark material's reflection of the sky, 2026-12-13), so at this colour an albedo contrast of 34 reads as 4.4 on the stem at 1 m, and the course's own bark as 3.5 in the same light. Judge a bark's colour on the stem lit across from 1 m, beside the course's bark in the same light.
 
 ### The normal's directions
 
@@ -207,7 +226,7 @@ Bark, for the park broadleaf (`tree-tool-models/models/park-broadleaf/`, a copy 
 | `park-broadleaf-bark-rough.png` | `roughness.png` |
 | `park-broadleaf-bark-height.png` | `height.png` |
 
-and `materials.barkTileM` in `packages/trees/species.json` = `tile.metres` of the set's `set.json` (1.10 for the laid tile at 0.05 m plates; today 1.25). The albedo no longer holds the crack shadow, so the bark's AO strength and tint (`barkLook`) need a look in the lab; parallax depth can be read from `blackMetres`/`whiteMetres`. The AO and roughness maps in that folder today are the colour picture in grey (likeness 0.99 and 0.96).
+and `materials.barkTileM` in `packages/trees/species.json` = `tile.metres` of the set's `set.json` (1.10 for the laid tile at 0.05 m plates; today 1.25). The albedo of a piece without a bark colour no longer holds the crack shadow, so the bark's AO strength and tint (`barkLook`) need a look in the lab; parallax depth can be read from `blackMetres`/`whiteMetres`. The AO and roughness maps in that folder today are the colour picture in grey (likeness 0.99 and 0.96).
 
 Leaves: the atlas files into the species' leaf slots (`-trans` = 1 minus `thickness.png`), and `sprites` from `atlas.json` into `materials.sprites`. `needles.sizeM` is the card's size in metres: the sprites' `metres` in `atlas.json` say what each was drawn at.
 
@@ -217,7 +236,7 @@ Leaves: the atlas files into the species' leaf slots (`-trans` = 1 minus `thickn
 bun scripts/textures/intake.ts install pine --atlas intake/pine/atlas --bark intake/pine/bark-lower/laid --bark-upper intake/pine/bark-upper/laid --trunk 1.13x16 --out ../tree-tool-models/models
 ```
 
-Writes `<id>.png`, `-normal.png`, `-rough.png`, `-ao.png`, `-trans.png`, `-bark.jpg`, `-bark-normal.jpg`, `-bark-rough.png`, `-bark-ao.jpg`, `-bark-height.png` and `<id>.json` (where the pictures come from, and the sprites) into `<out>/<id>/`: the six the lab needs to draw a species and the four it takes when they are there (`scripts/lab-app/treegen.ts`). It overwrites what is there: run it when the person says the set should be the tree's. It first holds the atlas' colour against the species' target ("The foliage's colour") and writes nothing when that fails; the measured colour and the target go into `<id>.json`. Then run `crown`.
+Writes `<id>.png`, `-normal.png`, `-rough.png`, `-ao.png`, `-trans.png`, `-bark.jpg`, `-bark-normal.jpg`, `-bark-rough.png`, `-bark-ao.jpg`, `-bark-height.png` and `<id>.json` (where the pictures come from, and the sprites) into `<out>/<id>/`: the six the lab needs to draw a species and the four it takes when they are there (`scripts/lab-app/treegen.ts`). It overwrites what is there: run it when the person says the set should be the tree's. It first holds the atlas' colour against the species' target ("The foliage's colour") and writes nothing when that fails; the measured colour and the target go into `<id>.json`. Then run `crown`. The `--bark` set is held to the species' bark colour in the same way ("The bark's colour").
 
 The bark slot is one picture. What goes into it follows how the species' settings lay bark on the stem:
 
@@ -248,4 +267,4 @@ The proof pictures are drawn by `render.ts`, a plain lit stem. Only the lab (Uni
 | `mask.ts`, `leaf.ts`, `standin.ts`, `spray.ts` | Foliage intake, drawn stand-ins, sprays and the atlas. |
 | `tuft.ts` | Needle tufts: branchlets of bundles, in the generator's own sprite rectangles. |
 | `install.ts` | A species' pictures as the lab reads them; the trunk picture. |
-| `colour.ts`, `crown.ts` | Colour measures (an atlas' mean, a crown's lit and shaded foliage in a picture, distance); the crown drawn and measured in the lab. |
+| `colour.ts`, `crown.ts` | Colour measures (an atlas' mean, a crown's lit and shaded foliage in a picture, a bark's mean and contrast and its grade to a target, distance); the crown drawn and measured in the lab. |
