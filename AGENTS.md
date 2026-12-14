@@ -44,9 +44,12 @@ On a fresh clone, Mac or Windows, when Marcus asks for the lab app ("bygg treela
    - **pictures**: clone `https://github.com/marcusta/tree-tool-models` beside this repo (`../tree-tool-models`); its
      `models/pine` and `models/park-broadleaf` are the species' pictures the lab draws with.
    - **Unity**: Unity Hub first (macOS: `brew install --cask unity-hub`, or https://unity.com/download). Marcus signs in
-     and activates a licence in the Hub himself: ask him, never enter his account. Then run the install command the
-     check prints (the project's exact version, from `treelab/ProjectSettings/ProjectVersion.txt`). The editor builds a
-     player for its own platform as it comes; no Xcode is needed (the app is Mono, not IL2CPP).
+     and activates a licence in the Hub himself: ask him, never enter his account. Then the Unity CLI (macOS:
+     `brew install --cask unity-cli`; Unity Hub 4 no longer installs editors from the command line) and the install
+     command the check prints (the project's exact version, from `treelab/ProjectSettings/ProjectVersion.txt`). The
+     editor builds a player for its own platform as it comes; no Xcode is needed (the app is Mono, not IL2CPP).
+   - **Rosetta 2** (Apple silicon): the Unity editor closes without it. Marcus runs `softwareupdate --install-rosetta`
+     and accepts Apple's licence himself, as he does the editor's own terms (`unity terms accept <version>`).
    - **project open in Unity**: the build runs Unity on its own; ask Marcus to close the project.
 2. `bun run lab:build`: the generator, the scripts, the player. The first run imports the project (several minutes);
    later ones take under a minute. It ends with the player's folder: `treelab/Builds/TreeLab/` with `TreeLab.app` (macOS)

@@ -38,7 +38,7 @@ export function playerProgram(player: string): string {
     return path.join(player, 'Contents', 'MacOS', name ?? path.basename(player, '.app'));
 }
 
-/** The Unity version a project wants, and its revision (for Unity Hub's install command). */
+/** The Unity version a project wants, and its revision (for the install command). */
 export function projectUnity(project: string): { version: string; revision: string } {
     const text = readFileSync(path.join(project, 'ProjectSettings', 'ProjectVersion.txt'), 'utf8');
     return { version: /m_EditorVersion: (\S+)/.exec(text)?.[1] ?? '', revision: /m_EditorVersionWithRevision: \S+ \((\w+)\)/.exec(text)?.[1] ?? '' };
@@ -68,15 +68,19 @@ export function unityEditor(version: string, anyVersion = false): string | null 
     return found.pop() ?? null;
 }
 
-const hubProgram = isWindows ? '"C:\\Program Files\\Unity Hub\\Unity Hub.exe"' : isMac ? '"/Applications/Unity Hub.app/Contents/MacOS/Unity Hub"' : 'unityhub';
-/** The command that installs a Unity version through Unity Hub here (the Hub must be installed and signed in). The
- *  editor builds a player for its own platform as it comes. */
-export function hubInstallCommand(version: string, revision: string): string {
-    return `${hubProgram} -- --headless install --version ${version}${revision ? ` --changeset ${revision}` : ''}`;
+/** Is Rosetta 2 missing? Unity's macOS editor needs it on Apple silicon, the arm64 one too, and closes without it. */
+export const lacksRosetta = () => isMac && process.arch === 'arm64' && Bun.spawnSync(['/usr/bin/arch', '-x86_64', '/usr/bin/true'], { stdout: 'ignore', stderr: 'ignore' }).exitCode !== 0;
+
+/** How to get the Unity CLI (`unity`): Unity Hub 4 no longer installs editors from the command line, the CLI does. */
+export const unityCliHint = isMac ? 'brew install --cask unity-cli' : 'https://docs.unity.com/en-us/unity-cli';
+/** The command that installs a Unity version through the Unity CLI. The editor builds a player for its own platform
+ *  as it comes; running it takes a licence, activated in Unity Hub. */
+export function unityInstallCommand(version: string, revision: string): string {
+    return `unity install ${version}${revision ? ` --changeset ${revision}` : ''}`;
 }
 /** The command that adds the module for building the other platform's player (Mac Build Support or Windows Build Support, Mono). */
-export function hubModuleCommand(version: string, target: Target): string {
-    return `${hubProgram} -- --headless install-modules --version ${version} --module ${target === 'mac' ? 'mac-mono' : 'windows-mono'}`;
+export function unityModuleCommand(version: string, target: Target): string {
+    return `unity install-modules --editor-version ${version} --module ${target === 'mac' ? 'mac-mono' : 'windows-mono'}`;
 }
 
 /** Can Unity build a player for this target here? Its playback engine must be installed beside the editor. */

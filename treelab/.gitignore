@@ -7,7 +7,9 @@
 /Builds/
 *.csproj
 *.sln
+*.slnx
 .vs/
+.vscode/
 .idea/
 
 # put here by scripts/lab-app/build.ts from this repo's scripts/: edit those, never these

@@ -36,7 +36,7 @@
 // `build`, its panel, and treegen's own command say when a build is behind).
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { canBuild, defaultProject, hostTarget, hubInstallCommand, hubModuleCommand, isWindows, playerIn, playerName, projectUnity, repo, TREEGEN, unityBuildTarget, unityEditor, type Target } from './platform';
+import { canBuild, defaultProject, hostTarget, isMac, isWindows, lacksRosetta, playerIn, playerName, projectUnity, repo, TREEGEN, unityBuildTarget, unityCliHint, unityEditor, unityInstallCommand, unityModuleCommand, type Target } from './platform';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
@@ -60,8 +60,9 @@ if (args.includes('--check')) {
     rows.push([isLab, `lab project: ${project}`, 'the repo\'s treelab/ folder (git checkout), or --project / TREE_LAB_LINK_PROJECT']);
     if (isLab) {
         const { version, revision } = projectUnity(project), editor = unityEditor(version);
-        rows.push([!!editor, `Unity ${version}${editor ? `: ${editor}` : ''}`, `Unity Hub (https://unity.com/download), signed in with a licence, then: ${hubInstallCommand(version, revision)}  (or UNITY_EXE names the editor)`]);
-        if (editor && target !== hostTarget) rows.push([canBuild(editor, target), `${target} build support`, hubModuleCommand(version, target)]);
+        rows.push([!!editor, `Unity ${version}${editor ? `: ${editor}` : ''}`, `Unity Hub (https://unity.com/download), signed in with a licence, and the Unity CLI (${unityCliHint}), then: ${unityInstallCommand(version, revision)}  (or UNITY_EXE names the editor)`]);
+        if (isMac && process.arch === 'arm64') rows.push([!lacksRosetta(), 'Rosetta 2 (the Unity editor needs it)', 'softwareupdate --install-rosetta']);
+        if (editor && target !== hostTarget) rows.push([canBuild(editor, target), `${target} build support`, unityModuleCommand(version, target)]);
         rows.push([!existsSync(path.join(project, 'Temp', 'UnityLockfile')), 'project not open in Unity', 'close the project in Unity before --player']);
     }
     for (const [ok, what, fix] of rows) console.log(`${ok ? 'ok     ' : 'MISSING'} ${what}${ok ? '' : `\n        -> ${fix}`}`);
@@ -176,8 +177,8 @@ if (args.includes('--player') && !refresh) {
     }
     const { version, revision } = projectUnity(project);
     const unity = unityEditor(version);
-    if (!unity) { console.error(`No Unity ${version} here (UNITY_EXE names an editor). Install it with Unity Hub: ${hubInstallCommand(version, revision)}`); process.exit(1); }
-    if (!canBuild(unity, target)) { console.error(`This Unity cannot build the ${target} player: add the module with ${hubModuleCommand(version, target)}`); process.exit(1); }
+    if (!unity) { console.error(`No Unity ${version} here (UNITY_EXE names an editor). Install it with the Unity CLI (${unityCliHint}): ${unityInstallCommand(version, revision)}`); process.exit(1); }
+    if (!canBuild(unity, target)) { console.error(`This Unity cannot build the ${target} player: add the module with ${unityModuleCommand(version, target)}`); process.exit(1); }
     const log = path.join(project, 'Logs', 'TreeLabApp-build.log');
     say(`building the player with ${unity} (log: ${log}) ...`);
     const t0 = performance.now();
