@@ -1,6 +1,7 @@
 # Part 3: whorls and buds
 
-Branch `simulator/part-3`. Astra's comparison is ready for review. Marcus decides when the turn passes.
+Branch `simulator/part-3`. Claude's baseline, Astra's comparison and Claude's review are done. Marcus has not judged the
+whorls.
 
 ## Claude's baseline
 
@@ -103,7 +104,8 @@ What the numbers do at 12 years. Each row changes one number from the profile's.
 | `girth.metreM` 0.008 | 8.9 | 234 | 1.8 | 6.6 | 3.1 |
 
 `buds.leaveDeg` at 40 and 55 moves the median angle to 40 and 55 degrees and the crown width to 1.7 and 1.9 m.
-`shoots.setDeg` and `shoots.turnPart` change the crown width by less than 0.1 m at 12 years. To repeat a row:
+`shoots.setDeg` and `shoots.turnPart` change the crown width by less than 0.1 m at 12 years. To repeat a row on
+the baseline's numbers, add the `--set` options under [Before and after](#before-and-after):
 
 ```bash
 bun run grow -- try pine --site 28 --age 12 --seeds 100 --vary shoots.slowing=0.1,0.3 --vary buds.branchPart=0.1,0.4 --name part-3-vary
@@ -271,7 +273,34 @@ tenth tree from the left. It still carries bare low branches pointing up. The ph
 lower branches disappeared. Revisit shedding in part 4 and sag in part 5. Turning every new shoot farther
 out would also flatten the young whorls. The other baseline limitations remain open.
 
+## Claude's review
+
+Commit `3f5cfb6` changes six numbers in the pine's profile and no code. All six stay inside their ranges.
+
+- With the overrides above, the four baseline sheets come out identical to the byte. The four sheets after tuning match
+  the committed pictures when drawn again, apart from JPEG compression.
+- A recomputation over seeds 1 to 100 gives the same medians as both tables, the same angles in the four youngest whorls
+  and the same needle lengths for 3, 4 and 5 years.
+- The meshes of all 25 presets at seeds 1 and 7 are unchanged.
+- Astra's correction of the branch volume is right. 925 g at 0.38 g/cm³ is 2.43 dm³.
+- With `branchPart` at 0.20 a branch shoot of 0.1, 0.2, 0.3 and 0.4 m has 1.2, 1.5, 1.8 and 2.0 buds on average. The bud
+  table above holds the baseline's numbers.
+- I did not open the photographs. The readings from them are Astra's.
+
+Three things to carry on:
+
+1. `setDeg` is now 68 of at most 70. It also stands in for the sinking of older branches, which the simulator does not
+   have yet. When part 5 adds sag, both would lower the same branches. Part 5 has to fit `setDeg` and `turnPart` again.
+2. With branches, part 2's taper is unused, and the stem holds less wood than Laasasenaho's volume function (`La82`) gives
+   for its diameter and height. The median over 30 seeds on T28 is 12 % low at 16 years, 8 % at 25 and 4 % at 40. Before
+   the tuning it was 12, 6 and 3 %. The function's standard error is 7.1 %. Trees of 16 years are lower than the 8 m where
+   part 2's test starts. Part 4 removes branches and changes what the stem carries, so it has to fit the girth again.
+3. The trees of `Ku88` now lie close to the simulated medians in every row. They set the numbers, so another set of
+   measured young pines is needed to test them.
+
 ## Checks
+
+Claude ran all four commands on `3f5cfb6` with the same result. The review changed only documents.
 
 Astra reran the checks on macOS after tuning. Typecheck and build passed. Bun passed 171 package tests
 and 73 script tests. The separate `bun test packages/trees/simulator` run passed all 64 tests.
