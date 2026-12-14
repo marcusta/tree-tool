@@ -2,14 +2,14 @@
   "id": "pinus-sylvestris",
   "category": "rauh-1",
   "inputs": {
-    "foot.lobes":        { "value": 4, "range": [4, 7], "src": "E" },
+    "foot.lobes":        { "range": [4, 7], "src": "E" },
     "foot.heightDbh":    { "value": 0.45, "range": [0.3, 0.5], "src": "E" },
-    "foot.amount":       { "value": 0.33, "range": [0.3, 0.8], "src": "E" },
-    "foot.swell":        { "value": 0.02, "src": "E" },
+    "foot.amount":       { "value": 0.39, "range": [0.3, 0.8], "src": "E" },
+    "foot.swell":        { "value": 0.055, "src": "E" },
     "foot.toe":          { "value": 0.2, "src": "E" },
     "foot.toeHeightDbh": { "value": 0.12, "src": "E" },
     "foot.roots":        { "value": 0, "src": "E" },
-    "foot.exposure":     { "value": 0.15, "src": "E" },
+    "foot.exposure":     { "value": 0.06, "src": "E" },
     "foot.uneven":       { "value": 1, "src": "E" },
     "foot.variation":    { "value": 0.3, "src": "E" },
     "foot.ribs":         { "value": 0, "src": "E" },
@@ -18,7 +18,7 @@
   },
   "targets": {
     "footWidth": [
-      { "context": "open", "range": [1.5, 1.9], "src": "E" }
+      { "context": "open", "range": [1.15, 1.45], "src": "E" }
     ]
   }
 }

@@ -29,7 +29,7 @@
       "leafSkyReflection": 0,
       "leafOneNormal": true,
       "profile": "pinus-sylvestris",
-      "grown": {"foot": ["young", "full"]},
+      "grown": {"foot": ["young", "full", "veteran-slope", "windswept", "full-high"]},
       "defaults": {},
       "presetLods": [{
         "presets": ["young"],
@@ -49,8 +49,8 @@
       "presets": {
         "young": {
           "heightM": 7, "trunkRadiusM": 0.155, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.22, "stubs": 0, "stemTipRadiusM": 0.012,
-          "foot": {"lobes": 5, "heightDbh": 0.6, "amount": 0.55, "swell": 0.08, "toe": 0.5, "roots": 0.8, "uneven": 0.8, "ribs": 0.06, "variation": 0.5, "sinkM": 0.2},
-          "flare": {"irregular": 0.06, "fluting": 0.4, "rootExposure": 0},
+          "foot": {"lobes": 5, "lobesMax": 0, "heightDbh": 0.47, "amount": 0.31, "swell": 0.035, "uneven": 0.8, "sinkM": 0.2},
+          "flare": {"irregular": 0.045, "rootExposure": 0},
           "stemTaper": {"amount": 0.95, "power": 0.9, "butt": 0.12},
           "stemRelief": {"amountM": 0.005, "sizeM": 0.12, "toM": 2.5},
           "crownRadiusM": 1.9,
@@ -63,6 +63,7 @@
           "needles": {"sizeM": 1.25, "upward": 0.12, "scatter": 0.5, "shootM": 3, "shootStepM": 0.07, "shootPart": 1, "foldDeg": 40, "upLit": 0.5, "dry": 0.5}
         },
         "veteran-slope": {
+          "foot": {"amount": 0.47, "swell": 0.08},
           "heightM": 19, "trunkRadiusM": 0.55, "leanDeg": 1, "wobbleM": 0.19, "crownRadiusM": 9.5,
           "crownBase": 0.49, "stemEndsAt": 0.625, "stubs": 1, "barkTopV": 0.42,
           "sides": {"spacingMinM": 0.26, "spacingMaxM": 0.58, "perNode": [1, 2, 2, 3], "lengthMin": 0.14, "lengthMax": 0.29, "angleMinDeg": 31, "angleMaxDeg": 71, "upDown": 0.40, "crooked": 0.62, "droop": 0.13},

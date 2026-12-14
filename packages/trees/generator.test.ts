@@ -46,13 +46,18 @@ test('windswept pines leave the lower stem open and keep the trunk collider on i
         const lod = tree.lods[0]!;
         const lowestNeedle = Math.min(...lod.leaves.map(i => lod.positions[3 * i + 2]!));
         expect(lowestNeedle).toBeGreaterThan(tree.heightM * 0.5);
-        expect(Math.hypot(...tree.stem[0]!.point)).toBe(0);
+        const [x, y, z] = tree.stem[0]!.point;
+        expect(Math.hypot(x, y)).toBe(0);
+        expect(z).toBeCloseTo(-params.foot.sinkM);
+        expect(tree.stem[1]!.point[2]).toBeGreaterThan(0);
         const stemHeight = params.heightM * params.stemEndsAt;
         expect(tree.stem.at(-1)!.point[2]).toBeCloseTo(stemHeight);
         const ringSize = 11; // the trunk's ten sides and the UV seam
-        for (const sample of tree.stem) {
+        // The extra foot rings precede the regular rings. Only the latter have the collider radius.
+        const first = Math.floor(lod.positions.findIndex((v, i) => i % 3 === 2 && v > 0.5) / 3);
+        for (const sample of tree.stem.filter(s => s.point[2] > 0.5)) {
             const ring = Math.round(sample.point[2] / stemHeight * (Math.floor(stemHeight / 0.7) + 1));
-            const v = vertex(lod, ring * ringSize);
+            const v = vertex(lod, first + (ring - 1) * ringSize);
             expect(Math.hypot(v[0] - sample.point[0], v[1] - sample.point[1], v[2] - sample.point[2])).toBeCloseTo(sample.radiusM);
         }
         expect(generateTree({ ...params, limbs: { ...params.limbs, windBias: 0 } }, materials, seed).lods[0]!.positions).not.toEqual(lod.positions);
@@ -70,7 +75,10 @@ test('the veteran pine keeps its descending boughs, three-dimensional crown and 
         expect(low.every(p => p[0] < -preset.crownRadiusM * 0.45)).toBe(true);
         expect(Math.max(...needles.map(p => p[2]))).toBeCloseTo(19, 5);
         expect(Math.max(...needles.map(p => p[1])) - Math.min(...needles.map(p => p[1]))).toBeGreaterThan(8);
-        expect(Math.hypot(...tree.stem[0]!.point)).toBe(0);
+        const [x, y, z] = tree.stem[0]!.point;
+        expect(Math.hypot(x, y)).toBe(0);
+        expect(z).toBeCloseTo(-preset.foot.sinkM * tree.heightM / preset.heightM);
+        expect(tree.stem[1]!.point[2]).toBeGreaterThan(0);
         const [near, middle, far] = tree.lods.map(triangles);
         expect(near!).toBeGreaterThan(middle!);
         expect(middle!).toBeGreaterThan(far!);
@@ -455,7 +463,10 @@ test('the young pine\'s stem: 6.5 to 8.5 m, 20 to 25 cm at breast height, a foot
         expect(sk.foot!.topM).toBeLessThan(dbh);
         // the roots run on out along the ground and into it: wood beyond the foot's own reach, at the nearest level only
         const reachOf = (mm: TreeMesh): number => { let r = 0; for (let i = 0; i < mm.positions.length / 3; i++) if (Math.abs(mm.positions[i * 3 + 2]!) < 0.05) r = Math.max(r, Math.hypot(mm.positions[i * 3]!, mm.positions[i * 3 + 1]!)); return r; };
-        expect(reachOf(m)).toBeGreaterThan(1.5 * reachOf(tree.lods[1]!));
+        expect(reachOf(m)).toBeLessThan(1.5 * reachOf(tree.lods[1]!));
+        const exposed = generateTree({ ...p, foot: { ...p.foot, roots: 0.8 } }, materials, seed, lods);
+        expect(reachOf(exposed.lods[0]!)).toBeGreaterThan(1.5 * reachOf(exposed.lods[1]!));
+        expect(exposed.lods[1]!.positions).toEqual(tree.lods[1]!.positions);
         // the relief: the nearest level's outline is uneven to 2.5 m, the far levels' round
         const far = generateTree({ ...p, stemRelief: { ...p.stemRelief, amountM: 0 } }, materials, seed, lods);
         expect(far.lods[1]!.positions).toEqual(tree.lods[1]!.positions);

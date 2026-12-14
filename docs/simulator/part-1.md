@@ -1,8 +1,8 @@
 # Part 1: the foot
 
-Branch `simulator/part-1`. Turn: Astra, when Marcus says so.
+Branch `simulator/part-1`. Astra finished the photo comparison below. Marcus decides when Claude takes the review.
 
-## What is built
+## Claude's baseline
 
 Commit `bd48288`: the profile format, its loader and the pine's foot read from a profile. All 25 presets, seeds 1 and 7,
 give the same tree to the bit as before. The foot's shape code (`packages/trees/foot.ts`) is the same as before.
@@ -17,7 +17,7 @@ give the same tree to the bit as before. The foot's shape code (`packages/trees/
 | `packages/trees/simulator/presets.ts` | which generator number each input sets |
 
 A preset takes its foot from the profile when `packages/trees/species.json` lists it under the species' `grown.foot`.
-The list has `young` and `full`. A number in the preset itself goes before the profile's.
+At the baseline the list had `young` and `full`. A number in the preset itself goes before the profile's.
 
 `footWidth` in `foot.ts` gives the foot's width at the ground seen from one side, averaged over all sides, relative to
 the stem just above the foot.
@@ -85,7 +85,7 @@ Width of the foot at the ground relative to the stem, seeds 1 to 20:
 | `foot.amount` 0.5, `foot.swell` 0.15 | 1.43 | 1.51 | 1.54 |
 | `foot.amount` 0.8, `foot.swell` 0.15 | 1.64 | 1.76 | 1.80 |
 
-## Open
+## Open at the baseline
 
 1. `pine/full`'s foot is narrower than the target `footWidth`, 1.5 to 1.9. `foot.amount` reaches it within its range
    of 0.3 to 0.8.
@@ -105,7 +105,77 @@ Width of the foot at the ground relative to the stem, seeds 1 to 20:
 golf-map builds trees with this package. The commit that changes a foot names the presets, so golf-map can see which of
 its trees change. Which pine presets golf-map uses is not checked.
 
+## Astra's comparison
+
+### Scots pine photographs
+
+I would drop 1.5 to 1.9 as a requirement for Scots pine. A tree with exposed roots can look that wide.
+On grass the stem can stay nearly straight down to the last visible bark. I used **1.15 to 1.45** as a
+provisional visual target for open ground. The endpoints are estimates (E). No target has approval.
+
+| Photograph | What to compare |
+|---|---|
+| [Grimberg, Eksjö](https://commons.wikimedia.org/wiki/File:Trunk_of_Grimberg_natural_monument_Scots_pine_(Pinus_sylvestris).jpg) | Compare with `full` 7b. The plates run down the stem into low shoulders. In the 800 px preview the foreground stem spans about 230 px above the shoulders and 260 px just above the grass. Grass hides the contact line. |
+| [Korseberg](https://commons.wikimedia.org/wiki/File:Tallar_p%C3%A5_Korseberg.jpg) | The pine beside the path widens close to the grass. The tree is too small in the frame to measure. |
+| [Myrstigen](https://commons.wikimedia.org/wiki/File:Pine_root_in_the_forest_by_Myrstigen.jpg) | Compare with `young` 1b. A thick root curves over rock and stays rounded where it leaves the stem. Its exposed length would exaggerate the width on level soil. |
+| [Brastad](https://commons.wikimedia.org/wiki/File:Knobby_pine_tree_base_in_Brastad.jpg) | The fork and cut stems share a swollen base. There is no single stem diameter to use here. |
+
+The photos stay on Commons. Each shows one projection. `footWidth` averages 180 projections of the model's
+ground ring and excludes separate surface roots. The photos cannot establish a population range.
+
+### Same cameras before and after
+
+Each row shows **a before, a after, b before, b after**. The first pair uses the same seed as the second.
+The original sheets above supply the before frames.
+
+The rows show `full` 1, `full` 7, `young` 1 and `young` 7. Only `young` uses the near views.
+
+![Full and young pine feet before and after](part-1/compare-grown.jpg)
+
+The rows show `veteran-slope`, `windswept`, `full-high`, all seed 1.
+
+![Three formerly conical feet before and after](part-1/compare-cone.jpg)
+
+I ran `lab:build`, `lab:open` and `lab:refresh` on this Mac. The first shots after refresh still showed the
+old shapes. I restarted the player with `treelab/Builds/TreeLab/treegen quit` and `bun run lab:open`, then
+ran the commands above for each row. All seven LOD0 triangle counts matched local `generateTree` results.
+
+### Changes and measurements
+
+- The profile now draws 4 to 7 lobes. Amount rose from 0.33 to 0.39 and swell from 0.02 to 0.055.
+  Exposure fell from 0.15 to 0.06 to shorten the strongest tip. All inputs still carry E.
+- `young` keeps five lobes with `lobesMax: 0`. Height fell from 0.6 to 0.47 DBH. Amount is 0.31,
+  swell 0.035 and irregularity 0.045. The preset now inherits zero surface roots, ribs and fluting.
+  The separate spikes and black gaps are gone in both b views. The profile test now expects no range faults.
+- `veteran-slope`, `windswept` and `full-high` use the profile. The veteran has more spread
+  (amount 0.47, swell 0.08). The new rings start 12 cm below ground before scaling, which also changes
+  where the generator samples the trunk collider.
+- On a plain stem the bark's U coordinate follows each foot vertex's angle instead of its column number.
+  The diagonal fold on `full` 7b is gone. Seeds 1 and 7 now draw six lobes, so the 24-sided ring uses
+  even angles. The UV test uses seed 11 to exercise the four-lobe case where the corners actually move.
+
+For seeds 1 through 20, call `buildSkeleton(presetParams('pine', preset), species('pine').materials.sprites, seed)`
+and pass its `foot` to `footWidth`. The median averages the two middle widths.
+
+| Preset | Least | Median | Most |
+|---|---:|---:|---:|
+| `full`, `windswept`, `full-high` | 1.241 | 1.285 | 1.339 |
+| `young` | 1.181 | 1.208 | 1.246 |
+| `veteran-slope` | 1.317 | 1.371 | 1.439 |
+
+### Still open
+
+- Marcus needs to judge the shapes and the proposed width. Clear side views of the same open-grown pine
+  from several directions with the soil line visible would help check the estimate.
+- The lab ground still cuts a sharp line, especially under `veteran-slope` 1b. Low-detail rings soften the
+  lobes. The width table describes the continuous surface before mesh reduction.
+- These level-ground views need no new growth rule. The presets do not model a root following a rock.
+  The tests still exercise optional surface roots with `roots: 0.8`.
+- Claude's review and Marcus's approval remain open. No golf-map builds were run.
+
 ## Checks
+
+Astra ran all four commands on macOS. Typecheck and build passed. Bun passed 137 package tests and 66 script tests.
 
 ```bash
 bun run typecheck && bun run test && bun run build && bun test scripts --timeout 60000

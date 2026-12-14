@@ -90,9 +90,6 @@ test('every input of a mechanism reaches a number the generator has', () => {
     }
 });
 
-/** Presets that still break their profile's range. Each is a fault to mend, not a permission: mended, it goes from here. */
-const OPEN_FAULTS = ['pine/young: foot.heightDbh: 0.6 is outside 0.3 to 0.5'];
-
 test('a preset\'s own numbers lie within its profile\'s ranges', () => {
     const faults: string[] = [];
     for (const [id, sp] of Object.entries(SPECIES)) for (const [mechanism, presets] of Object.entries(sp.grown ?? {})) for (const preset of presets) {
@@ -102,7 +99,7 @@ test('a preset\'s own numbers lie within its profile\'s ranges', () => {
             if (fault) faults.push(`${id}/${preset}: ${fault}`);
         }
     }
-    expect(faults).toEqual(OPEN_FAULTS);
+    expect(faults).toEqual([]);
 });
 
 test('sources.json has the report\'s source keys', () => {

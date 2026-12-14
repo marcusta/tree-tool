@@ -2406,7 +2406,9 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
                     continue;
                 }
             }
-            let [u, v] = uvAt(i, len - (shape?.[2] ?? 0), k / sides);
+            // The foot pins corners to root crests. Keep the bark at its physical angle as the columns turn.
+            const across = plainFrom && i < fineRings ? ang / (2 * Math.PI) : k / sides;
+            let [u, v] = uvAt(i, len - (shape?.[2] ?? 0), across);
             if (slid) { u += slid[0]; v += slid[1]; }
             const rr = radii[i]! * (shape?.[0] ?? 1) * (swell?.rings.has(i) ? swell.scale(i, out) : 1);
             ring.push(mb.vert(add(pts[i]!, mul(out, rr)), out, u, v, 0, wraps * k / sides, len / (12 * detailM), windAt(i)));

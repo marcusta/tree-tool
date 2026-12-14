@@ -248,6 +248,21 @@ test('the full pine has a short, uneven foot scaled to breast height diameter, w
     }
 });
 
+test('bark follows the angle of root crests on the full pine across the wrap', () => {
+    // Seed 11 draws four roots. At 24 sides the columns follow the crests instead of staying evenly spaced.
+    const pine = species('pine'), params = presetParams('pine', 'full');
+    const m = generateTree(params, pine.materials, 11, presetLods(pine, 'full')).lods[0]!;
+    const ground: number[] = [];
+    for (let i = 0; i < m.positions.length / 3; i++) {
+        if (m.positions[3 * i + 2] !== 0) continue;
+        const u = m.uv[2 * i]!, angle = Math.atan2(-m.positions[3 * i]!, m.positions[3 * i + 1]!);
+        expect(Math.abs(wrap(Math.PI * u - angle))).toBeLessThan(0.001);
+        ground.push(u);
+    }
+    expect(ground.length).toBeGreaterThan(1);
+    expect(ground.at(-1)! - ground[0]!).toBeCloseTo(2, 6);
+});
+
 test('the full pine keeps the original stem above the foot and the entire crown at every level', () => {
     const pine = species('pine'), params = presetParams('pine', 'full'), lods = presetLods(pine, 'full');
     const before = generateTree({ ...params, foot: DEFAULT_PARAMS.foot, flare: DEFAULT_PARAMS.flare }, pine.materials, 1, lods);
