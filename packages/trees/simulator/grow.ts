@@ -2,16 +2,19 @@
 //
 // It gets no targets, no pictures and no triangle budget, and no species name. It does not know how old the tree will
 // be asked to become: `startTree` takes no age, so the tree at 70 is the same on the way to 120.
-import { branchYear, needlePart, startBranches, type BranchNumbers, type BudNumbers, type ShootNumbers } from './branches';
-import { forkRadii, type GirthNumbers } from './girth';
+import { branchYear, crownVigour, needlePart, startBranches, type Axis, type BranchNumbers, type BudNumbers, type LeafNumbers, type ShootNumbers } from './branches';
+import { forkRadii, trunkRadii, type GirthNumbers } from './girth';
 import { MECHANISMS, type Mechanism } from './inputs';
+import { canopies, openSide, type LightNumbers } from './light';
 import type { GrowthSettings } from './profile';
 import { stream, treeInputs, type TreeSettings } from './settings';
+import { breakWood, crownNode, fallDead, settleDead, type SheddingNumbers, type Stub } from './shedding';
 import { BREAST_M, siteHeight } from './site';
 import { startStem, stemForm, stemYear, type StemNode, type StemNumbers } from './stem';
+import type { VigourNumbers } from './vigour';
 
 /** Raise it when the same settings no longer grow the same tree. Saved with every trial. */
-export const SIMULATOR_VERSION = 3;
+export const SIMULATOR_VERSION = 4;
 
 export interface GrownNode extends StemNode { radiusM: number }
 /** A side axis: its wood from where it begins to its tip, a node at the end of each year. */
@@ -23,8 +26,10 @@ export interface GrownBranch {
     along: number;
     /** 1 = grows from the stem. */
     order: number;
-    /** False when its end bud has died or its shoots have become too short to grow on. */
+    /** False when its end is dead. Side branches may live on it. */
     growing: boolean;
+    /** The year when nothing on it lived any more. Its wood is dead and bears no needles. */
+    died?: number;
     /** The first node is where it begins, on the centre line of its parent. */
     nodes: GrownNode[];
     /** For each node, how much of its needles the shoot that ends there carries, 0 to 1. The first node has none. */
@@ -39,6 +44,10 @@ export interface GrownTree {
     needles: number[];
     /** Every side axis, each after the one it grows from. Empty when the profile has no branches on. */
     branches: GrownBranch[];
+    /** What fallen branches have left on the stem and the stem has not yet grown over. */
+    stubs: Stub[];
+    /** Metres along the stem to where the living crown begins (shedding.ts, crownNode). Undefined without living branches. */
+    crownFromM?: number;
     /** The tip's height above the ground. Along a leaning stem `lengthM` is longer. */
     heightM: number;
     lengthM: number;
@@ -56,8 +65,8 @@ function numbersOf<T>(inputs: Record<string, number>, mechanism: Mechanism): T {
     })) as T;
 }
 
-/** Branches need all of these together: shoots without buds would never branch, and the girth counts the shoots. */
-const BRANCHED: readonly Mechanism[] = ['shoots', 'buds', 'leaves', 'girth'];
+/** Branches need all of these together: shoots without buds would never branch, and without shade nothing would end. */
+const BRANCHED: readonly Mechanism[] = ['shoots', 'buds', 'leaves', 'girth', 'light', 'vigour', 'shedding'];
 export const hasBranches = (growth: GrowthSettings): boolean => BRANCHED.every(m => growth.mechanisms.includes(m));
 /** The same species grown as a bare stem, whose girth follows its height. */
 export const withoutBranches = (growth: GrowthSettings): GrowthSettings => ({ ...growth, mechanisms: growth.mechanisms.filter(m => !BRANCHED.includes(m)) });
@@ -82,24 +91,52 @@ export function startTree(growth: GrowthSettings, tree: TreeSettings): TreeGrowt
     if (some.length && !hasBranches(growth)) throw Error(`The profile has ${some.join(', ')} on. Branches need ${BRANCHED.join(', ')} together.`);
     const branches = some.length ? startBranches(stem.nodes, tree.seed) : undefined, girth = numbersOf<GirthNumbers>(inputs, 'girth');
     const own: BranchNumbers = { shoots: numbersOf<ShootNumbers>(inputs, 'shoots'), buds: numbersOf<BudNumbers>(inputs, 'buds'), whorlRange: growth.inputs['buds.perWhorl']?.range ?? [0, 100] };
-    const kept = inputs['leaves.yearsKept'] ?? 0;
-    let age = 0;
+    const leaves = numbersOf<LeafNumbers>(inputs, 'leaves'), light = numbersOf<LightNumbers>(inputs, 'light'), vigour = numbersOf<VigourNumbers>(inputs, 'vigour'), shedding = numbersOf<SheddingNumbers>(inputs, 'shedding');
+    let age = 0, bestM = 0, trunkM = new Float64Array(1);
+    /** The stem's radii after a year: wood never gets thinner. */
+    const thicken = (axes: readonly Axis[], sums: Float64Array): void => {
+        const now = trunkRadii(stem.nodes, sums, stemForm(numbers, stem.nodes[stem.nodes.length - 1]!.along), crownNode(axes));
+        trunkM = now.map((r, i) => Math.max(r, trunkM[i] ?? 0));
+    };
     return {
         year() {
+            const beforeM = height(age);
             age++;
-            stemYear(stem, numbers, height(age) - height(age - 1), tree.light?.filter(l => l.fromYear <= age).at(-1), weather, chance);
-            if (branches) branchYear(branches, own, tree.seed);
+            const around = canopies(tree.neighbours ?? [], age, beforeM), told = tree.light?.filter(l => l.fromYear <= age).at(-1);
+            const ends = branches && crownVigour(branches, light, vigour, leaves, around, age - 1);
+            stemYear(stem, numbers, height(age) - beforeM, told ?? (around.length ? { fromYear: age, ...openSide(around, beforeM) } : undefined), weather, chance);
+            if (!branches || !ends) return;
+            const roseM = height(age) - beforeM;
+            bestM = Math.max(bestM, roseM);
+            const { axes } = branches, radii = (): Float64Array[] => forkRadii(axes, girth, numbers.tipM);
+            branchYear(branches, own, ends, vigour.power, shedding.yearsToDeath, roseM > 0 ? bestM / roseM : 1, tree.seed);
+            let wood = radii();
+            settleDead(branches, shedding, wood, age, tree.seed);
+            thicken(axes, wood[0]!);
+            // a stub reaches out of the stem as it is, not as the sum has it
+            const outer = (): Float64Array[] => [trunkM, ...wood.slice(1)];
+            fallDead(branches, shedding, outer(), girth.fork, age, tree.seed);
+            for (const d of tree.damage ?? []) if (d.year === age) {
+                wood = radii();
+                const broken = breakWood(branches, stem, d, shedding, outer(), girth.fork, age, tree.seed);
+                if (broken !== undefined) trunkM = trunkM.slice(0, broken + 1);
+                wood = radii();
+                settleDead(branches, shedding, wood, age, tree.seed);
+                thicken(axes, wood[0]!);
+            }
+            branches.stubs = branches.stubs.filter(s => s.reachM > radiusAt(stem.nodes.map((n, i) => ({ ...n, radiusM: trunkM[i]! })), s.along));
         },
         now() {
             const tip = stem.nodes[stem.nodes.length - 1]!, form = stemForm(numbers, tip.along), radii = branches && forkRadii(branches.axes, girth, numbers.tipM);
             const grown = (nodes: StemNode[], radius: (i: number) => number): GrownNode[] => nodes.map((n, i) => ({ ...n, p: [...n.p], radiusM: radius(i) }));
-            const needles = (nodes: StemNode[]): number[] => nodes.map((n, i) => i === 0 || !branches ? 0 : needlePart(age - n.year, kept));
-            const trunk = grown(stem.nodes, i => radii ? radii[0]![i]! : form(stem.nodes[i]!.along) / 2);
+            const needles = (nodes: StemNode[]): number[] => nodes.map((n, i) => i === 0 || !branches ? 0 : needlePart(age - n.year, leaves.yearsKept));
+            const trunk = grown(stem.nodes, i => radii ? Math.max(trunkM[i] ?? 0, radii[0]![i]!) : form(stem.nodes[i]!.along) / 2), crown = branches && crownNode(branches.axes);
             return {
                 age, heightM: tip.p[2], lengthM: tip.along, dbhM: tip.along <= BREAST_M ? 0 : radii ? 2 * radiusAt(trunk, BREAST_M) : form(BREAST_M),
-                stem: trunk, needles: needles(stem.nodes), inputs,
+                stem: trunk, needles: needles(stem.nodes), inputs, stubs: (branches?.stubs ?? []).map(s => ({ ...s })), ...(crown === undefined ? {} : { crownFromM: stem.nodes[crown]!.along }),
                 branches: (branches?.axes ?? []).slice(1).map((a, i) => ({
-                    id: a.id, parent: a.parent - 1, along: a.from.along, order: a.order, growing: a.growing, nodes: grown(a.nodes, k => radii![i + 1]![k]!), needles: needles(a.nodes),
+                    id: a.id, parent: a.parent - 1, along: a.from.along, order: a.order, growing: a.growing, ...(a.died === undefined ? {} : { died: a.died }),
+                    nodes: grown(a.nodes, k => radii![i + 1]![k]!), needles: a.died === undefined ? needles(a.nodes) : a.nodes.map(() => 0),
                 })),
             };
         },

@@ -17,6 +17,8 @@ const changed = (values: Record<string, number>): GrowthSettings => {
     for (const [name, value] of Object.entries(values)) own.inputs[name] = { value, src: 'E' };
     return own;
 };
+/** Every end with the same light and vigour, and no end lost: nothing dies, so what is left is the rule under test. */
+const CALM = { 'vigour.lambda': 0.5, 'vigour.power': 0, 'light.extinction': 0, 'light.min': 0, 'light.minOfBest': 0, 'buds.endLossPart': 0, 'shoots.leastM': 0 };
 const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 const DEG = 180 / Math.PI;
@@ -51,16 +53,20 @@ test('the tree at 8 is the tree a 12-year run had at 8, every branch keeps its n
     const [young, old] = growAges(growth, tree(5), [8, 12]), later = new Map(old!.branches.map(b => [b.id, b]));
     expect(young).toEqual(grow(growth, { ...tree(5), age: 8 }));
     expect(new Set(old!.branches.map(b => b.id)).size).toBe(old!.branches.length);
+    let fallen = 0;
     for (const b of young!.branches) {
-        const then = later.get(b.id)!;
+        const then = later.get(b.id);
+        // what was dead at 8, or died soon after, may have fallen
+        if (!then) { fallen++; continue; }
         expect(then.nodes.slice(0, b.nodes.length).map(n => n.p)).toEqual(b.nodes.map(n => n.p));
         b.nodes.forEach((n, i) => expect(then.nodes[i]!.radiusM).toBeGreaterThanOrEqual(n.radiusM));
     }
+    expect(fallen).toBeLessThan(young!.branches.length / 3);
     young!.stem.forEach((n, i) => expect(old!.stem[i]!.radiusM).toBeGreaterThanOrEqual(n.radiusM));
 });
 
 test('a branch draws from its own name: fewer buds elsewhere leave the first whorl\'s branches as they were', () => {
-    const first = (g: GrowthSettings): GrownBranch[] => grow(g, { ...tree(2), age: 5 }).branches.filter(b => b.order === 1), few = first(changed({ 'buds.branchPart': 0 })), many = first(growth);
+    const first = (g: GrowthSettings): GrownBranch[] => grow(g, { ...tree(2), age: 5 }).branches.filter(b => b.order === 1), few = first(changed({ ...CALM, 'buds.branchPart': 0 })), many = first(changed(CALM));
     expect(few.length).toBeGreaterThan(0);
     expect(few.map(b => b.nodes.map(n => n.p))).toEqual(many.map(b => b.nodes.map(n => n.p)));
 });
@@ -74,7 +80,7 @@ test('the branches do not move the stem: the same seed without them has the same
 });
 
 const NUMBERS: BranchNumbers = {
-    shoots: { sidePart: 0.6, 'sidePart.sd': 0, slowing: 0, yearSpread: 0, leastM: 0, setDeg: 0, turnPart: 0, wanderDeg: 0 }, whorlRange: [4, 11],
+    shoots: { sidePart: 0.6, 'sidePart.sd': 0, yearSpread: 0, followPart: 1, leastM: 0, setDeg: 0, turnPart: 0, wanderDeg: 0 }, whorlRange: [4, 11],
     buds: { countBase: 5, countPerM: 12, countSpread: 0.8, branchPart: 0.25, leastShootM: 0.08, zoneM: 0.02, leaveDeg: 47, 'leaveDeg.sd': 0, leaveAtM: 0.27, leavePerM: 100, leaveMostDeg: 11, turnDeg: 30, 'turnDeg.sd': 0, flankPart: 0.5, endLossPart: 0 },
 };
 
@@ -139,18 +145,19 @@ test('a lost end bud ends the axis, and a side bud takes its pace', () => {
 
 test('a year without growth: the buds wait and break the year after', () => {
     const stop: SiteCurve = { curve: 'points', points: [[4, 1], [6, 1], [10, 2.6]] }, [before, during, after] = growAges(growth, tree(1, { site: stop }), [4, 6, 7]);
-    expect(during!.branches.map(b => b.nodes)).toEqual(before!.branches.map(b => b.nodes.map(n => ({ ...n }))));
+    const alive = (t: GrownTree): GrownBranch[] => t.branches.filter(b => b.died === undefined);
+    expect(alive(during!).map(b => [b.id, b.nodes])).toEqual(alive(before!).map(b => [b.id, b.nodes]));
     expect(after!.branches.length).toBeGreaterThan(during!.branches.length);
 });
 
 test('needles: as many years as the tree keeps, the last one thin', () => {
     expect([0, 1, 2, 3, 4].map(a => needlePart(a, 4))).toEqual([1, 1, 1, 0.5, 0]);
     const t = grow(growth, { ...tree(1, { inputs: { 'leaves.yearsKept': 3 } }), age: 8 });
-    for (const a of [...t.branches, { nodes: t.stem, needles: t.needles }]) a.nodes.forEach((n, i) => expect(a.needles[i]!).toBe(i === 0 ? 0 : needlePart(8 - n.year, 3)));
+    for (const a of [...t.branches, { nodes: t.stem, needles: t.needles }]) a.nodes.forEach((n, i) => expect(a.needles[i]!).toBe(i === 0 || ('died' in a && a.died !== undefined) ? 0 : needlePart(8 - n.year, 3)));
 });
 
 test('girth: at each node the wood is what the shoots above and the branches there add up to', () => {
-    const t = eight[0]!, power = t.inputs['girth.fork']!, metre = (t.inputs['girth.metreM']! / 2) ** power;
+    const t = grow(changed(CALM), { ...tree(1), age: 8 }), power = t.inputs['girth.fork']!, metre = (t.inputs['girth.metreM']! / 2) ** power;
     const all = [{ nodes: t.stem }, ...t.branches];
     for (const [i, a] of all.entries()) for (let k = 1; k < a.nodes.length - 1; k++) {
         const here = t.branches.filter(b => b.parent === i - 1 && b.along > a.nodes[k - 1]!.along && b.along <= a.nodes[k]!.along);
@@ -171,6 +178,6 @@ test('against Ku88\'s 8-year pines: each median lies within one standard deviati
 });
 
 test('a run whose shoots multiply without end stops with a reason', () => {
-    const wild = changed({ 'shoots.slowing': 0, 'buds.branchPart': 1, 'shoots.sidePart': 1 });
+    const wild = changed({ 'vigour.power': 0, 'light.min': 0, 'buds.branchPart': 1, 'shoots.sidePart': 1 });
     expect(() => grow(wild, { ...tree(1), age: 12 })).toThrow(String(MOST_SHOOTS));
 });

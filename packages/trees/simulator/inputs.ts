@@ -24,7 +24,7 @@ export const unitLimits = (unit: Unit): Limits => UNITS[unit];
 
 /** Mechanism -> input -> unit. An input's name is `<mechanism>.<name>`; a name that ends in M is in metres, in Dbh in
  *  stem diameters, in Deg in degrees. What each number does: FootParams in foot.ts, StemNumbers in stem.ts, the rest in
- *  branches.ts and girth.ts. */
+ *  branches.ts, girth.ts, light.ts, vigour.ts and shedding.ts. */
 export const MECHANISMS = {
     foot: {
         'foot.lobes': 'count',
@@ -57,8 +57,8 @@ export const MECHANISMS = {
     },
     shoots: {
         'shoots.sidePart': 'part',
-        'shoots.slowing': 'part',
         'shoots.yearSpread': 'part',
+        'shoots.followPart': 'part',
         'shoots.leastM': 'metres',
         'shoots.setDeg': 'degrees',
         'shoots.turnPart': 'part',
@@ -82,11 +82,29 @@ export const MECHANISMS = {
     },
     leaves: {
         'leaves.yearsKept': 'count',
+        'leaves.areaPerM': 'perMetre',
     },
     girth: {
         'girth.fork': 'power',
         'girth.tipM': 'metres',
         'girth.metreM': 'metres',
+    },
+    light: {
+        'light.min': 'part',
+        'light.minOfBest': 'part',
+        'light.extinction': 'part',
+        'light.cellM': 'metres',
+    },
+    vigour: {
+        'vigour.lambda': 'part',
+        'vigour.power': 'power',
+        'vigour.reachM': 'metres',
+    },
+    shedding: {
+        'shedding.yearsToDeath': 'count',
+        'shedding.deadYears': 'number',
+        'shedding.deadSpread': 'part',
+        'shedding.stubM': 'metres',
     },
 } as const satisfies Record<string, Record<string, Unit>>;
 

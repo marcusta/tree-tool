@@ -2,9 +2,11 @@
 import { unitLimits, unitOf } from './inputs';
 import { overrideFault, type GrowthSettings, type Range } from './profile';
 import { TreeRng } from '../rng';
+import type { Neighbours } from './light';
+import type { Damage } from './shedding';
 import type { SiteCurve } from './site';
 
-/** From `fromYear` on, the sky is more open on one side. Until part 4's light grid the tree is told so. */
+/** From `fromYear` on, the stem leans towards a more open side. Without it the neighbours decide. */
 export interface SideLight {
     fromYear: number;
     /** Where the open side is, degrees: 0 along x, 90 along y. */
@@ -18,8 +20,13 @@ export interface TreeSettings {
     site: SiteCurve;
     /** The seed of the site's good and bad years. Trees with the same one have the same years. Default: the tree's own. */
     weather?: number;
-    /** In order of `fromYear`. Default: none, as much light on every side. */
+    /** In order of `fromYear`. It moves the stem only: shade on the branches comes from `neighbours`. Default: what the
+     *  neighbours leave open. */
     light?: SideLight[];
+    /** The trees round it. Default: none, an open-grown tree. */
+    neighbours?: Neighbours[];
+    /** What breaks, and when. */
+    damage?: Damage[];
     /** Numbers in place of the profile's, each within its range there. */
     inputs?: Record<string, number>;
 }
