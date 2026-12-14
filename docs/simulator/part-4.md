@@ -1,6 +1,6 @@
 # Part 4: light and shedding
 
-Marcus has not approved this part yet. Claude's baseline is done. Astra's comparison is next.
+Marcus has not approved this part yet. Astra's comparison is below. Claude reviews the profile next.
 
 Branch `simulator/part-4`.
 
@@ -306,3 +306,127 @@ Claude ran them on macOS with this result. Typecheck and build passed. Bun passe
 `bun scripts/models.ts check ../tree-tool-models/models` passed all 4 model folders, run before commit `114c2da`.
 
 No golf-map build was run, and no Unity project with the NatureManufacture packs has imported a package from this branch.
+
+## Astra's comparison
+
+Simulator 5, pine profile `7bf09509b4962df0`. The open crown widened at both ages. It still has a pointed top at 70
+and a skirt of live limbs at 120. No growth rule, range or preset changed.
+
+### Photographs
+
+- In the open, [the hillside pine](https://commons.wikimedia.org/wiki/File:A_fine_old_pine_-_geograph.org.uk_-_837362.jpg)
+  has a clear lower stem, a few dead ends and a rounded crown. Large limbs divide under the green outline.
+- In a stand, [Silva Fennica, figure 2](https://www.silvafennica.fi/img/article1119/2.jpg)
+  shows the lower stems in [three age classes](https://www.silvafennica.fi/article/1119).
+  The 61 to 80 year panel has long bare sections. The tops are outside the frame.
+  [Tuntorp in winter](https://commons.wikimedia.org/wiki/File:Tall_pines_in_winter_in_Tuntorp.jpg)
+  shows scattered long dead branches among shorter stubs.
+- At the edge of a group, the [Korseberg pines](https://commons.wikimedia.org/wiki/File:Tallar_p%C3%A5_Korseberg.jpg)
+  extend over the lawn. The [Skogsbo pine](https://commons.wikimedia.org/wiki/File:Pine_in_Skogsbo_2020-05-05.jpg)
+  has gaps between its arms and a rounded, uneven top. It had protected status from 1920 and the photograph dates
+  to 2020. Its age could exceed 120.
+
+Only the stand series identifies an age class wholly within 50 to 120 years. The other photos show form.
+The planting dates and past competition are unknown. The photos stay at their sources.
+
+### Profile trials
+
+Each trial used natural regeneration, site index 24 and all four contexts at 70 and 120 years.
+The first two trials changed one value each, seeds 1 to 3. Neither hit 400,000 shoots.
+Cells give median crown width in metres at 70 / 120.
+
+| Trial | Open | Stand | Edge | Released |
+|---|---|---|---|---|
+| `vigour.power` 0.9 | 9.58 / 12.21 | 4.74 / 6.95 | 7.31 / 8.59 | 6.06 / 9.53 |
+| `vigour.reachM` 5 | 9.82 / 12.84 | 4.64 / 6.69 | 6.16 / 8.21 | 6.26 / 9.76 |
+
+At 120 the first trial gave a 60 cm open stem with the lowest needles at 0.85 m.
+The second gave an 11.35 cm limb and the [curled ends on seeds 1 and 2](part-4/old-reach.jpg).
+A trial with power 1, five idle years and a light threshold of 0.6 exceeded the Ku88 width at eight years.
+At 0.55 even the test's deliberately overproductive tree finished year 12 below the shoot limit.
+
+I kept three changes. The following comparisons use seeds 1 to 12, adding one change per step.
+All 48 trees reached 120 at each step.
+
+1. Lower `vigour.power` from 1.3 to 1.1. Side shoots keep more length at low vigour.
+   Open width at 120 rose from 9.19 to 10.70 m.
+2. Lower `shedding.yearsToDeath` from 7 to 5. A tip stops after five consecutive idle years.
+   The lowest needle-bearing branch shoot end rose from 0.74 to 1.04 m at 120 in the open.
+3. Raise `light.minOfBest` from 0.45 to 0.50. Buds need half the mean light of the brightest tenth.
+   The stand crown ratio at 70 fell from 0.48 to 0.45. Open width at 120 held at 10.75 m.
+
+### Before and after
+
+Medians of seeds 1 to 12, baseline / new. DBH is in cm, width and lowest green shoot end in m,
+one-sided needle area in m². The last column divides the thickest living limb diameter by the stem diameter at its base.
+The crown ratio uses the attachment point on the stem. An isolated green end can sit below the main crown.
+
+| Context | Years | DBH | Width | Lowest green end | Needle area | Crown ratio | Limb / stem |
+|---|---|---|---|---|---|---|---|
+| Open | 70 | 29.7 / 35.3 | 7.43 / 8.52 | 0.45 / 0.59 | 61.3 / 89.5 | 0.99 / 0.99 | 0.19 / 0.19 |
+| Open | 120 | 37.9 / 45.0 | 9.19 / 10.75 | 0.83 / 1.03 | 35.2 / 46.4 | 1.00 / 1.00 | 0.17 / 0.19 |
+| Stand | 70 | 21.8 / 24.7 | 3.70 / 4.15 | 11.37 / 11.51 | 24.0 / 32.4 | 0.46 / 0.45 | 0.22 / 0.23 |
+| Stand | 120 | 28.8 / 32.7 | 5.25 / 5.76 | 16.36 / 16.20 | 23.2 / 28.1 | 0.36 / 0.38 | 0.25 / 0.27 |
+| Edge | 70 | 24.3 / 28.4 | 4.65 / 5.76 | 0.66 / 0.77 | 32.6 / 46.0 | 0.99 / 0.99 | 0.17 / 0.19 |
+| Edge | 120 | 31.6 / 36.9 | 5.91 / 6.83 | 9.76 / 3.83 | 27.0 / 33.6 | 0.55 / 0.55 | 0.26 / 0.27 |
+| Released | 70 | 23.4 / 26.6 | 4.73 / 5.28 | 8.28 / 9.14 | 41.1 / 55.9 | 0.62 / 0.58 | 0.23 / 0.23 |
+| Released | 120 | 32.5 / 37.6 | 7.53 / 8.76 | 8.69 / 9.62 | 33.2 / 43.8 | 0.69 / 0.66 | 0.21 / 0.22 |
+
+The sheets use the commands above with `part-4-after-` in place of `part-4-` in each output name.
+The open age pair uses the default profile in each column. The camera, events and seeds match.
+
+| View | Before | After |
+|---|---|---|
+| Open at 70 and 120 | ![Open at 70 and 120 before](part-4/old.jpg) | ![Open at 70 and 120 after](part-4/after-old.jpg) |
+| Open at 70 | ![Open at 70 before](part-4/open.jpg) | ![Open at 70 after](part-4/after-open.jpg) |
+| Stand at 70 | ![Stand at 70 before](part-4/stand.jpg) | ![Stand at 70 after](part-4/after-stand.jpg) |
+| Edge at 70, north right | ![Edge at 70, north right before](part-4/edge.jpg) | ![Edge at 70, north right after](part-4/after-edge.jpg) |
+| Released at 70 | ![Released at 70 before](part-4/released.jpg) | ![Released at 70 after](part-4/after-released.jpg) |
+| Stand at 50, 70, 120 | ![Stand at 50, 70, 120 before](part-4/release-stand.jpg) | ![Stand at 50, 70, 120 after](part-4/after-release-stand.jpg) |
+| Released after 50 | ![Released after 50 before](part-4/release-released.jpg) | ![Released after 50 after](part-4/after-release-released.jpg) |
+| Stand, 5 to 11 m | ![Stand, 5 to 11 m before](part-4/dead.jpg) | ![Stand, 5 to 11 m after](part-4/after-dead.jpg) |
+| Broken top | ![Broken top before](part-4/top-break.jpg) | ![Broken top after](part-4/after-top-break.jpg) |
+| Broken limbs | ![Broken limbs before](part-4/limb-break.jpg) | ![Broken limbs after](part-4/after-limb-break.jpg) |
+| Edge, seeds 6, 10, 11 | ![Old edge before](part-4/before-edge-old.jpg) | ![Old edge after](part-4/after-edge-old.jpg) |
+
+The extra edge pair uses `sheet pine --context edge --ages 70,120 --seeds 6,10,11 --right 90 --wide 14 --px 800`.
+For the left column add `--set vigour.power=1.3 --set light.minOfBest=0.45 --set shedding.yearsToDeath=7`.
+
+### Answers and open questions for Claude
+
+1. **Open outline.** The top is still too narrow. In the top 3 m at 120, green branch ends span 5.76 m
+   against 5.07 m before, averaging the two horizontal spans per tree. The full crown widened more.
+   [Seed 1 at 120, fourth tree](part-4/after-old.jpg) has a central spike and long, nearly bare lower arms.
+   Test whether upper laterals can share the lead as the tree ages. Lowering power at every age also widens seedlings.
+2. **Needles.** The outer shoots carry more of the green. Within 1 m of the vertical line through the foot,
+   the median share of green branch length fell from 36% to 23% at 70 and 28% to 18% at 120 in the open.
+   I weighted shoot length by needle retention and used the shoot end for position. Bare inner arms fit the photos.
+   The lowest live ends are too low. Even five idle years cannot kill an end that keeps extending in the light.
+   [Edge seed 6, fourth tree](part-4/after-edge-old.jpg) now keeps green at 1.22 m instead of 12.89 m at 120.
+   The median south share of living limb wood is 83% at 70 and 81% at 120. The edge still looks nearly symmetric
+   at 70. Check whether isolated low arms can persist after sag in part 5.
+3. **Stand crown.** The length at 120 fits the proposed range. At 70 it sits near the upper limit.
+   The transition looks abrupt on [stand seed 2](part-4/after-release-stand.jpg).
+   Isolated bare limbs soften it in Tuntorp. [Release after 50](part-4/after-release-released.jpg)
+   widens the crown above a clear stem. Leave the excess stand wood in baseline item 9 to the girth rule.
+4. **Dead branches.** Below the stand crown, median attached dead first-order counts were 7.5 and 1 at 70 and 120.
+   They are now 7.5 and 2. Stubs below the crown fell from 109 to 76 and from 113 to 93.5.
+   Across those stubs the median reach beyond the current stem radius changed from 1.8 to 2.0 cm and 2.0 to 2.6 cm.
+   [Seeds 1 to 4](part-4/after-dead.jpg) have few conspicuous ends between 5 and 11 m.
+   The lengths look plausible. The photos give no scale for changing the 7 cm starting value or the time to fall.
+5. **Limb thickness.** The largest limbs still look heavy in the stand, especially near the top.
+   The open trees in the photos have substantial arms, but perspective hides the diameter at the joint.
+   Keep the proposed ratio open until Claude separates young forks from mature limbs.
+6. **Broken leader.** [Seed 2, last tree](part-4/after-top-break.jpg) still has a sharp step 45 years after the break.
+   The [right pine in Govik](https://commons.wikimedia.org/wiki/File:Pines_in_Govik.jpg) shows that a bend can remain.
+   Its cause and date are unknown. Check whether new wood should soften the two corners while preserving the offset.
+
+### Verification
+
+`bun run typecheck` and `bun run build` passed. `bun run test` passed 193 tests,
+`bun test scripts --timeout 60000` passed 81 and `bun test packages/trees/simulator` passed 86.
+
+Only the final `bun run grow -- check pine` used seeds 2001 to 2020. All 240 observations passed the structural
+checks and the approved foot range. No tree reached the shoot limit. At 70 and 120 the open crown ratios were
+0.99 and 1.00, the stand ratios 0.47 and 0.39. The thickest limb exceeded one third of the stem in 12 cases
+against 7 before. The maximum rose from 0.45 to 0.48. The simulator still lacks sag for `pine/edge-south`.
