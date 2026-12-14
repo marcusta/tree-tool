@@ -1,6 +1,6 @@
 # Part 2: the stem
 
-Branch `simulator/part-2`. Astra's comparison follows Claude's baseline. Marcus has not judged the stem.
+Branch `simulator/part-2`. Claude's baseline, Astra's comparison and Claude's review are done. Marcus has not judged the stem.
 
 ## Claude's baseline
 
@@ -205,7 +205,30 @@ the left. It bends back gradually. Increasing wander affects every year and cann
 change at a damaged leader. Keep this case for the planned leader replacement rule in part 4.
 The photo does not establish what caused the bend. No extra rule was needed for the intact stems.
 
+## Claude's review
+
+Commit `806f56e` changes four numbers in the pine's profile and no code. All four stay inside their ranges.
+
+- The three sheets after tuning come out identical to the byte when drawn again, and the overrides above give the
+  baseline's first sheet to the byte. A recomputation over seeds 1 to 100 gives the same tip offsets, bows, steepest
+  shoots and diameter ratios as the tables.
+- The meshes of all 25 presets at seeds 1 and 7 are unchanged.
+- The volume errors match Astra's for 8 to 28 m. At 3 to 6 m, outside the fitted heights, the volume is 3.5 to 7.0 % high
+  (4.5 to 7.2 % before).
+- The report now gives the new taper powers and their volume error.
+- I did not open the photographs. The readings from them are Astra's.
+
+Two things to carry on:
+
+1. The stem's surface follows every bend the leader made as a seedling, however thick the stem becomes. Over the lowest
+   1.5 m at 140 years the bow is 0.8 cm (median) and 2.2 cm at most, against 0.5 and 1.5 cm before. Part 3 decides whether
+   new wood should even out such bends when it computes the girth.
+2. The Scottish pine is 0.72 to 0.82 of its lower width at half height, the simulated stem 0.66. The volume function
+   constrains the total wood and not where it sits. Measured diameters along Nordic pines would settle it.
+
 ## Checks
+
+Claude ran all four commands on `806f56e` with the same result. The review changed only documents.
 
 Astra reran the checks after tuning on macOS. Typecheck and build passed. Bun passed 155 package tests and 71 script tests.
 The separate run of `bun test packages/trees/simulator/stem.test.ts` passed all 18 tests.

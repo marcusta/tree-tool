@@ -502,7 +502,7 @@ The engine uses a reduced form for the stem below the crown base, or below the f
 
 d(Z) = a0 · DBH · X^(b(Z))
 
-where b(Z) is a designer curve and a0 makes d(Z_bh) = DBH. An exponent of 1 over the whole stem gives a form factor of 0.30 (volume over basal area at breast height times height). Laasasenaho's volume function gives 0.43 to 0.55 for pines of 8 to 28 m. The simulator uses 0.45 at the ground, 0.40 at p = 0.225 and 1 at the tip (E, `packages/trees/simulator/stem.ts`). Over that height range its volume differs from the volume function by 2.0 % (root mean square), at most 3.5 %. This reduced form is the engine's own (E). It keeps Kozak's X but not his fitted exponent. The taper profile is blended with the pipe pass over about 1 m so no radius step shows. Conifers keep the taper into the crown, because the monopodial stem continues.
+where b(Z) is a designer curve and a0 makes d(Z_bh) = DBH. An exponent of 1 over the whole stem gives a form factor of 0.30 (volume over basal area at breast height times height). Laasasenaho's volume function gives 0.43 to 0.55 for pines of 8 to 28 m. The simulator uses 0.42 at the ground, 0.41 at p = 0.225 and 1 at the tip (E, `packages/trees/simulator/stem.ts`). Over that height range its volume differs from the volume function by 1.9 % (root mean square), at most 4.3 %. This reduced form is the engine's own (E). It keeps Kozak's X but not his fitted exponent. The taper profile is blended with the pipe pass over about 1 m so no radius step shows. Conifers keep the taper into the crown, because the monopodial stem continues.
 
 Weber & Penn's flare term is a cheap alternative:
 
@@ -559,7 +559,7 @@ Cross-sections become elliptic with aspect 1 + k_ov · sin(inclination), k_ov �
 | `E_green`, `rhoGreen` | 6–10 GPa; 800–1000 kg/m³ | E (clear-wood S) |
 | `kSag`, `kGrav` | tune so mid-crown branches sag 5–20° | E |
 | `delta` (Leonardo) | 1.8–2.3 | S |
-| `kozak.p`, `kozak.b(Z)` | p = 0.1–0.3 by species, typically 0.2–0.25; b = 0.45 at the ground, 0.40 at p, 1 at the tip for Scots pine | S (form, p range); b is E, fitted to the pine volumes of La82 |
+| `kozak.p`, `kozak.b(Z)` | p = 0.1–0.3 by species, typically 0.2–0.25; b = 0.42 at the ground, 0.41 at p, 1 at the tip for Scots pine | S (form, p range); b is E, fitted to the pine volumes of La82 |
 
 ### Bark is a function of local diameter and relative height
 
@@ -1013,7 +1013,7 @@ Every leaf field carries `{value | range | curve, src: "S:<key>" | "s:<key>" | "
   "deadwood": { "suppressedToDeath": {"value": 7, "src": "s:Mä99"}, "deadPersistence": ..., "stubLength": ..., "occlusionYears": 40, "cladoptosis": 0.0 },
   "reiteration": { "automaticThreshold": ..., "pEpicormic": {"base": ..., "suppressed": ..., "stage9": ...}, "relaysOnTopBreak": [1,3] },
   "mechanics": { "delta": 2.0, "uniformStress": false, "Egreen": 8e9, "rhoGreen": 900, "kSag": ..., "kGrav": ..., "ovality": 0.2, "rMin": 0.003 },
-  "stem": { "kozak": {"p": 0.2, "b": [0.45, 0.4, 1]}, "flare": {"lobes": [4,7], "height": "0.3-0.5*DBH", "amp": 0.4}, "lean": {"max": 10} },
+  "stem": { "kozak": {"p": 0.2, "b": [0.42, 0.41, 1]}, "flare": {"lobes": [4,7], "height": "0.3-0.5*DBH", "amp": 0.4}, "lean": {"max": 10} },
   "bark": { "zones": [{"name": "plated", "d0": ..., "d1": ..., "half": "HT1(DBH)", "top": "HT2(DBH)", "src": "S:Wi21"}, {"name": "orange-flake"}], "materials": ["..."] },
   "foliage": { "type": "needle", "twigPrototypes": ["pine_tuft_A", "pine_tuft_B"], "LA_SA": {"value": 3400, "src": "S:PMC3851740"},
                "cohorts": [3,5], "LAD": {"beta": [3,2]}, "clumpingTarget": 0.55, "leafAngle": {"beta": [...]},
