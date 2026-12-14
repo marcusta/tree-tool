@@ -39,7 +39,7 @@ test('the rule: one lobe per main root, from nothing at its top to the set amoun
     }
 });
 
-test('the width seen from one side: 1 without a foot, the swell without roots, the photographs\' 1.5 to 1.9 on the park tree', () => {
+test('the width seen from one side: 1 without a foot, the swell without roots, between 1.3 and 1.9 on the test\'s park foot', () => {
     const plain = { ...PARK, amount: 0, swell: 0, ribs: 0 };
     expect(footWidth(feet(plain, 1)[0]!)).toBeCloseTo(1, 3);
     expect(footWidth(feet({ ...plain, swell: 0.12 }, 1)[0]!)).toBeCloseTo(1.12, 3);
