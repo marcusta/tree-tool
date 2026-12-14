@@ -16,10 +16,27 @@ Procedural trees as `.unitypackage` files, built in the browser. Start with [REA
 - `packages/trees/models.ts` and `scripts/models.ts` are the check every pull request to `tree-tool-models` runs (its
   workflow checks out this repo's `main`). A stricter check can fail models already merged: run
   `bun scripts/models.ts check ../tree-tool-models/models` before pushing a change to them.
-- The generator is rebuilt part by part from the root foot upwards, each part to the rules and numbers of the
-  research report [docs/tree-architecture.md](docs/tree-architecture.md) (its notes and the check of its formulas:
-  `docs/tree-architecture-notes/`), shown close up beside photographs of that part, and approved by Marcus before
-  the next part begins.
+- The generator becomes a tree simulator ([docs/tree-simulator.md](docs/tree-simulator.md)). The simulator's code is
+  built part by part from the root foot upwards: foot, stem, whorls and buds, light and shedding, sag, then the
+  reduction to 3D geometry. Each part follows the rules and numbers of the research report
+  [docs/tree-architecture.md](docs/tree-architecture.md) (its notes and the check of its formulas:
+  `docs/tree-architecture-notes/`), is shown close up beside photographs of that part, and is approved by Marcus
+  before the next part begins. Species are configuration on top of that code: a new kind of growth adds a mechanism to
+  the simulator, a new species adds a profile.
+- Two agents build the simulator in turns on one branch per part, `simulator/part-<n>`. Whoever has the turn owns the
+  code, and Marcus says when the turn passes. The order for each part:
+  1. Claude builds the mechanism and its tests, runs fixed seeds, commits, and writes the handover
+     `docs/simulator/part-<n>.md`: the commit, the commands, the seeds, the camera views and what is open.
+  2. Astra compares the result with photographs, adjusts numbers and shape (shape code too), adds to the handover and
+     commits.
+  3. Claude reads Astra's changes and runs the checks.
+  4. Marcus gets pictures before and after beside the photographs, and approves the part or sends it back.
+
+  Claude owns the growth rules, the profile format and its loader, `try`, `check`, `recipe` and `sheet`, the triangle
+  budget, areas and export. Astra owns a species' numbers within their sources' ranges, reference photographs, seeds,
+  camera views, branch joints, bark, normals and the placing of cards. When a shape needs a growth rule that does not
+  exist, Astra describes the fault with a seed and a picture, and Claude builds the rule. A photograph without a licence
+  that allows passing it on stays outside the repo: the handover links to it.
 - The catalogue's `index.ts` is written by `bun run package -- catalogue`; when adding a profile by hand, add it there.
 - Everything in the repo is English. Chat with Marcus is in Swedish.
 - No `Co-Authored-By` lines in commits.
