@@ -137,11 +137,18 @@ Scots pine has about 6–7 whorl branches at breast height in 27–32-year-old m
 
 ### Cited findings
 - **Mäkelä, Vanninen & Ikonen 1997**, "An application of process-based modelling to the development of branchiness in Scots pine", Silva Fennica 31(3):369–380 [FT]. [PDF](https://silvafennica.fi/pdf/5632)
-  - **Number of new branches per whorl.** P(n_br > n) = 1/(1 + exp(a_n + b·Δh)), where Δh is the leader length. It was fitted on the 10 topmost whorls of 8 dominant trees. The coefficients are not printed in the text I extracted.
+  - **Number of new branches per whorl.** P(n_br > n) = 1/(1 + exp(a_n + b·Δh)), where Δh is the leader length. It was fitted on the 10 topmost whorls of 8 dominant trees. The paper does not print the coefficients.
   - **Branch mortality.** N_i = N0(Δh)·e^(−k·i), with k = 0.015 per year (i is whorl age). N0 is linear in leader length.
-  - **Branch angle.** "Insertion angle … initially set to 45° + δ, δ ~ N(0, 5°)". The angle "is assumed to increase with whorl age … following a saturating function". The equation is garbled in the PDF text layer; it involves 30°.
-  - **Compass angles.** Branches are placed at random compass angles.
+  - **Branch angle.** "Insertion angle … initially set to 45° + δ, δ ~ N(0, 5°)". The angle "is assumed to increase with whorl age … following a saturating function". Read from the page image, with i the whorl age in years: α(i) = 45° + 90° · (i − 1) / (30 + i − 1).
+  - **Compass angles.** Branches are placed at even intervals round the stem, with a 30° clockwise shift between the first branches of consecutive years. An earlier note here said random, which is wrong.
   - **Shedding.** Young trees shed dead branches after about 8 years (citing Kellomäki et al. 1992). Older trees keep them longer: the time before shedding grows linearly with tree age.
+- **Duursma 1998**, "The crown form of Scots pine (Pinus sylvestris L.)", student thesis, Wageningen [FT, page images]. 38 trees of 4 to 12 years on the Veluwe. [PDF](https://edepot.wur.nl/180457)
+  - **Side shoot over leader shoot.** 0.635 ± 0.100 (398 shoots). It did not depend on site, growth rate or tree age. A denser unthinned stand had 0.585 ± 0.106.
+  - **Angle of one-year branches.** 74.4° − 1.00° per cm of shoot length, R² 0.30, n = 136, shoots of about 16 to 38 cm. The mean over branches of all ages is 51 to 52°, with no trend with length.
+  - Whorls of "ca. 4-7". Side shoots were equally long on all sides of the stem.
+- **Kuuluvainen, Kanninen & Salmi 1988**, Silva Fennica 22(2):147–161 [FT, page images]. 12 eight-year-old trees, planted 1.5 × 0.75 m apart, Punkaharju. [PDF](https://silvafennica.fi/pdf/5347)
+  - Height 273 ± 33 cm, crown width 170 ± 17 cm (132 to 198), 9.4 ± 1.3 branches per whorl (6.4 to 10.8), all shoots together 110.6 ± 36.2 m (46.7 to 175.5).
+  - Branch inclination from straight up, by whorl from the top: 57.0, 74.2, 89.6, 93.5, 81.9°. Compass bearings uniform.
 - **Mäkinen & Colin 1999**, Predicting the number, death and self-pruning of branches in Scots pine [ABS]. 229 trees, 19 Finnish thinning trials. [AGRIS](https://agris.fao.org/search/en/records/65dee3f8b766d82b18fecc75)
   - The number of new branches is "closely connected to the height increment of the current year, slightly modified by h/DBH".
   - The probability that a branch is alive depends on its age, tree age, h/DBH and its relative diameter in the whorl.
@@ -176,7 +183,7 @@ Scots pine has about 6–7 whorl branches at breast height in 27–32-year-old m
   - Dead stubs stay about 8 years in young trees and longer with age.
 
 ### Gaps
-- Coefficients a_n, b and the angle curve (Mäkelä 1997, garbled).
+- Coefficients a_n and b (Mäkelä 1997, not printed in the paper).
 - Spruce whorl and interwhorl numbers (Mäkinen 2003, Colin & Houllier 1992, Kantola & Mäkelä 2004/2006 not reached).
 - Branch-to-stem diameter ratios from Mäkinen & Colin 1998.
 

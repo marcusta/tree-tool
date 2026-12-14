@@ -4,12 +4,16 @@
 /** Units: the least and the greatest number that makes sense in each, and whether it is a whole number. */
 const UNITS = {
     count: { min: 1, max: 100, whole: true },
+    /** An expected number of something, so not a whole one. */
+    number: { min: 0, max: 100, whole: false },
     /** A part of a whole, 0 to 1. */
     part: { min: 0, max: 1, whole: false },
     /** Stem diameters at breast height. */
     diameters: { min: 0, max: 5, whole: false },
     metres: { min: 0, max: 100, whole: false },
     degrees: { min: 0, max: 180, whole: false },
+    /** How much something changes for each metre of shoot. */
+    perMetre: { min: 0, max: 1000, whole: false },
     /** The power a curve is raised to. */
     power: { min: 0, max: 5, whole: false },
 } as const;
@@ -19,7 +23,8 @@ export interface Limits { min: number; max: number; whole: boolean }
 export const unitLimits = (unit: Unit): Limits => UNITS[unit];
 
 /** Mechanism -> input -> unit. An input's name is `<mechanism>.<name>`; a name that ends in M is in metres, in Dbh in
- *  stem diameters, in Deg in degrees. What each number does: FootParams in foot.ts, StemNumbers in stem.ts. */
+ *  stem diameters, in Deg in degrees. What each number does: FootParams in foot.ts, StemNumbers in stem.ts, the rest in
+ *  branches.ts and girth.ts. */
 export const MECHANISMS = {
     foot: {
         'foot.lobes': 'count',
@@ -49,6 +54,39 @@ export const MECHANISMS = {
         'stem.leanPart': 'part',
         'stem.turnPart': 'part',
         'stem.wanderDeg': 'degrees',
+    },
+    shoots: {
+        'shoots.sidePart': 'part',
+        'shoots.slowing': 'part',
+        'shoots.yearSpread': 'part',
+        'shoots.leastM': 'metres',
+        'shoots.setDeg': 'degrees',
+        'shoots.turnPart': 'part',
+        'shoots.wanderDeg': 'degrees',
+    },
+    buds: {
+        'buds.perWhorl': 'count',
+        'buds.countBase': 'number',
+        'buds.countPerM': 'perMetre',
+        'buds.countSpread': 'number',
+        'buds.branchPart': 'part',
+        'buds.leastShootM': 'metres',
+        'buds.zoneM': 'metres',
+        'buds.leaveDeg': 'degrees',
+        'buds.leaveAtM': 'metres',
+        'buds.leavePerM': 'perMetre',
+        'buds.leaveMostDeg': 'degrees',
+        'buds.turnDeg': 'degrees',
+        'buds.flankPart': 'part',
+        'buds.endLossPart': 'part',
+    },
+    leaves: {
+        'leaves.yearsKept': 'count',
+    },
+    girth: {
+        'girth.fork': 'power',
+        'girth.tipM': 'metres',
+        'girth.metreM': 'metres',
     },
 } as const satisfies Record<string, Record<string, Unit>>;
 

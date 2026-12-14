@@ -71,14 +71,14 @@ to the section of the report it follows.
 | Mechanism | Rule | Report section | Today |
 |---|---|---|---|
 | Root foot | lobes that run from the stem into the roots | Trunk taper and flare | built, `foot.ts` |
-| Stem | yearly leader shoot, the stem's form below the crown, lean | Trunk taper and flare; Life stages | built, `simulator/stem.ts`, with provisional girth; the presets do not use it yet |
-| Shoots | shoot length by branch order and age, second flush in a summer | Growth units, preformation and polycyclism | partly, pine only |
-| Buds | where side buds sit, how many break, what the shoot's end does (goes on, dies, flowers) | Where laterals form; Phyllotaxis and the shoot end | partly, pine only |
+| Stem | yearly leader shoot, the stem's form below the crown, lean | Trunk taper and flare; Life stages | built, `simulator/stem.ts`; the presets do not use it yet |
+| Shoots | shoot length by branch order and age, second flush in a summer | Growth units, preformation and polycyclism | built for one flush a summer, `simulator/branches.ts`; no second flush |
+| Buds | where side buds sit, how many break, what the shoot's end does (goes on, dies, flowers) | Where laterals form; Phyllotaxis and the shoot end | built for whorls and a lost end bud, `simulator/branches.ts`; no flowering |
 | Light | a grid of shadow, light per bud, neighbours as shadow | The self-organising loop | partly, no neighbours |
 | Vigour | the year's growth divided between the branches | The self-organising loop; Apical dominance and apical control | missing |
 | Shedding | a shoot with too little light stops, dies, stays as dead wood, becomes a stub, is grown over | Branch autonomy; Dead branches | partly, pine only |
-| Foliage | live needle cohorts, one-sided area and mass per shoot | How much leaf, and where; Needle cohorts | no area or mass per shoot |
-| Girth | the radius that the shoots above need, lost branches included | Radii come from a tip-to-base pipe pass | partly |
+| Foliage | live needle cohorts, one-sided area and mass per shoot | How much leaf, and where; Needle cohorts | needle years per shoot in `simulator/branches.ts`; no area or mass |
+| Girth | the radius that the shoots above need, lost branches included | Radii come from a tip-to-base pipe pass | built, `simulator/girth.ts`; nothing is lost until part 4 |
 | Sag | bending under the carried load, young wood turns back towards its set angle | Set-point angles plus sag | by age in `whorled.ts`, by load in `grownCrown` |
 | Damage | a broken top or limb in a given year | Wind, snow and damage | missing |
 | New trunks in the crown | a dormant bud or a limb starts to grow as a tree of its own (reiteration) | Reiteration | missing |
@@ -167,8 +167,8 @@ This excerpt shows how a profile records sources and optional ranges:
   "id": "pinus-sylvestris",
   "category": "rauh-1",
   "inputs": {
-    "buds.perWhorl":        { "range": [4, 8], "scope": "whorl", "src": "E" },
-    "buds.leaveDeg":        { "value": 45, "sd": 5, "src": "S:Mä97" },
+    "buds.perWhorl":        { "range": [4, 11], "scope": "whorl", "src": "E" },
+    "buds.leaveDeg":        { "value": 47, "range": [40, 55], "sd": 8, "src": "S:Du98" },
     "vigour.lambda":        { "value": 0.54, "range": [0.52, 0.56], "src": "E" },
     "light.min":            { "value": 0.15, "range": [0.10, 0.20], "src": "E" },
     "shedding.yearsToDeath":{ "value": 7, "src": "s:Mä99" },
@@ -317,7 +317,7 @@ bun run grow -- recipe pine/edge-south
 bun run grow -- sheet pine/edge-south --count 12
 ```
 
-`try` and `sheet` run since part 2, with the stem's measures. `scripts/grow.ts` lists their options. `recipe` and `check`
+`try` and `sheet` run since part 2, and measure and draw branches since part 3. `scripts/grow.ts` lists their options. `recipe` and `check`
 come with part 4.
 
 - **`try`** uses the same trial seeds for each setting and writes one row per tree to `out/grow/<name>/trees.csv`.
@@ -409,7 +409,7 @@ look for. Estimates are enough to start building, since a better number only cha
 | Branch numbers, girths and death in Scots pine, beyond the few values in the report | the whorls | Mäkinen & Colin 1998 and 1999, Can. J. For. Res. The report rates these and Hasenauer as the papers most worth fetching |
 | Crown radius of trees grown in the open | targets for open ground | Hasenauer 1997, behind a paywall |
 | Height over age on Swedish sites, species other than pine | the leader's shoot, an input for every species | site-index curves from Skogforsk and SLU. The pine has Hägglund's from 1974, for stands up to 120 years at breast height |
-| Height, stem diameter and lean of open-grown Scots pines by age | the girth until part 3, the lean, trees older than 120 years | measured park and pasture trees |
+| Height, stem diameter and lean of open-grown Scots pines by age | a check of the girth, the lean, trees older than 120 years | measured park and pasture trees |
 | Stem diameters along Nordic pines | the taper | the taper coefficients in Laasasenaho 1982 |
 | Length and girth of branches by order | whether the crown is dense enough | scanned trees, below |
 | Needles on a shoot | leaf area per card | [27 pine and spruce shoots in 3D](https://data.mendeley.com/datasets/h39f9t7fjg/2), CC BY 4.0 |
@@ -435,13 +435,13 @@ Photograph it from known directions for comparison. Mark the first ten pines as 
 
 Marcus reviews each part close up beside photographs and approves it before the next begins. From part 2 onwards,
 run the experiment tool first. Until `reduce` exists, a temporary viewer draws a limited number of branches.
-This limits drawing only. Run part 3 on short growth sequences and isolated whorls. Without shedding, branching can
-exhaust memory before the viewer runs. Start full-age crown trials in part 4.
+This limits drawing only. Judge part 3 on young trees and isolated whorls. Nothing is shed until part 4, so an older
+tree keeps every branch it has grown. Start full-age crown trials in part 4.
 
 | Part | What is built | What Marcus sees |
 |---|---|---|
 | 1. Foot | profile format and loader; the numbers for the foot, which exists in `foot.ts` | the foot before and after, beside photographs: first the numbers move and the foot stays the same, then its shape is adjusted |
-| 2. Stem | tree settings, yearly height, stem form, lean; `try` and `sheet`. Girth follows height until part 3 | bare stems at 20, 70 and 140 years, with provisional girth |
+| 2. Stem | tree settings, yearly height, stem form, lean; `try` and `sheet` | bare stems at 20, 70 and 140 years, with a girth that follows the height |
 | 3. Whorls and buds | shoots, buds, shoot ends, needle cohorts, girth | young whorls, insertion angles and branch counts by leader length |
 | 4. Light and shedding | shadow grid, neighbours, vigour, leaf area, death, dead wood, damage, scars; `check` and `recipe` | 12 pines per context and matched trees before and after release |
 | 5. Sag | bending by load inside the yearly loop | limbs at 20, 70 and 140 years; the one-sided pine of the example |

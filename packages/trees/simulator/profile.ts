@@ -13,7 +13,7 @@ export interface Input {
     value?: number;
     /** The bounds of every other value: a preset's, a recipe's, an experiment's. */
     range?: Range;
-    /** Standard deviation between branches. */
+    /** Standard deviation between branches. A tree can override it as `<name>.sd`. */
     sd?: number;
     /** 'whorl': `range` bounds the number at each whorl, and the bud rule sets it there. */
     scope?: 'whorl';
@@ -142,8 +142,15 @@ function isDay(x: unknown): boolean {
     return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(x);
 }
 
-/** Why `value` may not stand in for an input's own, or undefined when it may: outside the input's range, or its unit's. */
+/** Why `value` may not stand in for an input's own, or undefined when it may: outside the input's range, or its unit's.
+ *  `<name>.sd` is the spread of an input that has one. */
 export function overrideFault(growth: GrowthSettings, name: string, value: number): string | undefined {
+    const spread = /^(.+)\.sd$/.exec(name)?.[1];
+    if (spread !== undefined) {
+        const unit = unitOf(spread);
+        if (!unit || growth.inputs[spread]?.sd === undefined) return `${name}: not a spread of this profile`;
+        return value >= 0 && value <= unitLimits(unit).max ? undefined : `${name}: ${value} is outside 0 to ${unitLimits(unit).max}`;
+    }
     const input = growth.inputs[name], unit = unitOf(name);
     if (!input || !unit) return `${name}: not an input of this profile`;
     const { min, max, whole } = unitLimits(unit), [low, high] = input.range ?? [min, max];

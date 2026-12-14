@@ -6,14 +6,16 @@
 //
 // Both: --site 24 (site index, metres at 100 years), --planted, --light 90:0.8 (the open side in degrees : how much more
 // open, 0 to 1), --light 90:0.8@30 (from year 30; may be repeated), --set stem.leanPart=0.5 (may be repeated),
-// --weather 5 (every tree has the same good and bad years), --name <folder under out/grow>.
+// --weather 5 (every tree has the same good and bad years), --bare (stems without branches), --name <folder under
+// out/grow>.
 // try: --vary name=low..high, or name=a,b,c (may be repeated: one number is varied at a time), --steps 3. Besides the
 // profile's inputs: site.index and light.asymmetry.
 // sheet: --first 1 (the first seed), --seeds 3,7 (these seeds), --right 0 (the compass angle to the right), --from 0
-// --to 3 (the heights shown, metres), --px 1400.
+// --to 3 (the heights shown, metres), --wide 0.8 (the width shown of each tree, metres), --above (that part from
+// straight above; needs --wide), --no-needles, --px 1400.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { growAges, SIMULATOR_VERSION } from '../packages/trees/simulator/grow';
+import { growAges, SIMULATOR_VERSION, withoutBranches } from '../packages/trees/simulator/grow';
 import { overrideFault, type Profile } from '../packages/trees/simulator/profile';
 import { profile } from '../packages/trees/simulator/profiles';
 import type { SideLight, TreeSettings } from '../packages/trees/simulator/settings';
@@ -26,8 +28,10 @@ import { writePng } from './textures/image';
 /** Recipes are judged on these seeds, so no trial may use them. */
 const RESERVED = [1001, 1100] as const;
 const OUT = path.join(import.meta.dir, '../out/grow');
-const COMMON = ['site', 'planted', 'light', 'set', 'weather', 'name'];
-const OPTIONS: Record<string, string[]> = { try: [...COMMON, 'age', 'seeds', 'vary', 'steps'], sheet: [...COMMON, 'age', 'ages', 'count', 'first', 'seeds', 'right', 'from', 'to', 'px'] };
+const COMMON = ['site', 'planted', 'light', 'set', 'weather', 'bare', 'name'];
+/** Options without a value. */
+const FLAGS = ['planted', 'bare', 'above', 'no-needles'];
+const OPTIONS: Record<string, string[]> = { try: [...COMMON, 'age', 'seeds', 'vary', 'steps'], sheet: [...COMMON, 'age', 'ages', 'count', 'first', 'seeds', 'right', 'from', 'to', 'wide', 'above', 'no-needles', 'px'] };
 
 export type Options = Record<string, string[]>;
 
@@ -36,7 +40,7 @@ export function readOptions(command: string, args: string[]): Options {
     for (let i = 0; i < args.length; i++) {
         const name = args[i]!.startsWith('--') ? args[i]!.slice(2) : '';
         if (!OPTIONS[command]!.includes(name)) throw Error(`'${args[i]}' is not an option of ${command} (${OPTIONS[command]!.map(o => `--${o}`).join(' ')})`);
-        const next = name === 'planted' ? 'yes' : args[++i];
+        const next = FLAGS.includes(name) ? 'yes' : args[++i];
         if (next === undefined || next.startsWith('--')) throw Error(`--${name} needs a value`);
         (out[name] ??= []).push(next);
     }
@@ -109,7 +113,7 @@ function refuseReserved(seeds: number[]): void {
     if (taken !== undefined) throw Error(`Seed ${taken}: ${RESERVED[0]} to ${RESERVED[1]} are kept for judging recipes`);
 }
 
-const short = (x: number): string => x === 0 ? '0' : Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2);
+const short = (x: number): string => x === 0 ? '0' : Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : Math.abs(x) >= 0.1 ? x.toFixed(2) : x.toPrecision(2);
 /** A compass angle has no median. */
 const SPREAD_SKIP = new Set(['topTowardsDeg']);
 
@@ -153,7 +157,7 @@ function runSheet(id: string, p: Profile, o: Options): void {
     const grown = seeds.map(seed => growAges(p.growth, { ...tree, seed }, ages));
     const trees = ages.flatMap((_, a) => seeds.map((seed, s) => ({ seed, tree: grown[s]![a]! })));
     const optional = (name: string): number | undefined => o[name] ? one(o, name, 0) : undefined;
-    const pic = drawSheet(p.growth, trees, { rightDeg: optional('right'), fromM: optional('from'), toM: optional('to'), px: optional('px') });
+    const pic = drawSheet(p.growth, trees, { rightDeg: optional('right'), fromM: optional('from'), toM: optional('to'), px: optional('px'), wideM: optional('wide'), above: o.above !== undefined, needles: !o['no-needles'] });
     const dir = folder(o.name?.at(-1) ?? `${id}-sheet`), file = path.join(dir, 'sheet.png');
     writePng(file, pic);
     writeFileSync(path.join(dir, 'run.json'), `${JSON.stringify({ ...identity(id, p), ages, seeds, tree, command: process.argv.slice(2).join(' '), trees: trees.map(t => ({ seed: t.seed, age: t.tree.age, ...roundAll(measure(t.tree)), inputs: t.tree.inputs })) }, null, 2)}\n`);
@@ -178,6 +182,7 @@ if (import.meta.main) {
         if ((command !== 'try' && command !== 'sheet') || !id) throw Error('bun run grow -- try <species> [options] | sheet <species> [options]   (scripts/grow.ts lists the options)');
         const name = species(id).profile;
         if (!name) throw Error(`The species '${id}' has no profile, so the simulator cannot grow it`);
-        (command === 'try' ? runTry : runSheet)(id, profile(name), readOptions(command, rest));
+        const o = readOptions(command, rest), p = profile(name);
+        (command === 'try' ? runTry : runSheet)(id, o.bare ? { ...p, growth: withoutBranches(p.growth) } : p, o);
     } catch (e) { console.error((e as Error).message); process.exit(1); }
 }

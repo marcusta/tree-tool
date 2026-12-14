@@ -1,6 +1,6 @@
 // The third level of configuration: one tree. And the numbers that tree grows by, drawn from its species' ranges.
 import { unitLimits, unitOf } from './inputs';
-import { overrideFault, type GrowthSettings } from './profile';
+import { overrideFault, type GrowthSettings, type Range } from './profile';
 import { TreeRng } from '../rng';
 import type { SiteCurve } from './site';
 
@@ -32,14 +32,17 @@ export function stream(seed: number, purpose: string): TreeRng {
     return new TreeRng((h ^ (h >>> 13)) >>> 0);
 }
 
-/** The tree's own numbers: its override, else the profile's value, else one draw from the profile's range. */
+/** The tree's own numbers: its override, else the profile's value, else one draw from the profile's range. An input with
+ *  an `sd` has that under `<name>.sd`. One set at each whorl has no number of the tree's own, unless the tree overrides it. */
 export function treeInputs(growth: GrowthSettings, tree: Pick<TreeSettings, 'seed' | 'inputs'>): Record<string, number> {
     const faults = Object.entries(tree.inputs ?? {}).map(([name, x]) => overrideFault(growth, name, x)).filter(f => f !== undefined);
     if (faults.length) throw Error(`The tree's inputs:\n${faults.map(f => `- ${f}`).join('\n')}`);
-    return Object.fromEntries(Object.entries(growth.inputs).map(([name, { value, range }]) => {
-        const own = tree.inputs?.[name] ?? value;
-        if (own !== undefined) return [name, own];
-        const [low, high] = range!, u = stream(tree.seed, name).next();
-        return [name, unitLimits(unitOf(name)!).whole ? low + Math.floor(u * (high - low + 1)) : low + u * (high - low)];
+    const draw = (name: string, [low, high]: Range): number => {
+        const u = stream(tree.seed, name).next();
+        return unitLimits(unitOf(name)!).whole ? low + Math.floor(u * (high - low + 1)) : low + u * (high - low);
+    };
+    return Object.fromEntries(Object.entries(growth.inputs).flatMap(([name, { value, range, sd, scope }]): [string, number][] => {
+        const own = tree.inputs?.[name] ?? value ?? (scope === 'whorl' ? undefined : draw(name, range!));
+        return [...(own === undefined ? [] : [[name, own] as [string, number]]), ...(sd === undefined ? [] : [[`${name}.sd`, tree.inputs?.[`${name}.sd`] ?? sd] as [string, number]])];
     }));
 }

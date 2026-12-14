@@ -5,13 +5,14 @@ import path from 'node:path';
 import pine from '../profiles/pinus-sylvestris.json';
 import rauh1 from '../profiles/categories/rauh-1.json';
 import sources from '../profiles/sources.json';
-import { grow, growAges, startTree } from './grow';
+import { grow, growAges, startTree, withoutBranches } from './grow';
 import { loadProfile } from './profile';
 import { profile } from './profiles';
 import { treeInputs, type TreeSettings } from './settings';
 import { siteHeight, siteNote, type SiteCurve } from './site';
 
-const { growth } = profile('pinus-sylvestris');
+// bare stems: the branches have their own tests in branches.test.ts
+const growth = withoutBranches(profile('pinus-sylvestris').growth);
 const T24: SiteCurve = { curve: 'hagglund-1974-pine', index: 24 };
 const tree = (seed: number, more: Partial<TreeSettings> = {}): TreeSettings => ({ seed, site: T24, ...more });
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
@@ -165,8 +166,8 @@ test('neither the profile\'s name nor its targets change the tree', () => {
     const other: Record<string, any> = structuredClone(pine);
     other.id = 'some-other-tree';
     other.targets.footWidth[0].range = [2, 3];
-    const p = loadProfile(other, rauh1, sources);
-    expect(grow(p.growth, { ...tree(7), age: 70 })).toEqual(grow(growth, { ...tree(7), age: 70 }));
+    const p = loadProfile(other, rauh1, sources), own = withoutBranches(p.growth);
+    expect(grow(own, { ...tree(7), age: 70 })).toEqual(grow(growth, { ...tree(7), age: 70 }));
 });
 
 test('the simulator does not reach the mesher, the sprites or the presets', () => {
@@ -177,7 +178,7 @@ test('the simulator does not reach the mesher, the sprites or the presets', () =
         for (const [, from] of readFileSync(file, 'utf8').matchAll(/^import [^;]*? from '(\.[^']+)';/gm)) visit(path.resolve(path.dirname(file), from!) + (from!.endsWith('.json') ? '' : '.ts'));
     };
     visit(path.join(root, 'grow.ts'));
-    expect([...seen].map(f => path.relative(root, f)).sort()).toEqual(['../rng.ts', 'grow.ts', 'inputs.ts', 'profile.ts', 'settings.ts', 'site.ts', 'stem.ts']);
+    expect([...seen].map(f => path.relative(root, f)).sort()).toEqual(['../rng.ts', 'branches.ts', 'girth.ts', 'grow.ts', 'inputs.ts', 'profile.ts', 'settings.ts', 'site.ts', 'stem.ts']);
     expect(readdirSync(root)).toContain('stem.ts');
 });
 

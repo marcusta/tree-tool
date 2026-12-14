@@ -241,7 +241,7 @@ The engine's `terminalFate[k]` ∈ {continue, abort→1 relay, flower→1 relay,
 | Bud-fate parameter | Meaning | Typical range | Provenance |
 |---|---|---|---|
 | `phyllotaxis[k]` | spiral 137.5° / distichous 180° / decussate 180°+90° / whorl(n) | per species | S for maple and ash (opposite); s for beech; E otherwise |
-| `whorlCount` (pine) | branches per annual whorl | 4–8 (E); means of 6.1–7.2 at breast height in 27–32-yr pine; placed at random compass angles ([Mäkelä et al. 1997](https://silvafennica.fi/pdf/5632), S); stands of 22–76 yr had about two more branches per whorl than stands of 108–173 yr (s) | s ([Mäkinen thinning study](https://www.researchgate.net/publication/248427711_Evaluation_of_models_for_branch_characteristics_of_Scots_pine_in_Finland)) |
+| `whorlCount` (pine) | branches per annual whorl | 4–8 (E); 9.4 ± 1.3 (6.4–10.8) in 8-yr pine planted 1.5 × 0.75 m apart ([Kuuluvainen et al. 1988](https://silvafennica.fi/pdf/5347), S); means of 6.1–7.2 at breast height in 27–32-yr pine; evenly spaced round the stem, with the first branch 30° clockwise of last year's ([Mäkelä et al. 1997](https://silvafennica.fi/pdf/5632), a model's rule, S); stands of 22–76 yr had about two more branches per whorl than stands of 108–173 yr (s) | s ([Mäkinen thinning study](https://www.researchgate.net/publication/248427711_Evaluation_of_models_for_branch_characteristics_of_Scots_pine_in_Finland)) |
 | `interwhorlCount` (spruce) | small laterals per annual shoot | 0–15 (the notes' two estimates are 0–10 and 5–15); count and length rise with parent shoot length | s ([agris](https://agris.fao.org/search/fr/records/6471e5372a40512c710e8376)), counts E |
 | `tony[k]` | acro/meso/basitony exponent a | 1–4 | E |
 | `sideBias[k]` | epi/amphi/hypotony weights | e.g. spruce comb hypotony 0.6 | E |
@@ -533,7 +533,10 @@ Branches hold posture under growing load in two ways: reaction wood and eccentri
 Measured angles:
 
 - Lateral twigs on low, near-horizontal branches leave the branch axis at 50–80° in *Abies homolepis* and at 10–50° in *Fagus crenata*. These are twig-to-branch angles, not branch-to-trunk angles **[corrected]**. The same branches sloped 14.7 ± 7.8° at their base in the fir and 30.5 ± 15.0° in the beech, whose slope flattens towards the tip ([Minamino & Tateno 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC3979699)).
-- Scots pine branches start at **45° + N(0, 5°)** and widen with whorl age along a saturating curve ([Mäkelä et al. 1997](https://silvafennica.fi/pdf/5632)).
+- Scots pine branches start at **45° + N(0, 5°)** and widen with whorl age i as 45° + 90° · (i − 1) / (30 + i − 1) ([Mäkelä et al. 1997](https://silvafennica.fi/pdf/5632)). That is a model's assumption: 66° at 10 years and 89° at 30.
+- Measured on one-year branches of 4–12-year-old Scots pines, longer shoots leave the stem steeper: angle = 74.4° − 1.00° per cm of shoot, for shoots of about 16 to 38 cm (n = 136, R² 0.30) ([Duursma 1998](https://edepot.wur.nl/180457), S). At the mean shoot this is 47°.
+- In the same trees the first side shoot was 0.635 ± 0.100 of the leader's shoot of that year, whatever the site, the growth rate and the tree's age (398 shoots, 38 trees, S).
+- In 8-year-old Scots pines the branches of the five topmost whorls stood at 57, 74, 90, 94 and 82° from straight up ([Kuuluvainen et al. 1988](https://silvafennica.fi/pdf/5347), table 4, S). Their compass bearings were uniform.
 - Young Norway spruce: 40–70°, depending on order and position ([BioResources 2019](https://bioresources.cnr.ncsu.edu/resources/crown-architecture-and-structural-development-of-young-norway-spruce-trees-picea-abies-karst-a-basis-for-more-realistic-growth-modelling/)).
 
 The physics of a uniform cantilever gives the tip deflection
@@ -554,7 +557,7 @@ Cross-sections become elliptic with aspect 1 + k_ov · sin(inclination), k_ov �
 
 | Mechanics parameter | Typical range | Provenance |
 |---|---|---|
-| `insertionAngle[k]` mean ± sd | first-order branches: pine 45 ± 5° at birth, young spruce 40–70°; twigs off a branch: beech-like 10–50°, fir-like 50–80° (low branches only) | S for these four; other species E |
+| `insertionAngle[k]` mean ± sd | first-order branches: pine 45 ± 5° at birth, steeper the longer the shoot (74.4° − 1.00° per cm, Du98), young spruce 40–70°; twigs off a branch: beech-like 10–50°, fir-like 50–80° (low branches only) | S for these four; other species E |
 | `GSA[k]` from vertical | leader 0°; oak/beech order 1: 30–60°; pine 50–70°; spruce 70–90°; silver birch twigs > 120° | E |
 | `E_green`, `rhoGreen` | 6–10 GPa; 800–1000 kg/m³ | E (clear-wood S) |
 | `kSag`, `kGrav` | tune so mid-crown branches sag 5–20° | E |
@@ -695,7 +698,7 @@ The sheets give starting values for the profiles. Source keys are listed under t
 
 | Species | Model preset | Phyllotaxis / laterals | Shoot end | Apical control λ over life | Shade class | Mature height | Lifespan |
 |---|---|---|---|---|---|---|---|
-| Scots pine *Pinus sylvestris* | Rauh I (S Pf, genus) | whorls of 4–8 (E); means of 6.1–7.2 at breast height in 27–32-yr pine, peak at 2–4 m (s MäT); count rises with leader length (S Mä97, s MC99); branches at random compass angles (S Mä97) | continue | high young → low after ~100 yr: flat umbrella top (E) | intolerant, 1.67 (S NV) | 23–27 m, > 40 (S JRC) | 400+ yr (S JRC) |
+| Scots pine *Pinus sylvestris* | Rauh I (S Pf, genus) | whorls of 4–8 (E); means of 6.1–7.2 at breast height in 27–32-yr pine, peak at 2–4 m (s MäT); count rises with leader length (S Mä97, s MC99); branches evenly spaced round the stem, each whorl turned 30° from the last (S Mä97); 9.4 ± 1.3 in 8-yr pine (S Ku88) | continue | high young → low after ~100 yr: flat umbrella top (E) | intolerant, 1.67 (S NV) | 23–27 m, > 40 (S JRC) | 400+ yr (S JRC) |
 | Norway spruce *Picea abies* | Massart (S Pf, genus; s CIRAD) | whorls 4–7 plus 0–15 interwhorl (E; the notes' two estimates are 0–10 and 5–15); interwhorl count rises with shoot length (s) | continue | very high throughout (E) | tolerant, 4.45 (S NV, JRC) | to 50–60 m; Sweden 25–35 (S JRC / E) | 200–300 yr (S JRC) |
 | Silver birch *Betula pendula* | Rauh I (s: Rauh by congener Mi; I rather than II is E) | 2-ranked twigs (S FNA, genus); spiral on long shoots (E); short shoots ≤ 4 leaves (S) | sympodial (s congener Mi); by apical abortion (E) | medium → low (E); branches droop (S JRC, Portland) | intolerant, 2.03 (S NV) | 15–25 m, rarely 30 (S JRC) | 90–100 yr, rarely 150 (S JRC) |
 | Downy birch *B. pubescens* | Rauh I (E) | as silver birch; branches grow upwards or horizontally (S JRC); young shoots never pendulous (S Teagasc) | apical abortion (E) | medium (E) | intolerant, 1.85 (S NV) | rarely beyond 20 m (S JRC) | 90–100 yr, rarely 150 (S JRC, both birches) |
@@ -812,6 +815,8 @@ Source keys:
 - Ni = [Nicolini 2000](https://acnpsearch.tweb-dev.unibo.it/singlejournalindex/69974025)
 - MT = [Minamino & Tateno 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC3979699)
 - Mä97 = [Mäkelä et al. 1997](https://silvafennica.fi/pdf/5632)
+- Du98 = [Duursma 1998](https://edepot.wur.nl/180457)
+- Ku88 = [Kuuluvainen, Kanninen & Salmi 1988](https://silvafennica.fi/pdf/5347)
 - Mä99 = [Mäkinen 1999](https://jukuri.luke.fi/items/9a747e86-bcff-43a0-b388-a0bf8a327b39/full)
 - MC99 = [Mäkinen & Colin 1999](https://agris.fao.org/search/en/records/65dee3f8b766d82b18fecc75)
 - MäT = [Mäkinen thinning study](https://www.researchgate.net/publication/248427711_Evaluation_of_models_for_branch_characteristics_of_Scots_pine_in_Finland)
@@ -1058,7 +1063,7 @@ Twigs below about 2 cm become atlas-textured twig prototypes, instanced along su
 |---|---|---|
 | Authoritative model assignments for all 23 models and Nordic species (alder, willow, birch and aspen at species level) | presets for half the species | Hallé, Oldeman & Tomlinson 1978, ch. 3; Bell, *Plant Form*; Millet 2012, *L'architecture des arbres des régions tempérées*; the Polish 2020 paper on agro.icm.edu.pl (403 here) |
 | True open-grown crown radius coefficients for oak, beech, birch, pine and spruce. Pretzsch et al. 2015 is now read: for these species its fits rest on forest plots, like the 2019 fits, so no measured solitary trees are in hand. The nearest sourced numbers are in the species section: both sets of widest-crown fits, stand means and plasticity ratios from German plots, and the urban fits | calibration targets for solitary trees | Hasenauer 1997, For. Ecol. Manage. 96:197–206 (open-grown trees in Austria; paywalled, no open restatement found); Jakobsons 1970 and the Heureka crown-width functions for Sweden; measurements of solitary pines, birches and oaks in Sweden, for which no source is known yet |
-| Pine and spruce branch numbers, angles, diameters and death | whorl rules | Mäkinen & Colin 1998 (CJFR 28:1686) and 1999 (CJFR 29:1225); Mäkelä et al. 1997 coefficients (garbled text layer); Mäkinen et al. 2003, Forestry 76:525; Kantola & Mäkelä 2004/2006; Colin & Houllier 1992 |
+| Pine and spruce branch numbers, angles, diameters and death | whorl rules | Mäkinen & Colin 1998 (CJFR 28:1686) and 1999 (CJFR 29:1225); the coefficients of Mäkelä et al. 1997, which the paper does not print; Mäkinen et al. 2003, Forestry 76:525; Kantola & Mäkelä 2004/2006; Colin & Houllier 1992 |
 | Birch crown ratio and height growth | birch calibration | Hynynen et al. 2010, Forestry 83; Skogforsk/SLU site-index curves |
 | Growth constants that no paper prints: Palubicki's a, b, C, ξ, η and shedding threshold; ranges for Stava's 24 parameters; TreeSketch's supplementary table of ranges and defaults. The formulas themselves are verified | default growth constants | calibration against reference trees; TreeSketch supplementary material (not on algorithmicbotany.org); Pirk et al. 2012 for the light model Stava used |
 | L-system and positional-information formalism | module grammar design | Prusinkiewicz & Lindenmayer, *ABOP*; Měch & Prusinkiewicz 1996; Prusinkiewicz et al. 2001 (algorithmicbotany.org unreachable here) |

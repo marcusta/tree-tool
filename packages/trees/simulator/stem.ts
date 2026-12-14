@@ -2,8 +2,8 @@
 // docs/tree-architecture.md, "Trunk taper and flare" (the form) and "Asymmetry comes from light and wind" (the lean).
 //
 // The yearly part keeps its state in `StemGrowth` and reads only what has happened so far. The thickness is computed
-// from the stem's length at any year, so it needs no state. Until part 3 the girth follows the height: the wood that
-// the branches above need is not there to count.
+// from the stem's length at any year, so it needs no state. It is the thickness of a stem grown without branches. With
+// them the girth comes from the shoots above (girth.ts).
 import type { TreeRng } from '../rng';
 import { BREAST_M } from './site';
 import type { SideLight } from './settings';
@@ -16,7 +16,7 @@ export interface StemNumbers {
     yearSpread: number;
     /** How much of a good or bad year stays the year after (first-order autocorrelation). */
     yearMemory: number;
-    /** Stem diameter as a part of an open-grown tree's of the same height. Provisional: part 3 computes the girth. */
+    /** Stem diameter as a part of an open-grown tree's of the same height. Only for a stem without branches. */
     girthPart: number;
     /** Relative height where the butt's curve meets the middle's. */
     taperBend: number;
@@ -70,7 +70,7 @@ const YOUNG_M = 6;
 const TOP_LATE = 4;
 
 /** Breast-height diameter of an open-grown pine of a height, metres: the 5 % quantile of height over diameter (P15),
- *  read the other way. Provisional, as StemNumbers.girthPart. */
+ *  read the other way. Only for a stem without branches. */
 const openGirthM = (heightM: number): number => Math.exp((Math.log(heightM) + 0.3449) / 0.9326) / 100;
 
 /** The stem's diameter in metres at a distance along it from the ground, for a stem of this length: the reduced Kozak
