@@ -1,0 +1,15 @@
+{
+    "id": "pine/edge-south",
+    "species": "pinus-sylvestris",
+    "tree": {
+        "age": [90, 140],
+        "neighbours": [{ "side": "north", "fromAge": 0, "shade": [0.6, 0.9] }],
+        "damage": [{ "type": "limb_break", "side": "north", "age": [20, 40], "count": [2, 4] }]
+    },
+    "promises": {
+        "limbVolumeShare": { "min": 0.75, "side": "south" },
+        "thickestLimb": { "side": "south", "minOfStem": 0.20, "minTipBelowFootM": 0.5 }
+    },
+    "hitRate": { "min": 0.3, "evaluationSeeds": [1001, 1100] },
+    "seeds": []
+}

@@ -5,6 +5,7 @@ import { grow, growAges, startTree, type GrownBranch, type GrownTree } from './g
 import { profile } from './profiles';
 import type { TreeSettings } from './settings';
 import { crownNode } from './shedding';
+import { treeFaults } from './sound';
 
 const { growth } = profile('pinus-sylvestris');
 const site = { curve: 'hagglund-1974-pine', index: 24 } as const;
@@ -14,29 +15,10 @@ const CONTEXTS: Record<string, Partial<TreeSettings>> = {
     edge: { neighbours: [{ fromYear: 1, shade: 0.85, towardsDeg: 90, widthDeg: 180 }] },
 };
 const tree = (seed: number, more: Partial<TreeSettings> = {}): TreeSettings => ({ seed, site, ...more });
-const nodesOf = (t: GrownTree, b: GrownBranch) => b.parent < 0 ? t.stem : t.branches[b.parent]!.nodes;
 const limbs = (t: GrownTree): GrownBranch[] => t.branches.filter(b => b.order === 1 && b.died === undefined);
 
-/** What holds for any tree, whatever its numbers. */
-function sound(t: GrownTree): void {
-    const at = new Map(t.branches.map((b, i) => [i, b]));
-    expect([...t.stem, ...t.branches.flatMap(b => b.nodes)].every(n => [...n.p, n.along, n.radiusM].every(Number.isFinite) && n.radiusM > 0)).toBe(true);
-    expect(new Set(t.branches.map(b => b.id)).size).toBe(t.branches.length);
-    let torn = 0, green = 0, orphan = 0;
-    t.branches.forEach((b, i) => {
-        if (b.parent >= i) orphan++;
-        const wood = nodesOf(t, b), k = wood.findIndex(n => n.along >= b.along - 1e-9), hi = wood[k]!, lo = wood[k - 1]!, s = (b.along - lo.along) / (hi.along - lo.along);
-        if (Math.hypot(...[0, 1, 2].map(c => b.nodes[0]!.p[c]! - lo.p[c]! - (hi.p[c]! - lo.p[c]!) * s)) > 1e-6) torn++;
-        // nothing living hangs on dead wood, and dead wood has no needles
-        if (b.died !== undefined && b.needles.some(x => x > 0)) green++;
-        if (b.died === undefined && b.parent >= 0 && at.get(b.parent)!.died !== undefined) green++;
-    });
-    expect({ torn, green, orphan }).toEqual({ torn: 0, green: 0, orphan: 0 });
-    for (const s of t.stubs) expect(s.along).toBeLessThanOrEqual(t.lengthM);
-}
-
 for (const [name, context] of Object.entries(CONTEXTS)) test(`five 70-year pines, ${name}: whole, finite and connected, no needles on dead wood`, () => {
-    for (const seed of [1, 2, 3, 4, 5]) sound(grow(growth, { ...tree(seed, context), age: 70 }));
+    for (const seed of [1, 2, 3, 4, 5]) expect(treeFaults(grow(growth, { ...tree(seed, context), age: 70 }))).toEqual([]);
 }, 60_000);
 
 test('a stand lifts the crown, and clearing it gives no dead whorl back', () => {
@@ -101,7 +83,7 @@ test('a limb break takes the thickest living limbs on its side and nothing else'
     for (const x of lost) expect(south(x)).toBe(true);
     for (const x of limbs(b)) if (south(x)) expect(x.nodes[0]!.radiusM).toBeLessThanOrEqual(thin);
     expect(b.stubs.length).toBe(a.stubs.length + 3);
-    sound(b);
+    expect(treeFaults(b)).toEqual([]);
 });
 
 test('a broken top: the highest living whorl branch takes the lead, and others rise with it', () => {
@@ -110,22 +92,24 @@ test('a broken top: the highest living whorl branch takes the lead, and others r
         let before = 0;
         for (let y = 0; y < 30; y++) { before = run.now().heightM; run.year(); }
         const broken = run.now();
-        sound(broken);
+        expect(treeFaults(broken)).toEqual([]);
         expect(broken.heightM).toBeLessThan(before);
         for (let y = 0; y < 15; y++) run.year();
         const later = run.now();
-        sound(later);
+        expect(treeFaults(later)).toEqual([]);
         expect(later.heightM).toBeGreaterThan(broken.heightM + 2);
     }
 });
 
-test('the crown begins at the lowest living whorl, but not at one that stands alone below two empty ones', () => {
+test('the crown begins at the lowest living whorl, but not at a straggler below a gap', () => {
     const axis = (parent: number, node: number, died?: number): Pick<Axis, 'parent' | 'from' | 'died' | 'scars'> => ({ parent, from: { node, along: node }, scars: new Map(), ...(died === undefined ? {} : { died }) });
     const stem = (...scars: number[]) => ({ ...axis(-1, 0), scars: new Map(scars.map(k => [k, 1])) });
     expect(crownNode([stem()])).toBeUndefined();
     expect(crownNode([stem(), axis(0, 3), axis(0, 4), axis(0, 5)])).toBe(3);
     expect(crownNode([stem(4), axis(0, 3), axis(0, 5)])).toBe(3);
     expect(crownNode([stem(3), axis(0, 2), axis(0, 4, 20), axis(0, 5)])).toBe(5);
+    // a thin spot near the top of an old crown does not cut the crown off below it
+    expect(crownNode([stem(3, 4, 5, 11, 12), axis(0, 2), ...[6, 7, 8, 9, 10, 13, 14].map(k => axis(0, k))])).toBe(6);
     // shoots too short for a whorl do not count as empty ones
     expect(crownNode([stem(), axis(0, 2), axis(0, 9)])).toBe(2);
 });

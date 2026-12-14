@@ -108,7 +108,7 @@ export interface Axis {
     chance: TreeRng;
 }
 
-export interface Branches { axes: Axis[]; stubs: Stub[]; /** Shoots on the tree, the stem's aside. */ shoots: number; /** The compass angle of the first whorl's first bud, radians. */ turn: number }
+export interface Branches { axes: Axis[]; stubs: Stub[]; /** First shoots ever made on the stem, by the year of the whorl's shoot. */ born: Map<number, number>; /** Shoots on the tree, the stem's aside. */ shoots: number; /** The compass angle of the first whorl's first bud, radians. */ turn: number }
 
 /** Numbers that let the shoots multiply without end would fill the memory. The run stops here instead, with a reason. */
 export const MOST_SHOOTS = 400_000;
@@ -121,7 +121,7 @@ const between = (a: V3, b: V3): V3 => [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
 
 export function startBranches(stem: StemNode[], seed: number): Branches {
     const chance = stream(seed, 'whorls');
-    return { axes: [{ id: '', parent: -1, from: { node: 0, along: 0 }, order: 0, nodes: stem, share: 1, growing: true, idle: 0, scars: new Map(), dir: [0, 0, 1], buds: [], chance }], stubs: [], shoots: 0, turn: chance.uniform(0, 2 * Math.PI) };
+    return { axes: [{ id: '', parent: -1, from: { node: 0, along: 0 }, order: 0, nodes: stem, share: 1, growing: true, idle: 0, scars: new Map(), dir: [0, 0, 1], buds: [], chance }], stubs: [], born: new Map(), shoots: 0, turn: chance.uniform(0, 2 * Math.PI) };
 }
 
 /** A multiple with mean 1 and this standard deviation, never below 0. */
@@ -258,6 +258,7 @@ export function branchYear(branches: Branches, n: BranchNumbers, vigour: CrownVi
                 share, growing: true, idle: 0, scars: new Map(), dir: blend(bud.dir, Math.cos(angle), bud.out, Math.sin(angle)), buds: [], chance,
             };
             addShoot(branches, child, year, shootM);
+            if (i === 0) branches.born.set(year - 1, (branches.born.get(year - 1) ?? 0) + 1);
             axes.push(child);
         });
         if (branches.shoots > MOST_SHOOTS) throw Error(`More than ${MOST_SHOOTS} shoots at ${year} years. These numbers let the branches multiply faster than shade takes them.`);

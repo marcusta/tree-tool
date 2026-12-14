@@ -109,6 +109,7 @@ export function breakWood(branches: Branches, stem: StemGrowth, damage: Damage, 
     branches.stubs = branches.stubs.filter(s => s.along <= cut);
     stem.nodes.splice(node, Infinity, { year: stem.nodes[node]!.year, p: next.nodes[0]!.p, along: cut }, ...next.nodes.slice(1).map(x => ({ ...x, along: x.along + cut })));
     for (const key of [...trunk.scars.keys()]) if (key > node) trunk.scars.delete(key);
+    for (const year of [...branches.born.keys()]) if (year > stem.nodes[node]!.year) branches.born.delete(year);
     trunk.scars.set(node, (trunk.scars.get(node) ?? 0) + lost);
     for (const [key, scar] of next.scars) trunk.scars.set(key + node, (trunk.scars.get(key + node) ?? 0) + scar);
     for (const a of axes) if (a.parent === at) { a.parent = 0; a.from = { node: a.from.node + node, along: a.from.along + cut }; lower(axes, a); }
@@ -128,17 +129,28 @@ function lower(axes: readonly Axis[], top: Axis): void {
     for (const a of axes) if (a.parent > 0 && a !== top && under.has(axes[a.parent]!)) { under.add(a); a.order--; }
 }
 
-/** How many dead whorls in a row make a living branch below them one that stands alone (E, the rule of forest inventories). */
+/** So many dead whorls in a row are a gap in the crown (E, the rule of forest inventories). */
 const APART = 2;
 
-/** The stem node where the crown begins: the lowest whorl with a living branch, except one that stands alone below two or
- *  more whorls that have lost all of theirs. Undefined for a stem without a living branch. */
+/** The stem node where the crown begins: the lowest whorl with a living branch that is no straggler. Living whorls below a
+ *  gap are stragglers when they are no more than the dead ones in the gap. A whole crown below a thin spot near the top of
+ *  an old tree is still the crown. Undefined for a stem without a living branch. */
 export function crownNode(axes: readonly Pick<Axis, 'parent' | 'from' | 'died' | 'scars'>[]): number | undefined {
     const living = new Set(axes.flatMap((a, i) => i > 0 && a.parent === 0 && a.died === undefined ? [a.from.node] : []));
     if (!living.size) return undefined;
     // a year's shoot that never had branches is no whorl
     const bare = new Set([...axes[0]!.scars.keys(), ...axes.flatMap((a, i) => i > 0 && a.parent === 0 ? [a.from.node] : [])]);
-    let base = Math.max(...living);
-    for (let k = base - 1, empty = 0; k > 0 && empty < APART; k--) if (living.has(k)) { base = k; empty = 0; } else if (bare.has(k)) empty++;
+    let base = Math.max(...living), empty = 0;
+    for (let k = base - 1; k > 0; k--) {
+        if (!living.has(k)) { if (bare.has(k)) empty++; continue; }
+        if (empty >= APART) {
+            let group = 0, low = k;
+            for (let j = k, gap = 0; j > 0 && gap < APART; j--) if (living.has(j)) { group++; low = j; } else if (bare.has(j)) gap++;
+            if (group <= empty) break;
+            k = low;
+        }
+        base = k;
+        empty = 0;
+    }
     return base;
 }

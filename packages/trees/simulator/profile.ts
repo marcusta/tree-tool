@@ -26,7 +26,8 @@ export interface Target {
     context: typeof CONTEXTS[number];
     /** A measured number to compare with, and its own source mark. */
     reference?: { value: number; src: string };
-    range: Range;
+    /** null: no limit at that end. */
+    range: readonly [number | null, number | null];
     /** The source mark of `range`. */
     src: string;
     /** The day Marcus approved `range`, YYYY-MM-DD. Without it the range is a proposal and blocks nothing. */
@@ -120,7 +121,9 @@ export function loadProfile(species: unknown, category: unknown, sources: Record
             const what = `target ${name} (${t.context})`;
             knownKeys(t, ['context', 'reference', 'range', 'src', 'approved'], what);
             if (!(CONTEXTS as readonly unknown[]).includes(t.context)) fail(`${what}: the context is not one of ${CONTEXTS.join(', ')}`);
-            checkRange(t.range, what);
+            const ends = Array.isArray(t.range) && t.range.length === 2 ? t.range as unknown[] : [];
+            if (ends.filter(x => x === null).length === 1) { if (!ends.some(isNumber)) fail(`${what}: the range is not two numbers`); }
+            else checkRange(t.range, what);
             checkSource(t.src, what);
             if (t.reference !== undefined) {
                 const ref = object(t.reference, `${what}: the reference`);

@@ -68,6 +68,29 @@
   "targets": {
     "footWidth": [
       { "context": "open", "range": [1.15, 1.45], "src": "E", "approved": "2026-12-14" }
+    ],
+    "crownToStand": [
+      { "context": "open", "range": [0.9, null], "src": "E" },
+      { "context": "stand", "range": [0.5, 1.0], "src": "E" }
+    ],
+    "liveCrownRatio": [
+      { "context": "open", "reference": { "value": 0.86, "src": "S:Vo" }, "range": [0.80, 0.92], "src": "E" },
+      { "context": "stand", "range": [0.30, 0.45], "src": "E" }
+    ],
+    "limbPart": [
+      { "context": "open", "range": [0.10, 0.15], "src": "E" },
+      { "context": "stand", "range": [0.10, 0.15], "src": "E" },
+      { "context": "edge", "range": [0.10, 0.15], "src": "E" }
+    ],
+    "oldLimbDeg": [
+      { "context": "open", "range": [70, 90], "src": "E" },
+      { "context": "stand", "range": [70, 90], "src": "E" },
+      { "context": "edge", "range": [70, 90], "src": "E" }
+    ],
+    "sapwoodPart": [
+      { "context": "open", "range": [null, 1], "src": "E" },
+      { "context": "stand", "range": [null, 1], "src": "E" },
+      { "context": "edge", "range": [null, 1], "src": "E" }
     ]
   }
 }

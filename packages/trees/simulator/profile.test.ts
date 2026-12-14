@@ -34,6 +34,14 @@ test('a species\' input replaces its category\'s whole entry, and the rest of th
     expect(p.growth.inputs['foot.sinkM']).toEqual({ value: 0.3, src: 'E' });
 });
 
+test('a target may be open at one end, not at both', () => {
+    const range = (r: unknown) => load(s => { s.targets.sapwoodPart[0].range = r; }).targets.sapwoodPart![0]!.range;
+    expect(range([null, 1])).toEqual([null, 1]);
+    expect(range([0.9, null])).toEqual([0.9, null]);
+    expect(() => range([null, null])).toThrow(/not two numbers/);
+    expect(() => range([null, 'much'])).toThrow(/not two numbers/);
+});
+
 const refused: [string, (species: Json, category: Json) => void, RegExp][] = [
     ['a missing input of a mechanism that is on', s => { delete s.inputs['foot.toe']; }, /foot\.toe: missing, and the mechanism 'foot' is on/],
     ['an input no mechanism has, so a wrong unit in the name too', s => { s.inputs['foot.sinkCm'] = { value: 12, src: 'E' }; }, /foot\.sinkCm: no mechanism has this input/],

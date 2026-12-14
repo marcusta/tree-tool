@@ -3,7 +3,11 @@ import { expect, test } from 'bun:test';
 import { growAges, withoutBranches } from '../packages/trees/simulator/grow';
 import { profile } from '../packages/trees/simulator/profiles';
 import { readOptions, readTree, readVary, withTrial } from './grow';
-import { BRANCH_MEASURES, measure, quantile } from './grow/measure';
+import { report } from './grow/check';
+import { STANDS } from './grow/contexts';
+import { BRANCH_MEASURES, measure, quantile, thickestLimb, woodTowards } from './grow/measure';
+import { growAll, growJob, type Done } from './grow/pool';
+import { checkRecipe, judge, readRecipe, recipeTree, type Recipe } from './grow/recipe';
 import { drawSheet } from './grow/sheet';
 
 const pine = profile('pinus-sylvestris'), bare = withoutBranches(pine.growth);
@@ -70,4 +74,87 @@ test('a sheet draws the needles green, and without them only wood', () => {
     expect(green(true, true)).toBeGreaterThan(0.04);
     expect(green(false)).toBe(0);
     expect(() => drawSheet(pine.growth, [{ seed: 1, tree }], { above: true })).toThrow(/width/);
+});
+
+test('neighbours and damage: contexts, sides, years, and what is refused', () => {
+    expect(readTree({ context: ['edge'] }).neighbours).toEqual(STANDS.edge.neighbours!);
+    expect(readTree({ neighbours: ['0.85', '0.6:90', '0.7:-90/120@20-50'] }).neighbours).toEqual([
+        { fromYear: 1, shade: 0.85 }, { fromYear: 1, shade: 0.6, towardsDeg: 90 }, { fromYear: 20, toYear: 50, shade: 0.7, towardsDeg: -90, widthDeg: 120 },
+    ]);
+    expect(readTree({ 'limb-break': ['30:3:90'], 'top-break': ['40:2.5:3', '60:1'] }).damage).toEqual([
+        { type: 'limb_break', year: 30, count: 3, towardsDeg: 90 }, { type: 'top_break', year: 40, lostM: 2.5, tops: 3 }, { type: 'top_break', year: 60, lostM: 1 },
+    ]);
+    expect(readTree({ context: ['open'] })).not.toHaveProperty('neighbours');
+    expect(() => readTree({ context: ['forest'] })).toThrow(/not one of open, stand, edge, released/);
+    expect(() => readTree({ neighbours: ['1.2'] })).toThrow(/outside 0 to 1/);
+    expect(() => readTree({ 'limb-break': ['30'] })).toThrow(/<year>:<limbs>/);
+});
+
+test('the workers grow the same trees as the main thread, in the order asked for', async () => {
+    const site = { curve: 'hagglund-1974-pine', index: 24 } as const, jobs = [5, 3, 4, 1].map(seed => ({ growth: pine.growth, tree: { seed, site }, ages: [12, 20], towardsDeg: 90 }));
+    const plain = (done: Done[]) => done.map(d => d.ages);
+    expect(plain(await growAll(jobs))).toEqual(plain(jobs.map(growJob)));
+});
+
+test('limb wood: the two halves add up, and the thickest limb is one of the tree\'s', () => {
+    const t = growAges(pine.growth, { seed: 2, site: { curve: 'hagglund-1974-pine', index: 24 } }, [30])[0]!, m = measure(t), limb = thickestLimb(t)!;
+    expect(woodTowards(t, 40) + woodTowards(t, 220)).toBeCloseTo(1, 6);
+    expect(m.heavySide!).toBeGreaterThanOrEqual(0.5);
+    expect(m.limbPart).toBe(limb.ofStem);
+    expect(m.limbPart!).toBeLessThanOrEqual(m.forkPart!);
+});
+
+test('a recipe: each seed draws its own tree within the ranges, the same one every time', () => {
+    const r = readRecipe('pine/edge-south'), trees = Array.from({ length: 40 }, (_, i) => recipeTree(r, i + 1));
+    expect(recipeTree(r, 7)).toEqual(trees[6]!);
+    for (const { tree, age } of trees) {
+        const n = tree.neighbours![0]!, d = tree.damage![0]!;
+        expect(age >= 90 && age <= 140 && Number.isInteger(age)).toBe(true);
+        expect(n).toMatchObject({ fromYear: 1, towardsDeg: 90 });
+        expect(n.shade >= 0.6 && n.shade <= 0.9).toBe(true);
+        expect(d.year >= 20 && d.year <= 40).toBe(true);
+    }
+    expect(new Set(trees.map(t => (t.tree.damage![0] as { count: number }).count))).toEqual(new Set([2, 3, 4]));
+});
+
+test('a recipe\'s promises: the thickest limb of the whole tree counts, and a tree without limbs keeps none', () => {
+    const r = readRecipe('pine/edge-south'), kept = (towardsDeg: number, tipBelowFootM: number) => Object.values(judge(r, { woodTowards: 0.8, thickest: { ofStem: 0.25, tipBelowFootM, towardsDeg } }));
+    expect(kept(250, 0.6)).toEqual([true, true, true, true]);
+    expect(kept(80, 0.6)).toEqual([true, false, true, true]);
+    expect(kept(250, 0.1)).toEqual([true, true, true, false]);
+    expect(Object.values(judge(r, {})).some(Boolean)).toBe(false);
+});
+
+test('a recipe with faults is refused with all of them', () => {
+    const r = structuredClone(readRecipe('pine/edge-south')) as Recipe;
+    r.tree.neighbours![0]!.side = 'left'; r.tree.neighbours![0]!.shade = [0.9, 0.6]; (r.tree as unknown as Record<string, unknown>).height = 3;
+    expect(() => checkRecipe(r)).toThrow(/unknown field 'height'[^]*side 'left'[^]*shade/);
+    expect(() => readRecipe('../secret')).toThrow(/not a recipe's name/);
+    expect(() => readRecipe('pine/none')).toThrow(/no recipe/);
+});
+
+test('check: medians against ranges; only faults and approved numbers block', () => {
+    const at = (footWidth: number, living: number, faults: string[] = []): Done => ({ ms: 1, ages: [40, 70].map((age, i) => ({ age, measures: { limbs: 1, limbPart: 0.4, liveCrownRatio: 0.86 }, inputs: {}, whorls: [{ year: 10, along: 1, born: 5, living: i ? living : 0 }], faults, footWidth })) });
+    const good = report(pine, { open: [at(1.2, 0), at(1.3, 0), at(1.4, 0)] }, [1, 2, 3]), row = (name: string) => good.rows.find(x => x.target === name)!;
+    expect(good.blocks).toEqual([]);
+    expect(row('footWidth')).toMatchObject({ median: 1.3, low: { x: 1.2, seed: 1 }, high: { x: 1.4, seed: 3 }, verdict: 'in range' });
+    // outside its range, but nobody has approved the range
+    expect(row('limbPart')).toMatchObject({ verdict: 'above' });
+    expect(row('oldLimbDeg')).toMatchObject({ verdict: 'not measured' });
+    expect(good.forks).toHaveLength(6);
+    expect(report(pine, { open: [at(1.6, 0)] }, [1]).blocks[0]).toMatch(/footWidth open 40 years: 1\.600 is above/);
+    expect(report(pine, { open: [at(1.3, 2)] }, [1]).blocks[0]).toMatch(/whorl of year 10 lives again/);
+    expect(report(pine, { open: [at(1.3, 0, ['two branches share an id'])] }, [1]).blocks).toHaveLength(2);
+    expect(report(pine, { open: [at(1.3, 0)] }, [1], { 'footWidth open 40': 1.2 }).blocks[0]).toMatch(/went from 1\.2 to 1\.300/);
+});
+
+test('a sheet draws dead wood and stubs grey', () => {
+    const tree = growAges(pine.growth, { seed: 1, site: { curve: 'hagglund-1974-pine', index: 24 }, ...STANDS.stand }, [40])[0]!;
+    const grey = (t: typeof tree): number => {
+        const pic = drawSheet(pine.growth, [{ seed: 1, tree: t }], { px: 500, fromM: 2, toM: 6, wideM: 4, needles: false }), [r, g, b] = pic.ch.map(c => c.d) as [Float32Array, Float32Array, Float32Array];
+        return r.filter((x, i) => x < 0.6 && x > 0.15 && Math.abs(x - g[i]!) < 0.02 && Math.abs(x - b[i]!) < 0.04).length;
+    };
+    const none = grey({ ...tree, stubs: [], branches: tree.branches.filter(b => b.died === undefined) });
+    expect(grey({ ...tree, stubs: [] })).toBeGreaterThan(none);
+    expect(grey({ ...tree, branches: tree.branches.filter(b => b.died === undefined) })).toBeGreaterThan(none);
 });

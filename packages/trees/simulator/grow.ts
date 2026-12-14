@@ -14,7 +14,7 @@ import { startStem, stemForm, stemYear, type StemNode, type StemNumbers } from '
 import type { VigourNumbers } from './vigour';
 
 /** Raise it when the same settings no longer grow the same tree. Saved with every trial. */
-export const SIMULATOR_VERSION = 4;
+export const SIMULATOR_VERSION = 5;
 
 export interface GrownNode extends StemNode { radiusM: number }
 /** A side axis: its wood from where it begins to its tip, a node at the end of each year. */
@@ -44,6 +44,8 @@ export interface GrownTree {
     needles: number[];
     /** Every side axis, each after the one it grows from. Empty when the profile has no branches on. */
     branches: GrownBranch[];
+    /** Every whorl the stem has formed, lowest first: the year of its shoot, how many branches it began with and how many live. */
+    whorls: { year: number; along: number; born: number; living: number }[];
     /** What fallen branches have left on the stem and the stem has not yet grown over. */
     stubs: Stub[];
     /** Metres along the stem to where the living crown begins (shedding.ts, crownNode). Undefined without living branches. */
@@ -131,9 +133,12 @@ export function startTree(growth: GrowthSettings, tree: TreeSettings): TreeGrowt
             const grown = (nodes: StemNode[], radius: (i: number) => number): GrownNode[] => nodes.map((n, i) => ({ ...n, p: [...n.p], radiusM: radius(i) }));
             const needles = (nodes: StemNode[]): number[] => nodes.map((n, i) => i === 0 || !branches ? 0 : needlePart(age - n.year, leaves.yearsKept));
             const trunk = grown(stem.nodes, i => radii ? Math.max(trunkM[i] ?? 0, radii[0]![i]!) : form(stem.nodes[i]!.along) / 2), crown = branches && crownNode(branches.axes);
+            const living = new Map<number, number>();
+            for (const a of branches?.axes ?? []) if (a.parent === 0 && a.died === undefined) living.set(a.from.node, (living.get(a.from.node) ?? 0) + 1);
             return {
                 age, heightM: tip.p[2], lengthM: tip.along, dbhM: tip.along <= BREAST_M ? 0 : radii ? 2 * radiusAt(trunk, BREAST_M) : form(BREAST_M),
-                stem: trunk, needles: needles(stem.nodes), inputs, stubs: (branches?.stubs ?? []).map(s => ({ ...s })), ...(crown === undefined ? {} : { crownFromM: stem.nodes[crown]!.along }),
+                stem: trunk, needles: needles(stem.nodes), inputs, whorls: stem.nodes.flatMap((n, i) => { const born = branches?.born.get(n.year); return born ? [{ year: n.year, along: n.along, born, living: living.get(i) ?? 0 }] : []; }),
+                stubs: (branches?.stubs ?? []).map(s => ({ ...s })), ...(crown === undefined ? {} : { crownFromM: stem.nodes[crown]!.along }),
                 branches: (branches?.axes ?? []).slice(1).map((a, i) => ({
                     id: a.id, parent: a.parent - 1, along: a.from.along, order: a.order, growing: a.growing, ...(a.died === undefined ? {} : { died: a.died }),
                     nodes: grown(a.nodes, k => radii![i + 1]![k]!), needles: a.died === undefined ? needles(a.nodes) : a.nodes.map(() => 0),

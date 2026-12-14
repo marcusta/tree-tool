@@ -32,6 +32,8 @@ export function footOf(growth: GrowthSettings, seed: number, dbhM: number): Foot
 
 type Rgb = readonly [number, number, number];
 const SKY: Rgb = [0.83, 0.86, 0.88], GROUND: Rgb = [0.3, 0.33, 0.24], LINE: Rgb = [0.72, 0.76, 0.79], INK: Rgb = [0.08, 0.08, 0.08], WOOD: Rgb = [0.55, 0.39, 0.28];
+/** Dead branches and stubs: grey, as wood that has lost its bark. */
+const DEAD: Rgb = [0.56, 0.56, 0.58];
 /** Samples per pixel side. */
 const FINE = 3;
 const LABEL_PX = 62, AXIS_PX = 76;
@@ -184,12 +186,17 @@ export function drawSheet(growth: GrowthSettings, trees: SheetTree[], view: Shee
                 cell.row(s, mix(a0.left, b0.left), mix(a0.right, b0.right), mix(a0.near, b0.near));
             }
         }
-        const axes = [{ nodes: tree.stem, needles: tree.needles, stem: true }, ...tree.branches.map(b => ({ nodes: b.nodes, needles: b.needles, stem: false }))];
+        const axes = [{ nodes: tree.stem, needles: tree.needles, stem: true, colour: WOOD }, ...tree.branches.map(b => ({ nodes: b.nodes, needles: b.needles, stem: false, colour: b.died === undefined ? WOOD : DEAD }))];
         for (const axis of axes) for (let i = 1; i < axis.nodes.length; i++) {
             const p = axis.nodes[i - 1]!, q = axis.nodes[i]!;
             if (Math.max(p.p[2], q.p[2]) < fromM - reach || Math.min(p.p[2], q.p[2]) > toM + reach) continue;
-            if (above || !axis.stem) cell.round(see(p.p), see(q.p), p.radiusM, q.radiusM, WOOD);
+            if (above || !axis.stem) cell.round(see(p.p), see(q.p), p.radiusM, q.radiusM, axis.colour);
             if (leaves && axis.needles[i]! > 0) needles(cell, p.p, q.p, axis.needles[i]!, see);
+        }
+        for (const stub of tree.stubs) {
+            const k = Math.max(1, tree.stem.findIndex(n => n.along >= stub.along)), lo = tree.stem[k - 1]!, hi = tree.stem[k]!, t = (stub.along - lo.along) / (hi.along - lo.along);
+            const p = lo.p.map((x, c) => x + (hi.p[c]! - x) * t), q = p.map((x, c) => x + stub.dir[c]! * stub.reachM);
+            if (p[2]! >= fromM && p[2]! <= toM) cell.round(see(p), see(q), stub.radiusM, stub.radiusM, DEAD);
         }
         for (let y = 0; y < px; y++) for (let i = 0; i < cw; i++) { const c = cell.pixel(i, y); if (c) put(y * w + startPx + i, c.colour, c.part); }
     });
