@@ -239,6 +239,12 @@ namespace TreeTool.LabApp
             if (leaves.HasProperty("_WorldFaceView")) leaves.SetFloat("_WorldFaceView", Mathf.Clamp01(cfg.leaves.worldFaceView));
             // skyReflection: the leaf shader's Sky Reflection, the share of the sky's glancing reflection kept (absent = 1, HDRP's own)
             if (leaves.HasProperty("_SkyReflection")) leaves.SetFloat("_SkyReflection", cfg.leaves.skyReflection >= 0 ? Mathf.Clamp01(cfg.leaves.skyReflection) : 1f);
+            // oneNormal: a card's back keeps its front's normal (Double Sided Normal Mode None); else the template's own, Flip
+            if (cfg.leaves.oneNormal)
+            {
+                leaves.SetFloat("_DoubleSidedNormalMode", 2f);
+                leaves.SetVector("_DoubleSidedConstants", new Vector4(1f, 1f, 1f, 0f));
+            }
 
             bark = new Material(barkTemplate) { name = cfg.name + "_Bark" };
             bark.SetTexture("_BaseColorMap", Plain(cfg.bark.albedo, true, false));
@@ -260,6 +266,16 @@ namespace TreeTool.LabApp
                 if (look.ao > 0) bark.SetFloat("_AOStrength", look.ao);
             }
             if (string.IsNullOrEmpty(cfg.bark.height)) bark.SetFloat("_Parallax", 0f);
+            // the stem's lower part and the wood above it in tiling barks of their own (absent = off: the trunk picture)
+            foreach (var (files, name) in new[] { (cfg.bark.lower, "Lower"), (cfg.bark.upper, "Upper") })
+            {
+                var has = files != null && !string.IsNullOrEmpty(files.albedo) && files.tiling != null && files.tiling.Length == 4;
+                if (bark.HasProperty($"_{name}Tiling")) bark.SetVector($"_{name}Tiling", has ? new Vector4(files.tiling[0], files.tiling[1], files.tiling[2], files.tiling[3]) : Vector4.zero);
+                if (!has) continue;
+                bark.SetTexture($"_{name}ColorMap", Plain(files.albedo, true, false));
+                bark.SetTexture($"_{name}NormalMap", Plain(files.normal, false, false));
+                bark.SetTexture($"_{name}MaskMap", Mask(files.ao, files.rough, files.height, 0.5f, false));
+            }
             foreach (var m in new[] { leaves, bark })
             {
                 m.enableInstancing = true;

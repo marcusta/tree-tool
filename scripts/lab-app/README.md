@@ -46,6 +46,18 @@ Below, `TreeLab.exe` and `treegen.exe` stand for the Mac's `TreeLab.app` and `tr
   optional `-ao.jpg`, `-height.png` from the same folder in place of `<id>-bark*`, in the lab and in the Unity and Godot
   export (`scripts/engine.ts`; `tree.json` names the files). A preset without one keeps the species' own; a set whose
   three required files are missing stops the request with their names.
+- **The stem's lower part and the wood above it can have tiling barks of their own**: `lowerBark` and `upperBark` in a
+  species' `species.json` entry (pine: `{"set": "lower", "tileM": 0.7, "from": 0.3, "to": 0.45}` and `{"set": "upper",
+  "tileM": 0.7, "shade": 0.5, "shadeM": 3.5}`) draw the bark sets `<id>-bark-<set>*` at their true size in place of the
+  trunk picture, which has too few pixels up the stem for a close look. `from` and `to` are heights in the trunk
+  picture: between them the lower bark gives way along an uneven border (noise in the shader). Branches and stubs below
+  the border have the lower bark too. `shade` is the share of the upper bark's light left at the border, `shadeM` the
+  metres above it where it has its own colour. The lab and the Unity export have them; the Godot, glb, Arborist and
+  GSPro exports keep the trunk picture. A preset with `bark.tileM` does not use them, and without a set's pictures the
+  trunk picture stands in its place.
+  With them in place the bark's v follows the girth (`bark.byGirth`, set by the programs): a tile is as tall as it is
+  wide on the stem and on every branch. `treegen about` and the lab's version line name a tiling bark whose pictures
+  are missing; the stem is then drawn with the trunk picture, stretched over its height.
 - The camera draws only in the view (`TreeLabApp.ViewRect`), so the bars and the side panel hide nothing of the tree.
   The look is `Runtime/TreeLab.uss` (dark, one blue for what is on or moved, green for what the size fit set).
 - A slider row: name, slider, the value (typed, Enter), the unit, a reset. A slider moved by hand is blue and its

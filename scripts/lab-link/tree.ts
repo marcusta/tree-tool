@@ -20,6 +20,7 @@ type TreeParts = ReturnType<typeof generateTreeParts>;
 import { TREE_CONTROL_GROUPS } from '../../packages/trees/controls';
 import { presetLods, presetParams, SPECIES, species } from '../../packages/trees/species';
 import { LOD_END } from '../engine-godot';
+import { barkByGirth } from '../engine-unity';
 import { mikkTangents } from './tangents';
 
 export const repo = path.resolve(import.meta.dir, '..', '..');
@@ -40,6 +41,8 @@ export interface LinkTree {
     name: string;
     heightM: number;
     trunkRadiusM: number;
+    /** The stem's own height, which its bark picture is laid along. */
+    stemHeightM: number;
     lodEndM: number[];
     /** LOD0.. and Shadow, in that order. */
     levels: { name: string; mesh: TreeMesh }[];
@@ -112,6 +115,7 @@ export function makeTree(recipe: Recipe, textures?: string): LinkTree {
         const keys = key.split('.'), last = keys.pop()!;
         (keys.reduce<any>((o, k) => o[k], params))[last] = v;
     }
+    if (barkByGirth(recipe.species, sp, params.bark.tileM, texturesDir(recipe.species, textures))) params.bark = { ...params.bark, byGirth: true };
     const lods = [...(presetLods(sp, recipe.preset) ?? DEFAULT_LODS)];
     const made = generateTreeParts(params, sp.materials, recipe.seed, [...lods, shadowLod()]);
     const names = [...lods.map((_, i) => `LOD${i}`), 'Shadow'];
@@ -121,7 +125,7 @@ export function makeTree(recipe: Recipe, textures?: string): LinkTree {
     // there is no parallax without a height picture
     const hasHeight = existsSync(path.join(texturesDir(recipe.species, textures), `${recipe.species}-bark-height.png`));
     return {
-        recipe, name, heightM, trunkRadiusM: params.trunkRadiusM, lodEndM: LOD_END.slice(0, lods.length),
+        recipe, name, heightM, trunkRadiusM: params.trunkRadiusM, stemHeightM: made.skeleton.stemHeight * made.scale, lodEndM: LOD_END.slice(0, lods.length),
         levels: made.tree.lods.map((mesh, i) => ({ name: names[i]!, mesh })),
         triangles: Object.fromEntries(made.tree.lods.map((m, i) => [names[i]!, { total: triangles(m), wood: m.bark.length / 3, leaves: m.leaves.length / 3 }])),
         counts: made.tree.counts,

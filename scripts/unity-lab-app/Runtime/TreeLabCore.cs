@@ -38,9 +38,11 @@ namespace TreeTool.LabApp
         public bool showKept;
     }
     // scripts/unity/Editor/TreeToolBuilder.cs' TreeConfig, the pictures by full path
-    [Serializable] public class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; public float skyReflection = -1; }
+    [Serializable] public class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; public float skyReflection = -1; public bool oneNormal; }
     [Serializable] public class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion, crownShade, crownBaseM; public float skyReflection = -1; }
-    [Serializable] public class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; }
+    // the stem's lower part and the wood above it in tiling barks of their own; tiling: the bark shader's Lower and Upper Tiling (null or short = none)
+    [Serializable] public class TilingBarkFiles { public string albedo, normal, rough, ao, height; public float[] tiling; }
+    [Serializable] public class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; public TilingBarkFiles lower, upper; }
     [Serializable] public class TreeConfig { public string name; public float heightM, trunkRadiusM; public float[] lodEndM; public LeafFiles leaves; public BarkFiles bark; }
     // what stands beside the tree for scale (scripts/lab-scale.ts): forward is the way the reader looks
     [Serializable] public class ScaleBar { public float[] from, to; public float width; public string color; }

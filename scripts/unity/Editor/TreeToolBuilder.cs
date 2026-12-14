@@ -25,10 +25,12 @@ namespace TreeTool.EditorTools
     // sheen: the share of the shader's own smoothness and specular (-1 = not given: all of it)
     // backFaceView: the leaf shader's Back Face View, 0..1 (-1 = not given: off)
     // crownShade: the leaf shader's Crown Shade, 0..1 (-1 = not given: the shader's own)
-    [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; public float skyReflection = -1; }
+    [Serializable] class LeafFiles { public string albedo, normal, rough, ao, trans; public float[] tint; public float sheen = -1; public float backFaceView = -1; public float crownShade = -1; public float underLift, safeView, worldFaceView; public float skyReflection = -1; public bool oneNormal; }
     // New exports flag explicit zeros for relief and parallax. Older files use zero for an absent value.
     [Serializable] class BarkLook { public bool overrideRelief; public float[] tint; public float normalScale, parallax, ao, stemOcclusion, crownShade, crownBaseM; public float skyReflection = -1; }
-    [Serializable] class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; }
+    // the stem's lower part and the wood above it in tiling barks of their own; tiling: the bark shader's Lower and Upper Tiling (null or short = none)
+    [Serializable] class TilingBarkFiles { public string albedo, normal, rough, ao, height; public float[] tiling; }
+    [Serializable] class BarkFiles { public string albedo, normal, rough, ao, height; public BarkLook look; public TilingBarkFiles lower, upper; }
     [Serializable] class TreeConfig
     {
         public string name, fbx;
@@ -144,6 +146,12 @@ namespace TreeTool.EditorTools
             if (leaves.HasProperty("_WorldFaceView")) leaves.SetFloat("_WorldFaceView", Mathf.Clamp01(cfg.leaves.worldFaceView));
             // skyReflection: the leaf shader's Sky Reflection, the share of the sky's glancing reflection kept (absent = 1, HDRP's own)
             if (leaves.HasProperty("_SkyReflection")) leaves.SetFloat("_SkyReflection", cfg.leaves.skyReflection >= 0 ? Mathf.Clamp01(cfg.leaves.skyReflection) : 1f);
+            // oneNormal: a card's back keeps its front's normal (Double Sided Normal Mode None); else the template's own, Flip
+            if (cfg.leaves.oneNormal)
+            {
+                leaves.SetFloat("_DoubleSidedNormalMode", 2f);
+                leaves.SetVector("_DoubleSidedConstants", new Vector4(1f, 1f, 1f, 0f));
+            }
             var bark = Material($"{dir}/{cfg.name}_Bark.mat", $"{Root}/Shaders/TreeToolBark.shadergraph");
             bark.SetTexture("_BaseColorMap", Load<Texture2D>(At(cfg.bark.albedo)));
             bark.SetTexture("_NormalMap", Load<Texture2D>(At(cfg.bark.normal)));
@@ -165,6 +173,21 @@ namespace TreeTool.EditorTools
                 if (look.ao > 0) bark.SetFloat("_AOStrength", look.ao);
             }
             if (string.IsNullOrEmpty(cfg.bark.height)) bark.SetFloat("_Parallax", 0f);
+            // the stem's lower part and the wood above it in tiling barks of their own (absent = off: the trunk picture)
+            foreach (var (files, name) in new[] { (cfg.bark.lower, "Lower"), (cfg.bark.upper, "Upper") })
+            {
+                var has = files != null && !string.IsNullOrEmpty(files.albedo) && files.tiling != null && files.tiling.Length == 4;
+                if (bark.HasProperty($"_{name}Tiling")) bark.SetVector($"_{name}Tiling", has ? new Vector4(files.tiling[0], files.tiling[1], files.tiling[2], files.tiling[3]) : Vector4.zero);
+                if (has)
+                {
+                    Texture(At(files.albedo), srgb: true, normal: false, clamp: false, coverage: false);
+                    Texture(At(files.normal), srgb: false, normal: true, clamp: false, coverage: false);
+                    bark.SetTexture($"_{name}ColorMap", Load<Texture2D>(At(files.albedo)));
+                    bark.SetTexture($"_{name}NormalMap", Load<Texture2D>(At(files.normal)));
+                    bark.SetTexture($"_{name}MaskMap", PackMask($"{dir}/textures/{cfg.name}_bark_{name.ToLowerInvariant()}_mask.png", At(files.ao), At(files.rough), At(files.height), 0.5f, clamp: false));
+                }
+                else foreach (var map in new[] { "ColorMap", "NormalMap", "MaskMap" }) if (bark.HasProperty($"_{name}{map}")) bark.SetTexture($"_{name}{map}", null);
+            }
             foreach (var m in new[] { leaves, bark })
             {
                 m.enableInstancing = true;

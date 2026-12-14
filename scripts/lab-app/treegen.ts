@@ -43,7 +43,7 @@ import { species } from '../../packages/trees/species';
 import { presetParams } from '../../packages/trees/species';
 import { treeFbx, type ShaderChannels } from '../../packages/trees/export/fbx';
 import type { TreeMesh } from '../../packages/trees/generator';
-import { barkGraph, leavesGraph } from '../engine-unity';
+import { barkByGirth, barkGraph, barkTilings, leavesGraph } from '../engine-unity';
 import { client } from './client';
 import { builtFrom, fitSize, measure, QUESTIONS, type Fit, type Size } from './size';
 import { frameOf, measuresOf, scaleSet, sceneOf, SCALE_VIEWS, useScaleSets } from './scale';
@@ -137,10 +137,21 @@ function about() {
         generator.stale ? `the generator is from ${generator.commit}, and ${changed.length} of its files changed in ${st!.repo} since (${changed.slice(0, 4).join(', ')}${changed.length > 4 ? ', ...' : ''})` : '',
         pics.stale ? `its pictures differ from the library's (${library}) for ${differ.join(', ')}` : '',
     ].filter(Boolean);
-    const line = stale
+    // a tiling bark whose pictures are not here is not drawn: the stem then takes the trunk picture, drawn out over its height
+    const noTiling = missingTilingBarks();
+    const line = (stale
         ? `This lab build (${dir}) is out of date: ${parts.join('; ')}. Bring it up to date: cd ${st?.repo ?? 'D:/tree-tool'} && bun scripts/lab-app/build.ts --refresh --out "${dir}"`
-        : `This lab build is up to date: generator ${generator.commit}${library ? ', pictures as the library\'s' : ''}.`;
-    return { ok: true, stale, line, generator, pictures: pics };
+        : `This lab build is up to date: generator ${generator.commit}${library ? ', pictures as the library\'s' : ''}.`)
+        + (noTiling.length ? ` Tiling bark missing (the stem is drawn with the stretched trunk picture instead): ${noTiling.join(', ')} in ${here}.` : '');
+    return { ok: true, stale, line, generator, pictures: pics, missingBarks: noTiling };
+}
+
+/** The tiling barks (lowerBark, upperBark) of the species that can be drawn here whose pictures are not beside the program. */
+function missingTilingBarks(): string[] {
+    return Object.keys(controlList().species).filter(id => !missingPictures(id).length).flatMap(id => {
+        const sp = species(id);
+        return [sp.lowerBark?.set, sp.upperBark?.set].filter(set => set && !existsSync(path.join(modelsDir(), id, `${id}-bark-${set}.jpg`))).map(set => `${id}/${id}-bark-${set}.jpg`);
+    });
 }
 
 // ---- what the tree's materials are made from: scripts/engine.ts' tree.json, with the pictures where they lie ----
@@ -190,13 +201,22 @@ function materialConfig(tree: LinkTree) {
     const f = pictures(tree.recipe.species, (params.bark as { set?: string }).set ?? '');
     for (const [key, v] of Object.entries(tree.recipe.set)) { const keys = key.split('.'), last = keys.pop()!; (keys.reduce<any>((o, k) => o[k], params))[last] = v; }
     const { normalScale, parallax } = params.bark;
+    // the species' lower and upper bark, when the preset draws with the trunk picture and the models folder holds the set
+    const tilings = barkTilings(sp, { stemHeightM: tree.stemHeightM, trunkRadiusM: tree.trunkRadiusM, barkTopV: params.barkTopV, tileM: params.bark.tileM ?? 0,
+        byGirth: barkByGirth(tree.recipe.species, sp, params.bark.tileM ?? 0, path.join(modelsDir(), tree.recipe.species)) });
+    const tilingBark = (set: string | undefined, tiling: number[] | null) => {
+        if (!set || !tiling || !existsSync(path.join(modelsDir(), tree.recipe.species, `${tree.recipe.species}-bark-${set}.jpg`))) return null;
+        const p = pictures(tree.recipe.species, set);
+        return { albedo: p.bark, normal: p.barkNormal, rough: p.barkRough, ao: p.barkAo ?? '', height: p.barkHeight ?? '', tiling };
+    };
+    const lower = tilingBark(sp.lowerBark?.set, tilings.lower), upper = tilingBark(sp.upperBark?.set, tilings.upper);
     return {
         name: tree.name, heightM: tree.heightM, trunkRadiusM: tree.trunkRadiusM, lodEndM: tree.lodEndM,
         leaves: { albedo: f.leaf, normal: f.leafNormal, rough: f.leafRough, ao: f.leafAo ?? '', trans: f.leafTrans ?? '',
             ...(sp.leafTint ? { tint: sp.leafTint } : {}), sheen: sp.leafSheen ?? -1, backFaceView: -1, crownShade: -1,
-            skyReflection: (sp as { leafSkyReflection?: number }).leafSkyReflection ?? -1 },
+            skyReflection: (sp as { leafSkyReflection?: number }).leafSkyReflection ?? -1, oneNormal: sp.leafOneNormal ?? false },
         bark: { albedo: f.bark, normal: f.barkNormal, rough: f.barkRough, ao: f.barkAo ?? '', height: f.barkHeight ?? '',
-            look: { ...sp.barkLook, normalScale, parallax, overrideRelief: true } },
+            look: { ...sp.barkLook, normalScale, parallax, overrideRelief: true }, ...(lower ? { lower } : {}), ...(upper ? { upper } : {}) },
     };
 }
 
@@ -301,10 +321,12 @@ function exportTree(req: Request) {
         copyFileSync(file, path.join(dir, rel));
         return rel;
     };
+    const placeBark = (b: NonNullable<typeof cfg.bark.lower>) => ({ ...b, albedo: place(b.albedo, false), normal: place(b.normal, false), rough: place(b.rough, true), ao: place(b.ao, true), height: place(b.height, true) });
     const config = {
         name, fbx: `${name}.fbx`, heightM: made.heightM, trunkRadiusM: made.trunkRadiusM, lodEndM: made.lodEndM,
         leaves: { ...cfg.leaves, albedo: place(cfg.leaves.albedo, false), normal: place(cfg.leaves.normal, false), rough: place(cfg.leaves.rough, true), ao: place(cfg.leaves.ao, true), trans: place(cfg.leaves.trans, true) },
-        bark: { ...cfg.bark, albedo: place(cfg.bark.albedo, false), normal: place(cfg.bark.normal, false), rough: place(cfg.bark.rough, true), ao: place(cfg.bark.ao, true), height: place(cfg.bark.height, true) },
+        bark: { ...cfg.bark, albedo: place(cfg.bark.albedo, false), normal: place(cfg.bark.normal, false), rough: place(cfg.bark.rough, true), ao: place(cfg.bark.ao, true), height: place(cfg.bark.height, true),
+            ...(cfg.bark.lower ? { lower: placeBark(cfg.bark.lower) } : {}), ...(cfg.bark.upper ? { upper: placeBark(cfg.bark.upper) } : {}) },
         ...(Object.keys(recipe.set).length ? { paramOverrides: recipe.set } : {}),
     };
     for (const k of ['sheen', 'backFaceView', 'crownShade', 'skyReflection'] as const) if (config.leaves[k] === -1) delete (config.leaves as Record<string, unknown>)[k];

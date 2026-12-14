@@ -9,7 +9,10 @@
 //                                             maps the builder packs into mask maps, invisible to Unity)
 //
 // Same wind as the Godot shaders (engine-godot.ts): vertex colour r flutter, g sway, b phase.
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { ShaderGraph, type Port } from './shadergraph';
+import type { TreeSpecies } from '../packages/trees/species';
 
 const WIND_BODY = `Out = PositionOS;
 #ifndef SHADERGRAPH_PREVIEW
@@ -182,28 +185,85 @@ if (DebugView > 0.5) {
 }
 #endif`;
 
-const BARK_BODY = `float2 uv = UV.xy;
-if (Parallax > 0) {
-    // offset mapping: the fissures (mask b = height) slide away from the eye
-    float3 v = normalize(ViewTS);
-    float depth = 1 - SAMPLE_TEXTURE2D(MaskMap.tex, MaskMap.samplerstate, uv).b;
-    uv -= v.xy * depth * Parallax;
+const BARK_BODY = `float2 uvOwn = UV.xy, dxOwn = ddx(uvOwn), dyOwn = ddy(uvOwn);
+// Lower Bark and Upper Bark (tiling x, y = tiles per unit of the trunk picture; x 0 = off): the trunk picture holds too
+// few pixels up the stem to be looked at from a few metres, so the stem's lower part and all the wood above it are drawn
+// with tiling barks at their true size, found by scaling the same texture coordinates. Without the upper bark the trunk
+// picture itself stands above the lower one. Their pictures share Base Map's sampler: HDRP leaves few of the 16 a
+// shader may have.
+// The lower bark gives way between the heights Lower Tiling z and w (metres above the foot). The border is uneven:
+// noise in four sizes, stretched along the stem, lifts and lowers it. It is noise in space, not in the texture
+// coordinates, so it has no seam round the stem and a branch has the bark of the stem beside it.
+float lowAt = 0, patches = 0;
+if (LowerTiling.x > 0 || UpperTiling.x > 0) {
+    float amp = 1;
+    float3 cell = float3(0.34, 1.5, 0.34);
+    for (int o = 0; o < 4; o++) {
+        float3 q = PosOS / cell + 17.3 * (o + 1), c = floor(q), f = q - c;
+        f = f * f * (3 - 2 * f);
+        float n = 0;
+        for (int k = 0; k < 8; k++) {
+            float3 d = float3(k & 1, (k >> 1) & 1, (k >> 2) & 1), w = lerp(1 - f, f, d);
+            n += w.x * w.y * w.z * frac(sin(dot(c + d, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+        }
+        patches += (n - 0.5) * 2 * amp;
+        amp *= 0.55;
+        cell *= float3(0.4, 0.33, 0.4);
+    }
 }
-BaseColor = SAMPLE_TEXTURE2D(BaseMap.tex, BaseMap.samplerstate, uv).rgb * Tint.rgb;
-NormalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(NormalMap.tex, NormalMap.samplerstate, uv), NormalScale);
-float4 m = SAMPLE_TEXTURE2D(MaskMap.tex, MaskMap.samplerstate, uv);
+float middle = 0.5 * (LowerTiling.z + LowerTiling.w), reach = max(0.5 * (LowerTiling.w - LowerTiling.z), 0.01);
+float above = PosOS.y - middle + patches * reach;
+if (LowerTiling.x > 0) lowAt = 1 - smoothstep(-0.7 * reach, 0.7 * reach, above);
+// Upper Bark is darkest and greyest where it takes over (Upper Tiling z = the share of its light left there) and has
+// its own colour w metres further up.
+float upOwn = smoothstep(-0.5 * reach, max(UpperTiling.w, 0.01), above), upShade = lerp(UpperTiling.z, 1, upOwn) * (1 + 0.07 * patches);
+
 // Bark Blend (0 = off): where a branch grows out of other wood the mesh carries that wood's bark (uv set 2: its
 // texture coordinates carried on over the branch; uv set 3 x: how much of it shows, 1 at the joint). The two barks
 // change places by their height (mask b): the ridges of the one stand in the fissures of the other, so the pattern
-// runs across the joint and no bark fades through another. A mesh without the two sets has 0 there: its own bark.
+// runs across the joint and no bark fades through another. For a mesh without the two sets Unity hands the shader uv
+// set 1 in their place, not 0: the two are then equal, and the mesh keeps its own bark.
 float2 uvLead = LeadUV.xy, dxLead = ddx(uvLead), dyLead = ddy(uvLead);
-float lead = LeadWeight.x * BarkBlend;
-if (lead > 0.004) {
-    float4 mLead = SAMPLE_TEXTURE2D_GRAD(MaskMap.tex, MaskMap.samplerstate, uvLead, dxLead, dyLead);
-    float t = saturate((lead - 0.5) * 2.4 + 0.5 + (mLead.b - m.b) * 0.9 * (1 - abs(2 * lead - 1)));
-    BaseColor = lerp(BaseColor, SAMPLE_TEXTURE2D_GRAD(BaseMap.tex, BaseMap.samplerstate, uvLead, dxLead, dyLead).rgb * Tint.rgb, t);
-    NormalTS = normalize(lerp(NormalTS, UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(NormalMap.tex, NormalMap.samplerstate, uvLead, dxLead, dyLead), NormalScale), t));
-    m = lerp(m, mLead, t);
+float lead = any(abs(LeadUV.xy - UV.xy) > 1e-5) ? LeadWeight.x * BarkBlend : 0;
+
+float4 m = 0;
+BaseColor = 0; NormalTS = float3(0, 0, 1);
+[unroll] for (int side = 0; side < 2; side++) {   // 0: the wood's own bark, 1: the bark of the wood it grows out of
+    if (side == 1 && lead <= 0.004) break;
+    float2 uv = side == 0 ? uvOwn : uvLead, dx = side == 0 ? dxOwn : dxLead, dy = side == 0 ? dyOwn : dyLead;
+    float3 colour = 0, normal = float3(0, 0, 1);
+    float4 mask = 0;
+    // offset mapping: the fissures (mask b = height) slide away from the eye
+    float2 slide = side == 0 ? normalize(ViewTS).xy * Parallax : 0;
+    if (lowAt < 0.996) {
+        if (UpperTiling.x > 0) {
+            float2 up = uv * UpperTiling.xy, ux = dx * UpperTiling.xy, uy = dy * UpperTiling.xy;
+            up -= slide * (1 - SAMPLE_TEXTURE2D_GRAD(UpperMask.tex, BaseMap.samplerstate, up, ux, uy).b);
+            mask = SAMPLE_TEXTURE2D_GRAD(UpperMask.tex, BaseMap.samplerstate, up, ux, uy);
+            colour = SAMPLE_TEXTURE2D_GRAD(UpperMap.tex, BaseMap.samplerstate, up, ux, uy).rgb * upShade;
+            colour = lerp(dot(colour, float3(0.2126, 0.7152, 0.0722)) * float3(1.15, 0.97, 0.85), colour, 0.45 + 0.55 * upOwn);
+            normal = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(UpperNormal.tex, BaseMap.samplerstate, up, ux, uy), NormalScale);
+        } else {
+            float2 at = uv - slide * (1 - SAMPLE_TEXTURE2D_GRAD(MaskMap.tex, MaskMap.samplerstate, uv, dx, dy).b);
+            mask = SAMPLE_TEXTURE2D_GRAD(MaskMap.tex, MaskMap.samplerstate, at, dx, dy);
+            colour = SAMPLE_TEXTURE2D_GRAD(BaseMap.tex, BaseMap.samplerstate, at, dx, dy).rgb;
+            normal = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(NormalMap.tex, NormalMap.samplerstate, at, dx, dy), NormalScale);
+        }
+    }
+    if (lowAt > 0.004) {
+        float2 lo = uv * LowerTiling.xy, lx = dx * LowerTiling.xy, ly = dy * LowerTiling.xy;
+        lo -= slide * (1 - SAMPLE_TEXTURE2D_GRAD(LowerMask.tex, BaseMap.samplerstate, lo, lx, ly).b);
+        float4 mLow = SAMPLE_TEXTURE2D_GRAD(LowerMask.tex, BaseMap.samplerstate, lo, lx, ly);
+        // the two change places by their height, as Bark Blend
+        float t = saturate((lowAt - 0.5) * 2.4 + 0.5 + (mLow.b - mask.b) * 0.9 * (1 - abs(2 * lowAt - 1)));
+        colour = lerp(colour, SAMPLE_TEXTURE2D_GRAD(LowerMap.tex, BaseMap.samplerstate, lo, lx, ly).rgb, t);
+        normal = normalize(lerp(normal, UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(LowerNormal.tex, BaseMap.samplerstate, lo, lx, ly), NormalScale), t));
+        mask = lerp(mask, mLow, t);
+    }
+    float share = side == 0 ? 1 : saturate((lead - 0.5) * 2.4 + 0.5 + (mask.b - m.b) * 0.9 * (1 - abs(2 * lead - 1)));
+    BaseColor = lerp(BaseColor, colour * Tint.rgb, share);
+    NormalTS = normalize(lerp(NormalTS, normal, share));
+    m = lerp(m, mask, share);
 }
 Occlusion = lerp(1, m.r, AOStrength) * lerp(1, Color.a, StemOcclusion);
 // Crown Shade (0 = off): wood inside the crown darkens with its vertex shade as the leaves do (sun and sky light
@@ -316,10 +376,44 @@ export function barkGraph(heightM: number): string {
         ['NormalWS', 'vec3', g.normal(2, [x, 1500])],
         ['TangentWS', 'vec3', g.tangent(2, [x, 1560])],
         ['BitangentWS', 'vec3', g.tangent(2, [x, 1620], true)],
+        ['LowerMap', 'tex', g.texture('Lower Bark Map', '_LowerColorMap', 0, [x, 1680])],
+        ['LowerNormal', 'tex', g.texture('Lower Bark Normal Map', '_LowerNormalMap', 3, [x, 1740])],
+        ['LowerMask', 'tex', g.texture('Lower Bark Mask Map (AO, Smoothness, Height)', '_LowerMaskMap', 0, [x, 1800])],
+        ['LowerTiling', 'vec4', g.vector('Lower Tiling (tiles x, y, from, to in metres)', '_LowerTiling', [0, 0, 5, 7], [x, 1860])],
+        ['UpperMap', 'tex', g.texture('Upper Bark Map', '_UpperColorMap', 0, [x, 1920])],
+        ['UpperNormal', 'tex', g.texture('Upper Bark Normal Map', '_UpperNormalMap', 3, [x, 1980])],
+        ['UpperMask', 'tex', g.texture('Upper Bark Mask Map (AO, Smoothness, Height)', '_UpperMaskMap', 0, [x, 2040])],
+        ['UpperTiling', 'vec4', g.vector('Upper Tiling (tiles x, y, shade at its foot, metres to its own colour)', '_UpperTiling', [0, 0, 1, 1], [x, 2100])],
     ], [['BaseColor', 'vec3'], ['NormalTS', 'vec3'], ['Smoothness', 'float'], ['Occlusion', 'float'], ['SpecularOcclusion', 'float']], BARK_BODY, [-900, 400], 2);
     for (const k of ['BaseColor', 'NormalTS', 'Smoothness', 'Occlusion', 'SpecularOcclusion']) g.connect(s[k]!, b[k]!);
     return g.toString();
 }
+
+/** The bark shader's Lower Tiling and Upper Tiling for a tree whose species has a lowerBark or an upperBark: a whole
+ *  number of tiles round the stem and tiles of their true height up it. The trunk picture's coordinates go twice round
+ *  the stem and once round a branch, so the upper bark's number is even: it has no seam on a branch either.
+ *  byGirth: the mesh's v follows the girth (TreeParams.bark.byGirth), so the tiles up are the tiles round.
+ *  null: the species has none, or the preset draws with tiling bark. */
+export function barkTilings(sp: Pick<TreeSpecies, 'lowerBark' | 'upperBark'>, tree: { stemHeightM: number; trunkRadiusM: number; barkTopV: number; tileM: number; byGirth?: boolean }): { lower: number[] | null; upper: number[] | null } {
+    if (tree.tileM > 0) return { lower: null, upper: null };
+    const { lowerBark: low, upperBark: up } = sp, pictureM = tree.stemHeightM / tree.barkTopV;   // metres of stem per unit of v
+    const out = (v: number[]) => v.map(x => Number(x.toFixed(4)));
+    const tiles = (round: number, tileM: number) => [round, tree.byGirth ? round : pictureM / tileM];
+    return {
+        lower: low ? out([...tiles(Math.max(1, Math.round(2 * Math.PI * tree.trunkRadiusM / low.tileM)) / 2, low.tileM), low.from * pictureM, low.to * pictureM]) : null,
+        // round the stem where the crown begins, two thirds as thick as at breast height
+        upper: up ? out([...tiles(Math.max(1, Math.round(2 * Math.PI * tree.trunkRadiusM * 0.67 / up.tileM / 2)), up.tileM), up.shade, up.shadeM]) : null,
+    };
+}
+
+/** Whether a tree's wood is drawn with tiling bark alone, so that its mesh may lay the bark by the girth
+ *  (TreeParams.bark.byGirth): the species has an upper bark, the preset draws with the trunk picture's coordinates and
+ *  `dir` holds the set (without it the trunk picture is drawn, which needs its v to be the height). */
+export const barkByGirth = (speciesId: string, sp: Pick<TreeSpecies, 'upperBark'>, tileM: number, dir: string): boolean =>
+    !!sp.upperBark && !(tileM > 0) && existsSync(path.join(dir, `${speciesId}-bark-${sp.upperBark.set}.jpg`));
+
+/** A tiling bark of a species (lowerBark, upperBark) in the Unity config: its pictures and the shader's tiling. */
+export interface TilingBarkFiles { albedo: string; normal: string; rough: string; ao?: string; height?: string; tiling: number[] }
 
 export interface UnityTreeConfig {
     name: string;
@@ -338,10 +432,12 @@ export interface UnityTreeConfig {
      *  worldFaceView: its World Face View (0 or 1; unset = 0, off). */
     /** skyReflection: the leaf shader's Sky Reflection (0..1; unset = 1, HDRP's own): the share of the sky's glancing
      *  reflection the leaves keep (the species' leafSkyReflection). */
-    leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string; tint?: number[]; sheen?: number; backFaceView?: number; crownShade?: number; underLift?: number; safeView?: number; worldFaceView?: number; skyReflection?: number };
+    leaves: { albedo: string; normal: string; rough: string; ao?: string; trans?: string; tint?: number[]; sheen?: number; backFaceView?: number; crownShade?: number; underLift?: number; safeView?: number; worldFaceView?: number; skyReflection?: number; /** a card's back keeps its front's normal (the species' leafOneNormal) */ oneNormal?: boolean };
     /** look: the species' barkLook (tint, normalScale, parallax, ao, stemOcclusion), each unset one the shader's own;
      *  tint unset = white, the bark picture as it is. */
-    bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string; look?: { overrideRelief?: boolean; tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number; stemOcclusion?: number; crownShade?: number; crownBaseM?: number;
+    /** lower, upper: the stem's lower part and the wood above it in tiling barks of their own (the species' lowerBark and
+     *  upperBark); unset = none. */
+    bark: { albedo: string; normal: string; rough: string; ao?: string; height?: string; lower?: TilingBarkFiles; upper?: TilingBarkFiles; look?: { overrideRelief?: boolean; tint?: [number, number, number]; normalScale?: number; parallax?: number; ao?: number; stemOcclusion?: number; crownShade?: number; crownBaseM?: number;
         /** the bark shader's Sky Reflection (0..1; unset = 1, HDRP's own), the species' barkLook.skyReflection */
         skyReflection?: number } };
 }

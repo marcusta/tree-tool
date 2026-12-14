@@ -68,7 +68,7 @@ import { presetLods, presetParams, species } from '../packages/trees/species';
 import { treeGlb } from '../packages/trees/export/gltf';
 import { treeFbx, type ShaderChannels } from '../packages/trees/export/fbx';
 import { godotFiles, LOD_END } from './engine-godot';
-import { barkGraph, leavesGraph, type UnityTreeConfig } from './engine-unity';
+import { barkByGirth, barkGraph, barkTilings, type TilingBarkFiles, leavesGraph, type UnityTreeConfig } from './engine-unity';
 
 const args = process.argv.slice(2);
 const value = (name: string) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
@@ -182,6 +182,7 @@ if (args.includes('--bark-stem-occlusion')) {
     if (!raw?.trim() || !(Number(raw) >= 0 && Number(raw) <= 1)) throw Error('--bark-stem-occlusion must be between 0 and 1');
     barkLook.stemOcclusion = Number(raw);
 }
+if (barkByGirth(speciesId, sp, params.bark.tileM, texDir)) params.bark = { ...params.bark, byGirth: true };
 const made = generateTreeParts(params, sp.materials, seed, [...levels, SHADOW_LOD]);
 let tree = made.tree;
 const names = [...levels.map((_, i) => `LOD${i}`), 'Shadow'];
@@ -376,6 +377,15 @@ const place = (f: string | undefined, packed: boolean) => {
     copyFileSync(path.join(texDir, f), path.join(treeDir, rel));
     return rel;
 };
+// the species' lower and upper bark (species.json), when the preset draws with the trunk picture and the set is there
+const tilings = barkTilings(sp, { stemHeightM: made.skeleton.stemHeight * made.scale, trunkRadiusM: params.trunkRadiusM, barkTopV: params.barkTopV, tileM: params.bark.tileM ?? 0, byGirth: params.bark.byGirth });
+const tilingBark = (set: string | undefined, tiling: number[] | null): TilingBarkFiles | undefined => {
+    const file = (tail: string) => `${speciesId}-bark-${set}${tail}`, has = (tail: string) => existsSync(path.join(texDir, file(tail)));
+    if (!tiling || !has('.jpg')) return undefined;
+    return { albedo: place(file('.jpg'), false)!, normal: place(file('-normal.jpg'), false)!, rough: place(file('-rough.png'), true)!,
+        ao: has('-ao.jpg') ? place(file('-ao.jpg'), true) : undefined, height: has('-height.png') ? place(file('-height.png'), true) : undefined, tiling };
+};
+const lower = tilingBark(sp.lowerBark?.set, tilings.lower), upper = tilingBark(sp.upperBark?.set, tilings.upper);
 const config: UnityTreeConfig = {
     name, fbx: `${name}.fbx`, heightM: Number(tree.heightM.toFixed(2)), trunkRadiusM: params.trunkRadiusM,
     lodEndM: LOD_END.slice(0, levels.length),
@@ -386,9 +396,10 @@ const config: UnityTreeConfig = {
         ...(worldFaceView !== undefined ? { worldFaceView } : {}),
         // --leaf-sky-reflection, else the species' leafSkyReflection (species.json, read loosely until species.ts declares it)
         ...((skyReflectionFlag ?? (sp as { leafSkyReflection?: number }).leafSkyReflection) !== undefined
-            ? { skyReflection: skyReflectionFlag ?? (sp as { leafSkyReflection?: number }).leafSkyReflection } : {}) },
+            ? { skyReflection: skyReflectionFlag ?? (sp as { leafSkyReflection?: number }).leafSkyReflection } : {}),
+        ...(sp.leafOneNormal ? { oneNormal: true } : {}) },
     bark: { albedo: place(files.bark, false)!, normal: place(files.barkNormal, false)!, rough: place(files.barkRough, true)!,
-        ao: place(files.barkAo, true), height: place(files.barkHeight, true), look: { ...barkLook, overrideRelief: true } },
+        ao: place(files.barkAo, true), height: place(files.barkHeight, true), look: { ...barkLook, overrideRelief: true }, ...(lower ? { lower } : {}), ...(upper ? { upper } : {}) },
 };
 writeFileSync(path.join(treeDir, `${name}.tree.json`), JSON.stringify({ ...config,
     ...(Object.keys(paramOverrides).length ? { paramOverrides } : {}), ...(Object.keys(lodOverrides).length ? { lodOverrides } : {}), ...(only ? { only } : {}) }, null, 2) + '\n');
