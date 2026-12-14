@@ -33,7 +33,7 @@ export function measure(tree: GrownTree): Measures {
 
 /** What a tree's branches add. A tree without branches has none of these columns. */
 export const BRANCH_MEASURES = [
-    'axes', 'perWhorl', 'shootsM', 'greenM', 'leaveDeg', 'crownWideM', 'crownM', 'crownFromM', 'liveCrownRatio', 'limbs', 'limbCm', 'limbPart', 'forkPart', 'branchM3',
+    'axes', 'perWhorl', 'shootsM', 'greenM', 'leaveDeg', 'crownWideM', 'crownM', 'crownFromM', 'liveCrownRatio', 'limbs', 'mainLimbs', 'limbCm', 'limbPart', 'lowLimbPart', 'forkPart', 'branchM3',
     'heavySide', 'heavyDeg', 'needleM2', 'sapwoodPart', 'deadLimbs', 'stubs', 'deadM3',
 ] as const;
 
@@ -60,13 +60,27 @@ export function woodTowards(tree: GrownTree, towardsDeg: number): number {
 /** One living first-order branch: its base over the stem's diameter there, and how far its tip is below its foot. */
 export interface Limb { ofStem: number; tipBelowFootM: number; towardsDeg: number }
 
-/** The thickest living limb. Its direction is its tip's, seen from its foot. */
-export function thickestLimb(tree: GrownTree): Limb | undefined {
+/** The thickest living limb, of those that leave the stem no higher than `belowM` along it. Its direction is its tip's, seen from its foot. */
+export function thickestLimb(tree: GrownTree, belowM = Infinity): Limb | undefined {
     let best: GrownBranch | undefined;
-    for (const b of tree.branches) if (b.order === 1 && b.died === undefined && !(best && best.nodes[0]!.radiusM >= b.nodes[0]!.radiusM)) best = b;
+    for (const b of tree.branches) if (b.order === 1 && b.died === undefined && b.along <= belowM && !(best && best.nodes[0]!.radiusM >= b.nodes[0]!.radiusM)) best = b;
     if (!best) return undefined;
     const foot = best.nodes[0]!, tip = best.nodes[best.nodes.length - 1]!;
     return { ofStem: foot.radiusM / radiusAt(tree.stem, best.along), tipBelowFootM: foot.p[2] - tip.p[2], towardsDeg: (Math.atan2(tip.p[1] - foot.p[1], tip.p[0] - foot.p[0]) * 180 / Math.PI + 360) % 360 };
+}
+
+/** The living needle area on each first-order branch with all that grows on it, m². `areaPerM` and `areaPerShoot` as in the profile. */
+export function limbNeedles(tree: GrownTree): number[] {
+    const perM = tree.inputs['leaves.areaPerM'] ?? 0, perShoot = tree.inputs['leaves.areaPerShoot'] ?? 0, { branches } = tree;
+    const area = branches.map(b => b.nodes.reduce((s, n, i) => i ? s + b.needles[i]! * (perShoot + perM * (n.along - b.nodes[i - 1]!.along)) : s, 0));
+    for (let i = branches.length - 1; i >= 0; i--) if (branches[i]!.parent >= 0) area[branches[i]!.parent]! += area[i]!;
+    return branches.flatMap((b, i) => b.order === 1 && b.died === undefined ? [area[i]!] : []);
+}
+
+/** How many limbs of equal size would share the needles as unevenly as these do: (sum)² / sum of squares. */
+function mainLimbs(tree: GrownTree): number {
+    const a = limbNeedles(tree), sum = a.reduce((s, x) => s + x, 0);
+    return sum > 0 ? sum * sum / a.reduce((s, x) => s + x * x, 0) : 0;
 }
 
 /** The half of the crown with the most living limb wood, of the 72 halves 5 degrees apart. */
@@ -84,14 +98,15 @@ function heavyHalf(tree: GrownTree): { part: number; towardsDeg: number } {
 
 function branchMeasures(tree: GrownTree): Record<typeof BRANCH_MEASURES[number], number> {
     const { stem, branches } = tree, leave: number[] = [], sector = Array<number>(8).fill(0), low = [0, 0], high = [0, 0];
-    let shootsM = tree.lengthM, greenM = 0, branchM3 = 0, deadM3 = 0, limbM = 0, forkPart = 0, limbs = 0, deadLimbs = 0;
-    stem.forEach((n, i) => { if (i) greenM += tree.needles[i]! * (n.along - stem[i - 1]!.along); });
+    let shootsM = tree.lengthM, greenM = 0, greenShoots = 0, branchM3 = 0, deadM3 = 0, limbM = 0, forkPart = 0, limbs = 0, deadLimbs = 0;
+    stem.forEach((n, i) => { if (i) { greenM += tree.needles[i]! * (n.along - stem[i - 1]!.along); greenShoots += tree.needles[i]!; } });
     for (const b of branches) {
         const { nodes } = b, lives = b.died === undefined;
         for (let i = 1; i < nodes.length; i++) {
             const p = nodes[i - 1]!, q = nodes[i]!, run = q.along - p.along;
             shootsM += run;
             greenM += b.needles[i]! * run;
+            greenShoots += b.needles[i]!;
             if (!lives) { deadM3 += pieceM3(p, q); continue; }
             branchM3 += pieceM3(p, q);
             for (const c of [0, 1]) { low[c] = Math.min(low[c]!, q.p[c]!); high[c] = Math.max(high[c]!, q.p[c]!); }
@@ -107,7 +122,7 @@ function branchMeasures(tree: GrownTree): Record<typeof BRANCH_MEASURES[number],
         limbM = Math.max(limbM, 2 * nodes[0]!.radiusM);
         forkPart = Math.max(forkPart, nodes[0]!.radiusM / radiusAt(stem, b.along));
     }
-    const crownFromM = tree.crownFromM ?? tree.lengthM, heavy = heavyHalf(tree), needleM2 = greenM * (tree.inputs['leaves.areaPerM'] ?? 0);
+    const crownFromM = tree.crownFromM ?? tree.lengthM, heavy = heavyHalf(tree), needleM2 = greenM * (tree.inputs['leaves.areaPerM'] ?? 0) + greenShoots * (tree.inputs['leaves.areaPerShoot'] ?? 0);
     return {
         axes: branches.length,
         /** First-order branches at birth over the whorls that had any. */
@@ -123,9 +138,12 @@ function branchMeasures(tree: GrownTree): Record<typeof BRANCH_MEASURES[number],
         /** Metres along the stem to the living crown, and the part of the stem's length that the crown covers. */
         crownFromM, liveCrownRatio: 1 - crownFromM / tree.lengthM,
         limbs,
+        /** The limbs that count: what their number would be if they shared the needles evenly. */
+        mainLimbs: mainLimbs(tree),
         /** The thickest living first-order branch at its base, its part of the stem's diameter there, and the largest such
-         *  part of any living one, which is most often a young branch near the top. */
-        limbCm: limbM * 100, limbPart: thickestLimb(tree)?.ofStem ?? 0, forkPart, branchM3,
+         *  part of any living one, which is most often a young branch near the top. `lowLimbPart` is the thickest one in
+         *  the lower half of the living crown, where the stem has had time to outgrow its limbs. */
+        limbCm: limbM * 100, limbPart: thickestLimb(tree)?.ofStem ?? 0, lowLimbPart: thickestLimb(tree, (crownFromM + tree.lengthM) / 2)?.ofStem ?? 0, forkPart, branchM3,
         /** The largest part of the living limb wood on one half of the crown, and the compass angle that half faces. */
         heavySide: heavy.part, heavyDeg: heavy.towardsDeg,
         /** One-sided needle area, and the sapwood it needs over the stem's whole section where the crown begins. */

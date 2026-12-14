@@ -1,10 +1,393 @@
 # Part 4: light and shedding
 
-Marcus has not approved this part yet. Astra's comparison is below. Claude reviews the profile next.
+Marcus has not approved this part. He rejected the trees of `6107057` on sight. This is the second build, and it waits
+for Astra's comparison with photographs. Part 5 has not begun.
 
-Branch `simulator/part-4`.
+Branch `simulator/part-4`. Simulator version 6, profile hash `ff8cb945cf5c4610`. The sections down to
+[Open after the second build](#open-after-the-second-build) describe the second build. From
+[Claude's baseline](#claudes-baseline) on, the text describes the first build and Astra's review of it. Commands there
+that set `vigour.reachM` no longer run, because that input is gone.
+
+No preset uses the simulator's stem or branches yet, only its root foot. The second build therefore changes no preset
+and none of golf-map's trees, and the lab app cannot show it.
+
+## Review of the research
+
+Marcus rejected the trees of `6107057` on sight. The open pines of 70 and 120 years had live limbs along the whole
+stem, many thin and even branches and a narrow, symmetric crown. The tree of 120 years was a longer tree of 70 years.
+This review asks which of those faults the sources and photographs confirm, and which growth rule causes each.
+
+Marks: M is measured, R a regression on measured trees, D derived by us from a published figure or table, A a
+statement without data in the source, E our estimate. Claude read Degenhardt, Hu 2020 and Leersnijder. Two research
+agents read the other sources, and Claude has not checked their figures against the papers.
+
+### Live crown length
+
+| Trees | Age or DBH | Live crown over height | Source |
+|---|---|---|---|
+| 54 solitary pines, Brandenburg | DBH 10 to 20 cm, 13 trees | 0.94 (0.84 to 0.97) | D, [Degenhardt](https://www.waldwissen.net/assets/waldwirtschaft/waldbau/wachstum/lfe_waldwachstum_solitaerkiefern/download/lfe_waldwachstum_solitaerkiefern_original.pdf), figure 4 |
+| same | 20 to 30 cm, 7 trees | 0.92 (0.77 to 0.96) | D |
+| same | 30 to 40 cm, 7 trees | 0.81 (0.74 to 0.86) | D |
+| same | 40 to 50 cm, 12 trees | 0.83 (0.58 to 0.93) | D |
+| same | 50 to 60 cm, 6 trees | 0.81 (0.72 to 0.90) | D |
+| same | 60 to 80 cm, 8 trees | 0.64 (0.47 to 0.85) | D |
+| Stands, Netherlands | 13, 20, 24, 36 years | 0.77, 0.47, 0.40, 0.40 | M, [Leersnijder 1992](https://edepot.wur.nl/202715), table B1 |
+| same | 51, 75, 80, 103, 111 years | 0.31, 0.33, 0.33, 0.35, 0.31 | M |
+| Stands, Finland, 4 size classes | height 5, 10, 17, 20 m | 0.75, 0.55, 0.45, 0.47 | M, Hu et al. 2020, table 2 |
+| Stand, 6 trees | 91 to 113 years | 0.26 to 0.53 | M, [Hu et al. 2021](https://academic.oup.com/aob/article/128/6/737/6161336) |
+| Stand, Bavaria | 53 to 129 years | 0.42, at a gap 0.48 | M, [Bohnhorst](https://lwf.bayern.de/mam/cms04/wissenstransfer/dateien/a151_s20-22_bohnhorst.pdf) |
+
+- **The old target was wrong for old trees.** The proposed 0.80 to 0.92 for open ground rests on one sentence in
+  Vospernik et al. 2010. It gives 0.86 as a value from the literature, with no diameter, height, age or number of trees.
+  Degenhardt's trees show a ratio that falls with diameter. A line through his points gives
+  1.024 - 0.0050 x DBH in cm, with a standard deviation of 0.08 (D). The target now has three size classes.
+- **Diameter is the axis, not age.** Degenhardt's solitary pines reach a DBH of 50 cm from age 40, and have 44 to 75 cm
+  at 100 years. At 120 years a free pine can therefore lie in any of the last three classes.
+- **The sample leans towards low crowns.** Degenhardt chose 54 of more than 100 trees for a low crown base and a broad
+  crown. The crown base is mostly under 1.5 m up to a DBH of 30 cm and never above 9 m.
+- **A long bare stem belongs to the stand.** Marcus expects the living branches in the upper metres. The stands confirm
+  that from about 40 years. A pine released from a stand keeps its bare stem. A pine that has always stood free
+  keeps a low crown base at most sizes, and we found no measurement that contradicts this.
+- **A lost crown does not come back.** Late thinning does not restore the ratio (A, Mäkinen & Isomäki 2004, cited by
+  [Saarinen et al. 2022](https://www.frontiersin.org/articles/10.3389/fpls.2022.817792/full)). Bohnhorst's pines at a
+  gap edge became wider rather than longer.
+- **Not found:** live crown ratio by age for open pine, open trees older than about 143 years, and any ratio for
+  parkland or for a pine on a forest edge.
+
+### Four histories
+
+| History | Lower stem | Crown | Evidence |
+|---|---|---|---|
+| Always free | live limbs from 0 to 30 % of the height, up to 45 to 50 % on some old trees | 0.65 to 1.15 times as wide as the tree is tall | M for crown base, photographs for width |
+| Stand | bare for 55 to 70 % of the height from about 40 years | narrow, 4 to 7 m wide at 30 to 40 cm DBH | M |
+| Edge | bare on the side of the stand, limbs on the open side | one-sided | photographs, and Bohnhorst for the width |
+| Released | bare as in the stand | wider after release, same base | M for the base, photographs for the width |
+
+### Apical control
+
+- No source gives an age at which a Scots pine loses apical control. Duursma 1998 ties a flat top to slow height
+  growth, drought and poor sites, and calls it reversible (A, citing Meyer 1939 and Roloff 1989).
+- In trees of 4 to 12 years the side shoots of the top whorl are 0.635 ± 0.100 of the leader (M, Duursma 1998).
+- Among 191 old pines in Norway, wide flat crowns go with age, but locality and dead tops explain flatness better
+  (R, Handegard 2020).
+- Growth falls with size rather than age in grafting trials (M, Mencuccini 2005, Vanderklein 2007).
+
+A rule that reads the age would therefore have no source. The simulator ties the loss of control to the leader's own
+growth.
+
+### Why low branches die
+
+No source measures it in Scots pine. The evidence for four causes:
+
+1. A branch dies when it costs more than it brings in (A, with models that use it, Sprugel 2002 and the
+   [Ikonen thesis](https://www.dissertationesforestales.fi/pdf/1849)). It does not explain death in good light by itself.
+2. A branch in moderate light dies sooner when others on the same tree have more. Experiments show it in birch
+   (M, Henriksson 2001) and lodgepole pine (M, [Schoonmaker 2014](https://doi.org/10.1371/journal.pone.0104187)). In
+   Scots pine the same comparison shows less growth, not death (M, Stoll & Schmid 1998).
+3. A long path for water lowers what a needle can fix (M, Waring & Silvester 1994, radiata pine). No one reports it as a
+   cause of death.
+4. We found no test of heartwood as a cause.
+
+A branch dies on average 7 years after its last growth (M, Mäkinen 1999). Branches also die without shade, at 1.5 % a
+year in a model of the live crown (model, Mäkelä et al. 1997).
+
+### Main limbs
+
+- Branch survival depends on the branch's age and on its thickness compared with the others in its whorl (R, Mäkinen &
+  Colin 1999). The thickest limbs are the ones that stay.
+- Six trees of 91 to 113 years had 64 to 103 living first-order branches (M, Hu et al. 2021).
+- The thickest live branch at 104 years in a stand is 4 to 7 cm, with 9 cm on one tree of 80 years (M, Leersnijder,
+  table B2). In the open the limbs reach 6 to 7.5 m out (D, Degenhardt's crown widths).
+- The share of growth that goes to branches falls with age up to 71 years (M, Vanninen 2004).
+
+### Needles
+
+- In young stands the needle area peaks at 0.43 ± 0.13 of the live crown from its base (R, Kellomäki 1980). In older
+  trees the peak stays about half way down the crown (R, Mäkelä & Vanninen 2001).
+- Stand pines of DBH 20, 25, 30 and 35 cm carry 7, 10, 13 and 17 kg of needles (R, Repola 2009).
+- Needles live 2.6 to 3.4 years on average and 4 at most (M, Pensa 2003).
+- We found no needle distribution for crowns older than about 150 years.
+
+### Photographs
+
+Whole trees, from Wikimedia Commons. Only licences that allow passing a file on as CC0, CC BY 4.0 or CC BY-SA 4.0 may
+enter the repo, so these links are all we keep. Base and width are judged by eye.
+
+| Tree | History | Lower stem and crown base | Width over height | Limbs and needles |
+|---|---|---|---|---|
+| [Glen Quoich](https://commons.wikimedia.org/wiki/File:Pinus_sylvestris_GlenQuoich.jpg) | free | base at 10 to 15 % | 1.15 | broad dome, long low limbs |
+| [Ardre, Gotland](https://commons.wikimedia.org/wiki/File:Kiefer-Ardre-Gotland-2010_01.jpg) | free | 25 to 30 % | 0.7 | few heavy limbs, flat needle plates with air between |
+| [Glenmore](https://commons.wikimedia.org/wiki/File:Glenmore_scots_pine.png) | free | 20 % | 0.8 | very heavy limbs, bare inner crown |
+| [Mar Lodge](https://commons.wikimedia.org/wiki/File:Pine_Mar_Lodge.jpg) | solitary | bare for 45 to 50 % | 0.65 | rounded |
+| [Estonia, younger](https://commons.wikimedia.org/wiki/File:Harilik_m%C3%A4nd_(pinus_sylvestris).JPG) | free | 25 % | 1 | dense |
+| [Bålsta](https://commons.wikimedia.org/wiki/File:Beach_pine.jpg) | shore, light from one side | low limbs on the open side | one-sided | very thick low limbs |
+| [Glen Affric, road](https://commons.wikimedia.org/wiki/File:Scots_pine_by_a_forest_road_in_Glen_Affric_-_geograph.org.uk_-_6527286.jpg) | probably grown in a stand | bare lower half | umbrella | forked stem, dense needle groups |
+| [Glen Affric, heather](https://commons.wikimedia.org/wiki/File:Scots_Pine_and_heather_in_Glen_Affric_-_geograph.org.uk_-_8131592.jpg) | old, now free | 25 to 45 % | rounded | large limbs |
+| [Seed trees](https://commons.wikimedia.org/wiki/File:Fr%C3%B6tr%C3%A4dsst%C3%A4llning_i_tallskog.JPG) | released from a stand | crown in the top 35 to 45 % | narrow | long bare stems |
+| [Lysing](https://commons.wikimedia.org/wiki/File:Lysings_h%C3%A4radsallm%C3%A4nning,_tallskog.jpg) | stand | bare stems | narrow | thin dead branches |
+
+The ages are unknown except that the trees are grown. Degenhardt's two photographs show a young free pine with branches
+almost to the ground, and an old one bare to 40 to 45 % of its height. They are not licensed for the repo.
+
+### What follows
+
+| Marcus's point | Finding | Cause in the simulator |
+|---|---|---|
+| Live limbs along the whole stem at 120 | Wrong in a stand and after release. In the open the base should lie between 10 and 45 % | an end lived as long as it got light, whatever its limb cost |
+| Too many thin, even branches | Confirmed | siblings shared growth by the light of each whorl alone, with no carry-over between years |
+| Narrow, symmetric crown | Confirmed, free pines are 0.65 to 1.15 times as wide as tall | a shoot's share of the growth fell with its distance from the stem (`vigour.reachM`), so limbs stopped at about 5 m |
+| No main limbs | Confirmed | no rule let one limb overtake its neighbours |
+| No groups of needles | Confirmed | needles were spread by shoot length only |
+| 120 years looks like a longer 70 | Confirmed | `lambda` and the set angle never changed, and limbs could not lift as the leader slowed |
+
+## What changed in the growth rules
+
+Every constant in these rules is our estimate (E). No rule reads the tree's age, and none names a height where branches
+stop.
+
+1. **A limb sheds its poorest parts first** (`branches.ts`). An end's net is its light, less the least light a shoot
+   needs, less `vigour.woodPerM` for each metre of wood between it and the stem. The simulator sums the net from the
+   outermost axes inwards. An axis whose sum is zero or less for `shedding.yearsToDeath` years in a row dies with all on
+   it, and its deficit stops counting against its parent. This lets a low limb die while its end still gets light.
+2. **The way to the stem decides life, not length** (`vigour.ts`). Before, a shoot's share fell with its distance from
+   the stem (`vigour.reachM`), so limbs stopped growing at about 5 m. That input is gone.
+3. **Rivals with a memory** (`vigour.ts`). Side axes that leave one parent close together compete. One that gathers more
+   light than the others raises its `lead` over about `vigour.memoryYears` years, and its lead counts as more light.
+   Long axes have rivals over a longer piece of stem (`vigour.rivalPart`), so an old crown ends up with fewer limbs.
+4. **Apical control weakens as the leader slows** (`branches.ts`). `shoots.liftDeg` lifts the set angle of vigorous side
+   shoots when the year's leader is shorter than its best. An end's own vigour decides whether it grows, measured as in
+   the leader's best year. The leader pays the least light like every other end.
+5. **Needles on short shoots** (`branches.ts`). `leaves.areaPerShoot` gives each shoot some needle area whatever its
+   length, so old, short shoots form denser groups.
+6. **Stem wood** (`girth.ts`). Above breast height the stem is at most the profile's taper drawn through the sum at
+   breast height, and never thinner than the thickest limb at or above the place. This removes the excess of 12 to 43 %
+   in stand stems.
+7. **Crown base** (`shedding.ts`). The crown begins at the lowest whorl with a living limb, leaving out the lowest limbs
+   that together hold at most 5 % of the living ends. Counting every living limb gives higher ratios.
+
+A neighbour canopy takes 0.65 of the light instead of 0.85 (`contexts.ts`). Pine stands have a projected leaf area
+index of 2 to 2.7, and 1 - exp(-0.5 x 2.3) is 0.68 (E). At 0.60 and 0.55 the trees came out almost the same.
+
+| Input | Before | Now | Range |
+|---|---|---|---|
+| `light.minOfBest` | 0.50 | 0.45 | 0 to 0.6 |
+| `light.extinction` | 0.50 | 0.40 | 0.25 to 0.6 |
+| `vigour.lambda` | 0.54 | 0.595 | 0.50 to 0.60, was 0.50 to 0.56 |
+| `vigour.reachM` | 2.5 | removed | |
+| `vigour.woodPerM` | | 0.035 | 0.01 to 0.2 |
+| `vigour.gather` | | 0.65 | 0 to 1 |
+| `vigour.rivalPart` | | 0.40 | 0.1 to 1 |
+| `vigour.memoryYears` | | 20 | 5 to 40 |
+| `buds.branchPart` | 0.20 | 0.28 | 0.1 to 0.6 |
+| `shoots.leastM` | 0.020 | 0.035 | 0.005 to 0.04 |
+| `shoots.liftDeg` | | 12 | 0 to 60 |
+| `leaves.areaPerShoot` | | 0.004 | 0 to 0.01 |
+
+Astra's `vigour.power` 1.1 and `shedding.yearsToDeath` 5 stay.
+
+The proposed targets for the live crown ratio changed too. Open ground now has 0.85 to 1 at a DBH of 10 to 30 cm, 0.70
+to 0.95 at 30 to 60 cm and 0.47 to 0.85 at 60 to 100 cm. A stand has 0.20 to 0.50, was 0.30 to 0.45. The lower limit of
+0.20 is below every stand measurement in the review, where the lowest single tree has 0.26. None of these is approved.
+
+### Trials that did not work
+
+Seeds 1 to 12 or fewer, never 2001 to 2020.
+
+| Trial | Result |
+|---|---|
+| Whole limbs die when their sum is negative | open crowns 6 to 10 m wide |
+| A limb never carries the deficit of its parts | open pine at 120 years with a 164 cm stem, 104 kg of needles and a 24 m crown |
+| Only ends that get light pass a deficit on | open DBH 66 to 96 cm, crown ratio 0.28 to 0.86, stand ratio 0.12 to 0.19 |
+| `light.extinction` 0.30 to 0.35 | crowns of 1.95 to 2.04 m at 8 years, too wide against Ku88 |
+| `vigour.woodPerM` 0.03 | living limbs 1 m above the ground on old open pines |
+| `vigour.rivalPart` 0.35 | living limbs 1 to 2 m above the ground |
+| Stem wood by heartwood build-up, or by turnover of pipes | 46 to 55 % too much wood in the stand |
+
+## Second build: measurements
+
+Medians of seeds 1 to 12, `6107057` / second build, with the same measures on both. DBH in cm, width in m, needles in kg
+dry mass. Main limbs is the number of equally large limbs that would share the needles in the same way. Stem wood is the
+difference from Laasasenaho's function. Heights are 6, 13, 20, 22 and 25 m in both builds. A released pine grows as a
+stand pine until its release, so its rows start at 70 years.
+
+| Context | Years | DBH | Width | Crown ratio | Needles | Living limbs | Main limbs | Thickest limb, cm | Stem wood |
+|---|---|---|---|---|---|---|---|---|---|
+| Open | 20 | 11 / 10 | 3.3 / 4.9 | 0.98 / 0.94 | 6 / 10 | 135 / 94 | 69 / 7 | 3.0 / 6.3 | -7 / -6 % |
+| Open | 40 | 24 / 32 | 6.0 / 8.5 | 0.99 / 0.89 | 13 / 20 | 285 / 105 | 121 / 9 | 5.1 / 11.0 | -8 / -13 % |
+| Open | 70 | 36 / 54 | 8.6 / 9.5 | 0.99 / 0.86 | 16 / 23 | 429 / 87 | 160 / 11 | 6.7 / 16.0 | +1 / 0 % |
+| Open | 90 | 40 / 60 | 9.6 / 9.6 | 0.99 / 0.81 | 10 / 22 | 468 / 77 | 145 / 10 | 7.0 / 17.3 | +6 / +5 % |
+| Open | 120 | 45 / 70 | 10.8 / 12.3 | 1.00 / 0.83 | 8 / 21 | 411 / 61 | 98 / 8 | 7.8 / 23.0 | +14 / +11 % |
+| Stand | 20 | 9 / 8 | 1.8 / 2.1 | 0.72 / 0.62 | 3 / 3 | 91 / 80 | 51 / 35 | 1.7 / 2.0 | -1 / -2 % |
+| Stand | 40 | 16 / 16 | 2.5 / 4.2 | 0.47 / 0.35 | 4 / 5 | 139 / 87 | 66 / 10 | 2.3 / 5.1 | +12 / -2 % |
+| Stand | 70 | 25 / 30 | 4.2 / 5.1 | 0.46 / 0.24 | 5 / 8 | 227 / 79 | 84 / 10 | 3.3 / 7.1 | +27 / 0 % |
+| Stand | 90 | 28 / 37 | 4.9 / 6.5 | 0.41 / 0.20 | 4 / 9 | 242 / 72 | 80 / 9 | 3.9 / 8.4 | +33 / +1 % |
+| Stand | 120 | 33 / 47 | 5.8 / 7.4 | 0.38 / 0.18 | 5 / 12 | 244 / 57 | 58 / 6 | 4.6 / 12.3 | +43 / +4 % |
+| Edge | 20 | 10 / 9 | 2.4 / 3.1 | 0.98 / 0.87 | 4 / 4 | 118 / 88 | 66 / 25 | 2.2 / 3.2 | -6 / -3 % |
+| Edge | 40 | 20 / 23 | 4.2 / 6.2 | 0.99 / 0.87 | 7 / 9 | 258 / 99 | 116 / 10 | 3.4 / 8.3 | +3 / -3 % |
+| Edge | 70 | 29 / 39 | 5.8 / 7.8 | 0.99 / 0.61 | 8 / 12 | 387 / 85 | 121 / 10 | 4.1 / 9.5 | +17 / +2 % |
+| Edge | 90 | 32 / 45 | 6.2 / 7.3 | 0.88 / 0.23 | 5 / 11 | 340 / 72 | 100 / 9 | 4.4 / 11.0 | +23 / +3 % |
+| Edge | 120 | 37 / 54 | 6.8 / 8.8 | 0.55 / 0.22 | 6 / 14 | 288 / 61 | 75 / 7 | 4.8 / 13.1 | +33 / +6 % |
+| Released | 70 | 27 / 34 | 5.3 / 7.6 | 0.58 / 0.50 | 10 / 14 | 280 / 83 | 109 / 10 | 4.0 / 10.0 | +29 / +1 % |
+| Released | 90 | 32 / 43 | 6.8 / 8.2 | 0.63 / 0.50 | 8 / 14 | 337 / 75 | 119 / 11 | 4.9 / 11.8 | +33 / +3 % |
+| Released | 120 | 38 / 55 | 8.8 / 10.2 | 0.67 / 0.55 | 8 / 21 | 333 / 60 | 84 / 8 | 5.8 / 14.8 | +40 / +6 % |
+
+Single trees spread more than before. The ratio of the open pines at 120 years runs from 0.41 to 0.95.
+
+Young trees still hold the limits from Ku88. At 8 years the median open pine is 2.77 m tall and 1.86 m wide, with 76 m of
+shoots.
+
+`bun run grow -- check pine`, seeds 2001 to 2020, run after the numbers were fixed. Medians at 40 / 70 / 120 years:
+
+| Measure | Open | Stand | Edge | Released |
+|---|---|---|---|---|
+| `liveCrownRatio` | 0.91 / 0.86 / 0.84 | 0.37 / 0.24 / 0.15 | 0.80 / 0.50 / 0.27 | 0.37 / 0.56 / 0.57 |
+| `crownToStand` | 1.27 / 1.03 / 0.99 | 0.97 / 0.92 / 0.85 | 1.19 / 0.93 / 0.88 | 0.97 / 1.10 / 1.08 |
+| `limbPart` | 0.40 / 0.32 / 0.36 | 0.54 / 0.71 / 0.94 | 0.47 / 0.42 / 0.79 | 0.54 / 0.57 / 0.48 |
+
+`footWidth`, the only approved range, holds at 1.29. The new measure `lowLimbPart` takes the thickest limb in the lower
+half of the crown. In the open it gives 0.37 / 0.32 / 0.34, so it does not separate young forks from mature limbs.
+
+Time for one tree to 70 years, alone on an Apple M5 Pro with Bun 1.4.5, seeds 1 to 20: median 669 ms and slowest 1,146 ms
+in the open, 165 and 251 ms in a stand. The proposed limit is 1 s.
+
+## Second build: pictures
+
+Same seeds and cameras before and after. "Before" is the code and profile of `6107057` with its neighbour shade of
+0.85. The sheet now draws as many needle strokes as a shoot's needle area asks for. Both columns use that, so the left
+column looks denser or thinner than the first build's own pictures further down.
+
+| View | Before | Second build |
+|---|---|---|
+| Open, 20, 40, 70, 90, 120 years | ![Open by age before](part-4/second-before-ages-open.jpg) | ![Open by age after](part-4/second-after-ages-open.jpg) |
+| Stand, same ages | ![Stand by age before](part-4/second-before-ages-stand.jpg) | ![Stand by age after](part-4/second-after-ages-stand.jpg) |
+| Edge, same ages, north right | ![Edge by age before](part-4/second-before-ages-edge.jpg) | ![Edge by age after](part-4/second-after-ages-edge.jpg) |
+| Released, same ages | ![Released by age before](part-4/second-before-ages-released.jpg) | ![Released by age after](part-4/second-after-ages-released.jpg) |
+| Open, 70 and 120 | ![Open old before](part-4/second-before-old.jpg) | ![Open old after](part-4/second-after-old.jpg) |
+| Stand, 70 and 120 | ![Stand old before](part-4/second-before-stand-old.jpg) | ![Stand old after](part-4/second-after-stand-old.jpg) |
+| Edge, 70 and 120, seeds 6, 10, 11 | ![Edge old before](part-4/second-before-edge-old.jpg) | ![Edge old after](part-4/second-after-edge-old.jpg) |
+| Released, 70 and 120 | ![Released old before](part-4/second-before-released-old.jpg) | ![Released old after](part-4/second-after-released-old.jpg) |
+| Open, 70, seeds 1 to 12 | ![Open at 70 before](part-4/second-before-open.jpg) | ![Open at 70 after](part-4/second-after-open.jpg) |
+| Stand, 70, seeds 1 to 12 | ![Stand at 70 before](part-4/second-before-stand.jpg) | ![Stand at 70 after](part-4/second-after-stand.jpg) |
+| Edge, 70, seeds 1 to 12 | ![Edge at 70 before](part-4/second-before-edge.jpg) | ![Edge at 70 after](part-4/second-after-edge.jpg) |
+| Released, 70, seeds 1 to 12 | ![Released at 70 before](part-4/second-before-released.jpg) | ![Released at 70 after](part-4/second-after-released.jpg) |
+
+Only after: [young pines of 8, 12, 16 and 20 years](part-4/second-after-young.jpg),
+[dead wood at 5 to 11 m in the stand](part-4/second-after-dead.jpg), [broken top](part-4/second-after-top-break.jpg),
+[broken limbs](part-4/second-after-limb-break.jpg).
+
+The commands, with `--context` and `--name` changed for the other contexts:
+
+```bash
+bun run grow -- sheet pine --context open --ages 20,40,70,90,120 --count 2 --wide 18 --px 700 --right 90 --name second-ages-open
+```
+
+```bash
+bun run grow -- sheet pine --context open --ages 70,120 --count 3 --wide 18 --px 800 --name second-old
+```
+
+```bash
+bun run grow -- sheet pine --context edge --ages 70,120 --seeds 6,10,11 --right 90 --wide 18 --px 800 --name second-edge-old
+```
+
+```bash
+bun run grow -- sheet pine --context open --age 70 --count 12 --wide 14 --px 700 --right 90 --name second-open
+```
+
+```bash
+bun run grow -- sheet pine --context open --ages 8,12,16,20 --count 3 --wide 6 --px 800 --name second-young
+```
+
+```bash
+bun run grow -- sheet pine --context stand --age 70 --count 4 --from 5 --to 11 --wide 4 --px 900 --name second-dead
+```
+
+```bash
+bun run grow -- sheet pine --context stand --ages 24,26,40,70 --count 2 --wide 9 --px 800 --top-break 25:2:2 --name second-top-break
+```
+
+```bash
+bun run grow -- sheet pine --context open --ages 29,31,50,90 --count 2 --wide 18 --px 800 --right 90 --limb-break 30:4:90 --name second-limb-break
+```
+
+### What Claude sees
+
+- **Stand.** Bare stem from about 40 years and flat plates of needles in the top 10 to 25 %. Closest to the photographs.
+- **Released.** Bare to 8 to 10 m, with separate plates above. Close to the photographs.
+- **Edge.** An old pine's crown, but the two sides differ too little. Single thin living limbs hang far below the crown,
+  as on seed 10 at 120 years.
+- **Open.** The tree changes with age and has few, heavy limbs. It is not right yet. Wide vertical gaps separate the limb
+  layers, up to 10 to 15 m on seed 1 at 120 years. The limbs rise in shallow bowls, where the photographs show them level
+  or hanging. Many dead limbs stand in the middle of the crown at 70 years.
+- **Young.** Dense and whorled, as young pines are.
+
+## Open after the second build
+
+1. **Gaps between limb layers in the open.** Large limbs in mid crown die whole. On seed 3 a limb at 11.1 m died although
+   its 841 ends in the light had a surplus. Its shaded, resting ends carried a larger deficit during the five years before
+   they died. Other limbs rest to death after their `lead` falls to 0.6 to 0.7. The two trials that let limbs ignore these
+   deficits gave worse trees, see above.
+2. **Open crowns are too narrow for their height.** Width over height is 0.48 at 70 years and 0.49 at 120. The
+   photographs show 0.65 to 1.15. Part of it may be height. The open pines follow the stand's height curve to 25 m, and we
+   found no measured curve for solitary pines.
+3. **The stand crown is too short at 120 years in `check`.** The median is 0.15, under the proposed 0.20 and under every
+   stand measurement.
+4. **Limbs are too thick against the stem.** The thickest living limb is over a third of the stem in 199 of 240 cases in
+   `check`, up to 1.00. The proposed limit is 0.10 to 0.15. Which whorls count as mature is still not settled.
+5. **Branches die too early in life.** Of whorls 10 to 19 years old, 21 % of the branches live at 70 years and 9 to 10 %
+   at 120. The curve from
+   Mäkelä et al. 1997 in `check` gives 80 to 81 %. The curve covers death without shade only.
+6. **The edge is too even on its two sides.**
+7. **A broken top leaves a sidestep in the stem** at 6 to 7 m, still visible 45 years later. New wood does not even out
+   bends.
+8. **Open trees hold 11 % too much stem wood at 120 years.**
+9. **The slowest open tree takes 1.15 s to 70 years.**
+10. **Some reference trees may be pruned or grazed.** No photograph in the review states it. A bare lower stem on an
+    open pine could come from that.
+
+Of the list under [Open at the baseline](#open-at-the-baseline), the second build changes items 1, 3, 4 and 9. The rest
+stands.
+
+### Astra's points from `6107057`
+
+| Point | Answer |
+|---|---|
+| Upper laterals should share the lead with age | rules 3 and 4, driven by the leader's growth |
+| Idle years cannot kill an end that keeps growing in the light | rule 1 |
+| A light threshold of 0.6 breaks the width at 8 years | `light.minOfBest` is back at 0.45, the cost of wood does that work |
+| Excess stem wood in the stand | rule 6 |
+| Separate young forks from mature limbs | `lowLimbPart` did not do it, open |
+| Edge nearly symmetric, sharp step after a broken top | open, items 6 and 7 |
+
+### Order of the work with part 5
+
+The open pine cannot be judged before limbs sag. Low limbs rise in the simulator and shade the limbs above them. Level or
+hanging limbs would change both the outline and the light that causes item 1.
+
+Proposal: approve part 4 for the stand and the released pine on their own. Build sag next, as a first step of part 5, and
+then judge the open and edge pines with sag in place. Marcus decides this.
+
+### Questions for Astra
+
+1. Do the stand and released pines of 70 to 120 years read as old pines by outline and limbs alone?
+2. Which open seeds have the worst gaps, and what do open pines show between their limb layers?
+3. Do the needle plates have the right size and spacing against the photographs?
+4. Do the low thin limbs on the edge occur in photographs?
+5. Are the thickest limbs too heavy to the eye, or only against the proposed limit?
+
+Profile values may move within their ranges. Items 1 and 5 above most likely need a growth rule, so describe them with a
+seed and a picture.
+
+### Checks of the second build
+
+`bun run typecheck`, `bun run test` (203 tests) and `bun run build` passed, as did `bun test scripts --timeout 60000` (81),
+`bun test packages/trees/simulator` (96) and `bun scripts/models.ts check ../tree-tool-models/models` (4 of 4 folders).
+`bun run grow -- check pine` ran all 240 observations on seeds 2001 to 2020 and found nothing that blocks a commit.
+
+Not done: a golf-map build, an import into Unity, and timing in a browser worker or in Node.
 
 ## Claude's baseline
+
+From here on the text describes the first build and Astra's review of it.
 
 The mechanism is in commit `cbd87f5`, the tools in `f39da3a`. Simulator version 5, profile hash `c22a6e16ff374fea`. Every bud reads its light, the
 tree divides the year's growth by it, and branches without enough light die, fall and leave stubs. No preset uses this

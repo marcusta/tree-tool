@@ -1,10 +1,11 @@
 // What the tree loses: ends that no longer grow, dead wood that falls, limbs and tops that break.
 // docs/tree-architecture.md, "Branch autonomy", "Dead branches" and "Wind, snow and damage".
 //
-// An end dies in branches.ts, when it has gone too many years without a shoot. Here an axis dies when neither its end nor
-// anything on it lives. Its dead wood stays some years, longer the thicker it is, and then falls with all it carries. The
-// wood below keeps what the fallen part needed as a scar, so it never gets thinner. On the stem a stub stays until the
-// stem has grown over it.
+// branches.ts ends what does not pay: an end that has gone too many years without a shoot, and an axis that for as many
+// years has cost more light than it and all on it brought in, the outermost first. Here an axis is dead when neither its
+// end nor anything on it lives. Its dead wood stays some years, longer the thicker it is, and then falls with all it
+// carries. The wood below keeps what the fallen part needed as a scar, so it never gets thinner. On the stem a stub stays
+// until the stem has grown over it.
 import type { Axis, Branches } from './branches';
 import { stream } from './settings';
 import type { StemGrowth } from './stem';
@@ -13,7 +14,8 @@ type V3 = [number, number, number];
 
 /** The profile's `shedding.*` inputs. */
 export interface SheddingNumbers {
-    /** An end that has gone this many years in a row without a shoot dies. */
+    /** An end that has gone this many years in a row without a shoot dies. So does an axis, with all that grows on it, when
+     *  its own end and the side axes that pay have for this many years in a row brought in less light than it costs. */
     yearsToDeath: number;
     /** How long a dead branch of 2 cm stays on. Thinner ones fall sooner and thicker ones later, in proportion. */
     deadYears: number;
@@ -129,28 +131,23 @@ function lower(axes: readonly Axis[], top: Axis): void {
     for (const a of axes) if (a.parent > 0 && a !== top && under.has(axes[a.parent]!)) { under.add(a); a.order--; }
 }
 
-/** So many dead whorls in a row are a gap in the crown (E, the rule of forest inventories). */
-const APART = 2;
+/** The part of the living ends that may hang below the crown (E). A forester leaves out the last green limbs under it. */
+const BELOW_CROWN = 0.05;
 
-/** The stem node where the crown begins: the lowest whorl with a living branch that is no straggler. Living whorls below a
- *  gap are stragglers when they are no more than the dead ones in the gap. A whole crown below a thin spot near the top of
- *  an old tree is still the crown. Undefined for a stem without a living branch. */
-export function crownNode(axes: readonly Pick<Axis, 'parent' | 'from' | 'died' | 'scars'>[]): number | undefined {
-    const living = new Set(axes.flatMap((a, i) => i > 0 && a.parent === 0 && a.died === undefined ? [a.from.node] : []));
-    if (!living.size) return undefined;
-    // a year's shoot that never had branches is no whorl
-    const bare = new Set([...axes[0]!.scars.keys(), ...axes.flatMap((a, i) => i > 0 && a.parent === 0 ? [a.from.node] : [])]);
-    let base = Math.max(...living), empty = 0;
-    for (let k = base - 1; k > 0; k--) {
-        if (!living.has(k)) { if (bare.has(k)) empty++; continue; }
-        if (empty >= APART) {
-            let group = 0, low = k;
-            for (let j = k, gap = 0; j > 0 && gap < APART; j--) if (living.has(j)) { group++; low = j; } else if (bare.has(j)) gap++;
-            if (group <= empty) break;
-            k = low;
-        }
-        base = k;
-        empty = 0;
+/** The stem node where the crown begins: the lowest whorl with a living branch, when all that hangs below it has no more
+ *  than a twentieth of the tree's living ends. Undefined for a stem without a living branch. */
+export function crownNode(axes: readonly Pick<Axis, 'parent' | 'from' | 'died' | 'growing'>[]): number | undefined {
+    const ends = axes.map((a, i) => i > 0 && a.growing ? 1 : 0), at = new Map<number, number>();
+    let all = 0;
+    for (let i = axes.length - 1; i > 0; i--) {
+        const { parent, from, died } = axes[i]!;
+        if (parent > 0) ends[parent]! += ends[i]!;
+        else if (died === undefined) { at.set(from.node, (at.get(from.node) ?? 0) + ends[i]!); all += ends[i]!; }
     }
-    return base;
+    let below = 0;
+    for (const [node, n] of [...at].sort((a, b) => a[0] - b[0])) {
+        below += n;
+        if (below > BELOW_CROWN * all) return node;
+    }
+    return undefined;
 }

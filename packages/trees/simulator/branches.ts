@@ -3,14 +3,15 @@
 //
 // A year's shoot ends in a whorl of side buds. Each breaks the year after and becomes an axis of its own, which then
 // grows one shoot a year from its end. A shoot's length is the leader's that year times the axis' share and its vigour
-// (vigour.ts), which follows the light (light.ts). An end that gets too little rests, and dies after some years of it.
-// What falls is in shedding.ts. Wood that has grown does not move until part 5.
+// (vigour.ts), which follows the light (light.ts). An end that gets too little rests, and dies after some years of it. An
+// axis dies with all that grows on it when together they cost more than they bring in, for as many years. What falls
+// is in shedding.ts. Wood that has grown does not move until part 5.
 import type { TreeRng } from '../rng';
 import { Light, type Canopy, type Leaves, type LightNumbers } from './light';
 import { stream } from './settings';
 import type { Stub } from './shedding';
 import type { StemNode } from './stem';
-import { afterWood, divide, type VigourNumbers } from './vigour';
+import { compete, divide, type VigourNumbers } from './vigour';
 
 type V3 = [number, number, number];
 
@@ -24,12 +25,16 @@ export interface ShootNumbers {
     /** How much the side shoots slow down with the leader when its best years are past. 1: as much as it does. 0: not at
      *  all. Between them the crown of an old tree goes on widening and its top grows flat. */
     followPart: number;
-    /** An axis whose shoot would be shorter rests that year. When the leader's is, the whole tree rests that year. */
+    /** An axis whose shoot would be shorter in the leader's best years rests that year. A shoot that does grow is at least
+     *  this long. When the leader's is shorter, the whole tree rests that year. */
     leastM: number;
     /** The angle from straight up that a side axis turns towards. */
     setDeg: number;
     /** The part of the way there that its new shoot turns in a year. */
     turnPart: number;
+    /** How much steeper the set angle of a shoot with the leader's vigour gets when the leader has stopped: apical
+     *  control holds the side shoots down, and it falls with the leader's own growth. */
+    liftDeg: number;
     /** What each year turns it by chance, standard deviation. */
     wanderDeg: number;
 }
@@ -71,6 +76,8 @@ export interface LeafNumbers {
     yearsKept: number;
     /** One-sided needle area of a metre of shoot, square metres. */
     areaPerM: number;
+    /** The area every shoot carries however short it is, square metres: short shoots hold their needles closer. */
+    areaPerShoot: number;
 }
 
 export interface BranchNumbers { shoots: ShootNumbers; buds: BudNumbers; whorlRange: readonly [number, number] }
@@ -94,6 +101,10 @@ export interface Axis {
     growing: boolean;
     /** Years in a row that its end has rested. */
     idle: number;
+    /** Years in a row that all that lives on it has cost more than it brought in. */
+    short: number;
+    /** What it has won or lost against its rivals so far. Vigour counts its light times this. */
+    lead: number;
     /** The year when nothing on it lived any more, and the year its dead wood falls. */
     died?: number;
     falls?: number;
@@ -121,7 +132,7 @@ const between = (a: V3, b: V3): V3 => [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
 
 export function startBranches(stem: StemNode[], seed: number): Branches {
     const chance = stream(seed, 'whorls');
-    return { axes: [{ id: '', parent: -1, from: { node: 0, along: 0 }, order: 0, nodes: stem, share: 1, growing: true, idle: 0, scars: new Map(), dir: [0, 0, 1], buds: [], chance }], stubs: [], born: new Map(), shoots: 0, turn: chance.uniform(0, 2 * Math.PI) };
+    return { axes: [{ id: '', parent: -1, from: { node: 0, along: 0 }, order: 0, nodes: stem, share: 1, growing: true, idle: 0, short: 0, lead: 1, scars: new Map(), dir: [0, 0, 1], buds: [], chance }], stubs: [], born: new Map(), shoots: 0, turn: chance.uniform(0, 2 * Math.PI) };
 }
 
 /** A multiple with mean 1 and this standard deviation, never below 0. */
@@ -189,7 +200,7 @@ function needlesOf(axes: readonly Axis[], n: LeafNumbers, year: number, cellM: n
             if (part === 0) break;
             const pieces = Math.max(1, Math.ceil(shootM / cellM));
             for (let s = 0; s < pieces; s++) {
-                const leaf = { p: blend(a.p, 1, between(a.p, b.p), (s + 0.5) / pieces), areaM2: part * n.areaPerM * shootM / pieces };
+                const leaf = { p: blend(a.p, 1, between(a.p, b.p), (s + 0.5) / pieces), areaM2: part * (n.areaPerShoot + n.areaPerM * shootM) / pieces };
                 all.push(leaf);
                 if (k === nodes.length - 1) last[i]!.push(leaf);
             }
@@ -200,62 +211,78 @@ function needlesOf(axes: readonly Axis[], n: LeafNumbers, year: number, cellM: n
 
 const length = (a: Axis): number => a.nodes[a.nodes.length - 1]!.along;
 
-export interface CrownVigour { /** For each axis: its end. */ tips: number[]; /** And each of its buds. */ buds: number[][] }
+export interface CrownVigour { /** For each axis: its end. */ tips: number[]; /** And each of its buds. */ buds: number[][]; /** What its end brings in over what it costs. */ net: number[] }
 
 /** The vigour of every end and bud for the coming year, from the tree as it stands and this year's neighbours. Call it
  *  before the stem grows. */
 export function crownVigour(branches: Branches, light: LightNumbers, vigour: VigourNumbers, leaves: LeafNumbers, around: readonly Canopy[], year: number): CrownVigour {
     const { axes } = branches, { all, last } = needlesOf(axes, leaves, year, light.cellM), sky = new Light(all, around, light);
     const seen = axes.map((a, i) => a.growing ? sky.at(a.nodes[a.nodes.length - 1]!.p, last[i]) : 0), lit = seen.filter((_, i) => axes[i]!.growing).sort((a, b) => b - a);
-    const best = lit.slice(0, Math.ceil(lit.length / 10)), least = Math.max(light.min, light.minOfBest * best.reduce((s, x) => s + x, 0) / best.length);
-    const enough = (x: number): number => x >= least ? x : 0;
-    // the leader never waits for light: the site's height curve is that of trees that keep up
-    const tips = seen.map((x, i) => i === 0 ? x : enough(x));
-    const buds = axes.map((a, i) => a.buds.map(b => enough(sky.at(b.p, last[i]))));
-    const ends = divide(axes, tips, buds, vigour.lambda), fromStem = new Float64Array(axes.length);
+    const tenth = lit.slice(0, Math.ceil(lit.length / 10)), best = tenth.reduce((s, x) => s + x, 0) / tenth.length, least = Math.max(light.min, light.minOfBest * best);
+    // what an end brings in has to pay for its needles and for the wood on the way to the stem. The way decides whether it
+    // lives, not how long its shoots are.
+    const fromStem = new Float64Array(axes.length);
     axes.forEach((a, i) => {
         if (i === 0) return;
-        const startM = a.parent === 0 ? 0 : fromStem[a.parent]! - length(axes[a.parent]!) + a.from.along;
-        fromStem[i] = startM + length(a);
-        const left = afterWood(fromStem[i]!, vigour.reachM);
-        ends.tips[i]! *= left;
-        ends.buds[i] = ends.buds[i]!.map(b => b * left);
+        const on = a.parent > 0 ? axes[a.parent]! : undefined;
+        fromStem[i] = (on ? fromStem[a.parent]! - length(on) + a.from.along : 0) + length(a);
     });
-    return ends;
+    const reachM = axes.map(length);
+    for (let i = axes.length - 1; i > 0; i--) { const { parent, from } = axes[i]!; if (axes[i]!.growing || reachM[i]! > length(axes[i]!)) reachM[parent] = Math.max(reachM[parent]!, from.along + reachM[i]!); }
+    // the leader never waits for light: the site's height curve is that of trees that keep up
+    const net = seen.map((x, i) => i === 0 ? Math.max(x, best) - least : axes[i]!.growing ? x - least - vigour.woodPerM * fromStem[i]! : 0);
+    const tips = seen.map((x, i) => Math.max(0, i === 0 ? net[0]! : axes[i]!.growing ? x - least : 0));
+    const buds = axes.map((a, i) => a.buds.map(b => Math.max(0, sky.at(b.p, last[i]) - least)));
+    const { gathered, ...ends } = divide(axes, tips, buds, vigour.lambda);
+    compete(axes, gathered, reachM, vigour);
+    return { ...ends, net };
 }
 
 /** One year of every side axis. Call it when the stem has grown the year's shoot. `slowed` is the height curve's best
  *  year so far over this one. */
 export function branchYear(branches: Branches, n: BranchNumbers, vigour: CrownVigour, power: number, yearsToDeath: number, slowed: number, seed: number): void {
     const { axes } = branches, stem = axes[0]!, tip = stem.nodes[stem.nodes.length - 1]!, below = stem.nodes[stem.nodes.length - 2]!;
-    const leaderM = tip.along - below.along, { year } = tip, before = axes.length;
+    const leaderM = tip.along - below.along, { year } = tip, before = axes.length, lift = n.shoots.liftDeg * (1 - 1 / slowed);
     // a year when not even the leader grows: every bud waits
     if (leaderM < n.shoots.leastM) return;
     // no end has more vigour than the leader, however little the rest of its branch takes
     const sideM = leaderM * slowed ** (1 - n.shoots.followPart), reach = (v: number): number => v > 0 ? sideM * Math.min(1, v) ** power : 0;
+    // which ends grow goes by their share of the tree's growth, as in the leader's best year. How long goes by this year.
+    const pace = slowed ** n.shoots.followPart, grows = (m: number): number => m * pace >= n.shoots.leastM && m > 0 ? Math.max(n.shoots.leastM, m) : 0;
+    // an axis whose light has not paid for itself and all that lives on it for so long dies, from the outermost inwards: a
+    // limb sheds its poorest parts first, and lives on when what is left pays
+    const dying = new Set<number>(), left = [...vigour.net];
+    for (let i = before - 1; i > 0; i--) {
+        const axis = axes[i]!;
+        if (axis.died !== undefined) continue;
+        axis.short = left[i]! > 0 ? 0 : axis.short + 1;
+        if (axis.short >= yearsToDeath) dying.add(i);
+        else left[axis.parent]! += left[i]!;
+    }
     stem.dir = unit(between(below.p, tip.p));
     for (let i = 0; i < before; i++) {
         const axis = axes[i]!, broken = axis.buds;
         let endLost = false;
+        if (i > 0 && (dying.has(i) || dying.has(axis.parent))) { dying.add(i); axis.growing = false; axis.buds = []; continue; }
         if (i > 0 && axis.growing) {
-            const shootM = reach(vigour.tips[i]!) * axis.share * factor(axis.chance, n.shoots.yearSpread);
+            const shootM = grows(reach(vigour.tips[i]!) * axis.share * factor(axis.chance, n.shoots.yearSpread));
             endLost = axis.chance.next() < n.buds.endLossPart;
             if (endLost) axis.growing = false;
             else if (shootM >= n.shoots.leastM && shootM > 0) {
                 axis.idle = 0;
-                axis.dir = turned(axis.dir, axis.rises ? { ...n.shoots, ...RISING } : n.shoots, axis.chance);
+                axis.dir = turned(axis.dir, axis.rises ? { ...n.shoots, ...RISING } : { ...n.shoots, setDeg: n.shoots.setDeg - lift * Math.min(1, vigour.tips[i]!) }, axis.chance);
                 addShoot(branches, axis, year, shootM);
             } else axis.growing = ++axis.idle < yearsToDeath;
         }
         axis.buds = [];
         broken.forEach((bud, k) => {
             const chance = stream(seed, bud.id), part = Math.max(0.1, Math.min(1, n.shoots.sidePart + chance.normal(n.shoots['sidePart.sd'])));
-            const share = axis.share * (endLost && k === 0 ? 1 : part), shootM = reach(vigour.buds[i]![k]!) * share * factor(chance, n.shoots.yearSpread);
+            const share = axis.share * (endLost && k === 0 ? 1 : part), shootM = grows(reach(vigour.buds[i]![k]!) * share * factor(chance, n.shoots.yearSpread));
             if (shootM < n.shoots.leastM || shootM <= 0) return;
             const angle = Math.max(5, Math.min(90, leaveAngle(n.buds, shootM) + chance.normal(n.buds['leaveDeg.sd']))) * RAD;
             const child: Axis = {
                 id: bud.id, parent: i, from: { node: bud.node, along: bud.along }, order: axis.order + 1, nodes: [{ year: year - 1, p: bud.p, along: 0 }],
-                share, growing: true, idle: 0, scars: new Map(), dir: blend(bud.dir, Math.cos(angle), bud.out, Math.sin(angle)), buds: [], chance,
+                share, growing: true, idle: 0, short: 0, lead: 1, scars: new Map(), dir: blend(bud.dir, Math.cos(angle), bud.out, Math.sin(angle)), buds: [], chance,
             };
             addShoot(branches, child, year, shootM);
             if (i === 0) branches.born.set(year - 1, (branches.born.get(year - 1) ?? 0) + 1);

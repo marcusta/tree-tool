@@ -24,6 +24,9 @@ export interface Input {
 export const CONTEXTS = ['open', 'stand', 'edge'] as const;
 export interface Target {
     context: typeof CONTEXTS[number];
+    /** Holds only when the trees' median diameter at 1.3 m is in this range, centimetres: from the first number, below the
+     *  second. A context may have several such targets side by side. */
+    dbhCm?: Range;
     /** A measured number to compare with, and its own source mark. */
     reference?: { value: number; src: string };
     /** null: no limit at that end. */
@@ -119,8 +122,9 @@ export function loadProfile(species: unknown, category: unknown, sources: Record
         for (const t of list) {
             if (!isObject(t)) { fail(`target ${name}: an entry is not an object`); continue; }
             const what = `target ${name} (${t.context})`;
-            knownKeys(t, ['context', 'reference', 'range', 'src', 'approved'], what);
+            knownKeys(t, ['context', 'dbhCm', 'reference', 'range', 'src', 'approved'], what);
             if (!(CONTEXTS as readonly unknown[]).includes(t.context)) fail(`${what}: the context is not one of ${CONTEXTS.join(', ')}`);
+            if (t.dbhCm !== undefined) checkRange(t.dbhCm, `${what}: dbhCm`);
             const ends = Array.isArray(t.range) && t.range.length === 2 ? t.range as unknown[] : [];
             if (ends.filter(x => x === null).length === 1) { if (!ends.some(isNumber)) fail(`${what}: the range is not two numbers`); }
             else checkRange(t.range, what);
@@ -132,6 +136,9 @@ export function loadProfile(species: unknown, category: unknown, sources: Record
             }
             if (t.approved !== undefined && !isDay(t.approved)) fail(`${what}: approved is not a date (YYYY-MM-DD)`);
         }
+        // two targets that hold for the same trees would leave it to their order which one counts
+        const held = (list as Target[]).map(t => ({ context: t.context, from: t.dbhCm?.[0] ?? -Infinity, to: t.dbhCm?.[1] ?? Infinity }));
+        held.forEach((a, i) => { if (held.slice(0, i).some(b => b.context === a.context && a.from < b.to && b.from < a.to)) fail(`target ${name} (${a.context}): two entries hold for the same trees`); });
         targets[name] = list as Target[];
     }
 

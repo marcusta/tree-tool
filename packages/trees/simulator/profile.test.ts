@@ -62,6 +62,7 @@ const refused: [string, (species: Json, category: Json) => void, RegExp][] = [
     ['another category than the one named', s => { s.category = 'massart'; }, /names the category 'massart', the category is 'rauh-1'/],
     ['a mechanism the simulator does not have', (_, c) => { c.mechanisms.push('flowers'); }, /enables 'flowers', which the simulator does not have/],
     ['a target without a source mark', s => { delete s.targets.footWidth[0].src; }, /target footWidth \(open\): no source mark/],
+    ['two targets for the same trees', s => { s.targets.footWidth.push({ ...s.targets.footWidth[0], dbhCm: [10, 20] }); }, /target footWidth \(open\): two entries hold for the same trees/],
     ['a target in no known context', s => { s.targets.footWidth[0].context = 'park'; }, /target footWidth \(park\): the context is not one of open, stand, edge/],
     ['a reference without its own source mark', s => { s.targets.footWidth[0].reference = { value: 1.7 }; }, /its reference: no source mark/],
     ['an approval that is no date', s => { s.targets.footWidth[0].approved = '2026-02-30'; }, /approved is not a date/],

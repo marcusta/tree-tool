@@ -14,7 +14,7 @@ import { startStem, stemForm, stemYear, type StemNode, type StemNumbers } from '
 import type { VigourNumbers } from './vigour';
 
 /** Raise it when the same settings no longer grow the same tree. Saved with every trial. */
-export const SIMULATOR_VERSION = 5;
+export const SIMULATOR_VERSION = 6;
 
 export interface GrownNode extends StemNode { radiusM: number }
 /** A side axis: its wood from where it begins to its tip, a node at the end of each year. */
@@ -95,9 +95,11 @@ export function startTree(growth: GrowthSettings, tree: TreeSettings): TreeGrowt
     const own: BranchNumbers = { shoots: numbersOf<ShootNumbers>(inputs, 'shoots'), buds: numbersOf<BudNumbers>(inputs, 'buds'), whorlRange: growth.inputs['buds.perWhorl']?.range ?? [0, 100] };
     const leaves = numbersOf<LeafNumbers>(inputs, 'leaves'), light = numbersOf<LightNumbers>(inputs, 'light'), vigour = numbersOf<VigourNumbers>(inputs, 'vigour'), shedding = numbersOf<SheddingNumbers>(inputs, 'shedding');
     let age = 0, bestM = 0, trunkM = new Float64Array(1);
-    /** The stem's radii after a year: wood never gets thinner. */
-    const thicken = (axes: readonly Axis[], sums: Float64Array): void => {
-        const now = trunkRadii(stem.nodes, sums, stemForm(numbers, stem.nodes[stem.nodes.length - 1]!.along), crownNode(axes));
+    /** The stem's radii after a year, from all the axes' sums: wood never gets thinner. */
+    const thicken = (axes: readonly Axis[], sums: readonly Float64Array[]): void => {
+        const limbs = new Float64Array(stem.nodes.length);
+        axes.forEach((a, i) => { if (a.parent === 0) limbs[a.from.node] = Math.max(limbs[a.from.node]!, sums[i]![0]!); });
+        const now = trunkRadii(stem.nodes, sums[0]!, stemForm(numbers, stem.nodes[stem.nodes.length - 1]!.along), limbs);
         trunkM = now.map((r, i) => Math.max(r, trunkM[i] ?? 0));
     };
     return {
@@ -114,7 +116,7 @@ export function startTree(growth: GrowthSettings, tree: TreeSettings): TreeGrowt
             branchYear(branches, own, ends, vigour.power, shedding.yearsToDeath, roseM > 0 ? bestM / roseM : 1, tree.seed);
             let wood = radii();
             settleDead(branches, shedding, wood, age, tree.seed);
-            thicken(axes, wood[0]!);
+            thicken(axes, wood);
             // a stub reaches out of the stem as it is, not as the sum has it
             const outer = (): Float64Array[] => [trunkM, ...wood.slice(1)];
             fallDead(branches, shedding, outer(), girth.fork, age, tree.seed);
@@ -124,7 +126,7 @@ export function startTree(growth: GrowthSettings, tree: TreeSettings): TreeGrowt
                 if (broken !== undefined) trunkM = trunkM.slice(0, broken + 1);
                 wood = radii();
                 settleDead(branches, shedding, wood, age, tree.seed);
-                thicken(axes, wood[0]!);
+                thicken(axes, wood);
             }
             branches.stubs = branches.stubs.filter(s => s.reachM > radiusAt(stem.nodes.map((n, i) => ({ ...n, radiusM: trunkM[i]! })), s.along));
         },
@@ -132,7 +134,7 @@ export function startTree(growth: GrowthSettings, tree: TreeSettings): TreeGrowt
             const tip = stem.nodes[stem.nodes.length - 1]!, form = stemForm(numbers, tip.along), radii = branches && forkRadii(branches.axes, girth, numbers.tipM);
             const grown = (nodes: StemNode[], radius: (i: number) => number): GrownNode[] => nodes.map((n, i) => ({ ...n, p: [...n.p], radiusM: radius(i) }));
             const needles = (nodes: StemNode[]): number[] => nodes.map((n, i) => i === 0 || !branches ? 0 : needlePart(age - n.year, leaves.yearsKept));
-            const trunk = grown(stem.nodes, i => radii ? Math.max(trunkM[i] ?? 0, radii[0]![i]!) : form(stem.nodes[i]!.along) / 2), crown = branches && crownNode(branches.axes);
+            const trunk = grown(stem.nodes, i => radii ? trunkM[i] ?? radii[0]![i]! : form(stem.nodes[i]!.along) / 2), crown = branches && crownNode(branches.axes);
             const living = new Map<number, number>();
             for (const a of branches?.axes ?? []) if (a.parent === 0 && a.died === undefined) living.set(a.from.node, (living.get(a.from.node) ?? 0) + 1);
             return {

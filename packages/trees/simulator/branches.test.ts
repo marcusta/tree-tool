@@ -3,9 +3,11 @@ import { expect, test } from 'bun:test';
 import { budCount, leaveAngle, needlePart, MOST_SHOOTS, type BranchNumbers } from './branches';
 import { grow, growAges, hasBranches, withoutBranches, type GrownBranch, type GrownTree } from './grow';
 import type { GrowthSettings } from './profile';
+import { trunkRadii } from './girth';
 import { profile } from './profiles';
 import type { TreeSettings } from './settings';
 import type { SiteCurve } from './site';
+import type { StemNode } from './stem';
 
 const { growth } = profile('pinus-sylvestris');
 /** Ku88's trees were 2.73 m at 8 years. The years before that are an estimate. */
@@ -18,7 +20,7 @@ const changed = (values: Record<string, number>): GrowthSettings => {
     return own;
 };
 /** Every end with the same light and vigour, and no end lost: nothing dies, so what is left is the rule under test. */
-const CALM = { 'vigour.lambda': 0.5, 'vigour.power': 0, 'light.extinction': 0, 'light.min': 0, 'light.minOfBest': 0, 'buds.endLossPart': 0, 'shoots.leastM': 0 };
+const CALM = { 'vigour.lambda': 0.5, 'vigour.power': 0, 'vigour.woodPerM': 0, 'vigour.gather': 0, 'light.extinction': 0, 'light.min': 0, 'light.minOfBest': 0, 'buds.endLossPart': 0, 'shoots.leastM': 0 };
 const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 const DEG = 180 / Math.PI;
@@ -80,7 +82,7 @@ test('the branches do not move the stem: the same seed without them has the same
 });
 
 const NUMBERS: BranchNumbers = {
-    shoots: { sidePart: 0.6, 'sidePart.sd': 0, yearSpread: 0, followPart: 1, leastM: 0, setDeg: 0, turnPart: 0, wanderDeg: 0 }, whorlRange: [4, 11],
+    shoots: { sidePart: 0.6, 'sidePart.sd': 0, yearSpread: 0, followPart: 1, leastM: 0, setDeg: 0, turnPart: 0, liftDeg: 0, wanderDeg: 0 }, whorlRange: [4, 11],
     buds: { countBase: 5, countPerM: 12, countSpread: 0.8, branchPart: 0.25, leastShootM: 0.08, zoneM: 0.02, leaveDeg: 47, 'leaveDeg.sd': 0, leaveAtM: 0.27, leavePerM: 100, leaveMostDeg: 11, turnDeg: 30, 'turnDeg.sd': 0, flankPart: 0.5, endLossPart: 0 },
 };
 
@@ -156,15 +158,38 @@ test('needles: as many years as the tree keeps, the last one thin', () => {
     for (const a of [...t.branches, { nodes: t.stem, needles: t.needles }]) a.nodes.forEach((n, i) => expect(a.needles[i]!).toBe(i === 0 || ('died' in a && a.died !== undefined) ? 0 : needlePart(8 - n.year, 3)));
 });
 
-test('girth: at each node the wood is what the shoots above and the branches there add up to', () => {
+test('girth: at each node of a branch the wood is what the shoots above and the branches there add up to', () => {
     const t = grow(changed(CALM), { ...tree(1), age: 8 }), power = t.inputs['girth.fork']!, metre = (t.inputs['girth.metreM']! / 2) ** power;
-    const all = [{ nodes: t.stem }, ...t.branches];
-    for (const [i, a] of all.entries()) for (let k = 1; k < a.nodes.length - 1; k++) {
-        const here = t.branches.filter(b => b.parent === i - 1 && b.along > a.nodes[k - 1]!.along && b.along <= a.nodes[k]!.along);
+    for (const [i, a] of t.branches.entries()) for (let k = 1; k < a.nodes.length - 1; k++) {
+        const here = t.branches.filter(b => b.parent === i && b.along > a.nodes[k - 1]!.along && b.along <= a.nodes[k]!.along);
         const above = a.nodes[k + 1]!, need = above.radiusM ** power + metre * (above.along - a.nodes[k]!.along) + here.reduce((s, b) => s + b.nodes[0]!.radiusM ** power, 0);
         expect(a.nodes[k]!.radiusM / need ** (1 / power)).toBeCloseTo(1, 9);
     }
     for (const b of t.branches) expect(b.nodes[0]!.radiusM).toBeLessThan((b.parent < 0 ? t.stem : t.branches[b.parent]!.nodes).find(n => n.along >= b.along)!.radiusM);
+});
+
+test('the stem above breast height: at most its taper, never thinner than a limb there or above', () => {
+    const at = (along: number): StemNode => ({ year: along, p: [0, 0, along], along }), nodes = [0, 1, 2, 3, 4, 5].map(at), form = (m: number): number => 0.2 - 0.02 * m;
+    const sums = Float64Array.from([0.1, 0.1, 0.1, 0.1, 0.1, 0.01]), none = [0, 0, 0, 0, 0, 0], scale = 0.1 / form(1.3);
+    const radii = trunkRadii(nodes, sums, form, none);
+    expect([...radii].slice(0, 2)).toEqual([0.1, 0.1]);
+    for (const k of [2, 3, 4]) expect(radii[k]!).toBeCloseTo(scale * form(k), 12);
+    // the sum rules where it is the thinner of the two
+    expect(radii[5]!).toBe(0.01);
+    expect([...trunkRadii(nodes, sums, form, [0, 0, 0, 0.095, 0, 0])].slice(1, 4)).toEqual([0.1, 0.095, 0.095]);
+    // a tree that has not reached breast height has only the sum
+    expect(trunkRadii(nodes.slice(0, 2), sums.slice(0, 2), form, none)).toEqual(sums.slice(0, 2));
+});
+
+test('a stand pine holds the stem wood that Laasasenaho measured for its height and girth, within a tenth', () => {
+    const t = growAges(growth, { seed: 1, site: { curve: 'hagglund-1974-pine', index: 24 }, neighbours: [{ fromYear: 1, shade: 0.65 }] }, [70, 120]);
+    for (const { stem, heightM: h, dbhM } of t) {
+        const d = 100 * dbhM, wood = stem.reduce((s, n, i) => { const b = stem[i - 1]; return b ? s + Math.PI / 3 * (b.radiusM ** 2 + b.radiusM * n.radiusM + n.radiusM ** 2) * (n.along - b.along) : s; }, 0);
+        // La82's volume function, litres
+        const measured = 0.036089 * d ** 2.01395 * 0.99676 ** d * h ** 2.07025 * (h - 1.3) ** -1.07209 / 1000;
+        expect(wood / measured).toBeGreaterThan(0.9);
+        expect(wood / measured).toBeLessThan(1.1);
+    }
 });
 
 test('against Ku88\'s 8-year pines: each median lies within one standard deviation of the measured mean', () => {
@@ -178,6 +203,6 @@ test('against Ku88\'s 8-year pines: each median lies within one standard deviati
 });
 
 test('a run whose shoots multiply without end stops with a reason', () => {
-    const wild = changed({ 'vigour.power': 0, 'light.min': 0, 'buds.branchPart': 1, 'shoots.sidePart': 1 });
+    const wild = changed({ ...CALM, 'buds.branchPart': 1, 'shoots.sidePart': 1 });
     expect(() => grow(wild, { ...tree(1), age: 12 })).toThrow(String(MOST_SHOOTS));
 });

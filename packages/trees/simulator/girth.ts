@@ -2,8 +2,8 @@
 // docs/tree-architecture.md, "Radii come from a tip-to-base pipe pass".
 //
 // The stem and the side axes are counted in the same way, so a branch is as thick as what it carries. What has fallen is
-// counted as a scar where it sat. Below the crown the stem follows its taper instead, as thick at breast height as the
-// sum makes it there and as thick as the sum where the crown begins.
+// counted as a scar where it sat. Above breast height the stem is at most its taper, drawn through the sum there: see
+// `trunkRadii`.
 import type { Axis } from './branches';
 import { BREAST_M } from './site';
 import type { StemNode } from './stem';
@@ -38,13 +38,20 @@ export function forkRadii(axes: readonly Axis[], n: GirthNumbers, leaderTipM: nu
     return loads;
 }
 
-/** The stem's radius at each node: `sums` from where the crown begins and up, the taper `form` (a diameter by distance
- *  along the stem) below it. The taper passes through the sum at breast height, and its difference from the sum at the
- *  crown's beginning is spread evenly between the two. */
-export function trunkRadii(nodes: readonly StemNode[], sums: Float64Array, form: (alongM: number) => number, crown: number | undefined): Float64Array {
-    const from = crown === undefined ? 0 : nodes[crown]!.along, k = nodes.findIndex(n => n.along >= BREAST_M);
-    if (crown === undefined || k < 1 || from <= nodes[k]!.along) return sums;
-    const a = nodes[k - 1]!, t = (BREAST_M - a.along) / (nodes[k]!.along - a.along), breast = sums[k - 1]! + (sums[k]! - sums[k - 1]!) * t;
-    const scale = breast / form(BREAST_M), off = sums[crown]! / (scale * form(from));
-    return sums.map((sum, i) => { const { along } = nodes[i]!; return i >= crown ? sum : scale * form(along) * off ** Math.max(0, (along - BREAST_M) / (from - BREAST_M)); });
+/** The stem's radius at each node: what it carries (`sums`), but above breast height no more than the taper `form` (a
+ *  diameter by distance along the stem) drawn through the sum there. Under a short crown the sum alone makes a pole as
+ *  thick at the crown as at the ground. Where the taper rules, the limbs have more wood in section than the stem under
+ *  them, as measured in stands (Hu et al. 2020: 1.65 times at the crown's beginning). The stem is never thinner than the
+ *  thickest limb (`limbs`, by node) at or above a place. */
+export function trunkRadii(nodes: readonly StemNode[], sums: Float64Array, form: (alongM: number) => number, limbs: ArrayLike<number>): Float64Array {
+    const k = nodes.findIndex(n => n.along >= BREAST_M);
+    if (k < 1) return sums;
+    const a = nodes[k - 1]!, t = (BREAST_M - a.along) / (nodes[k]!.along - a.along), breast = sums[k - 1]! + (sums[k]! - sums[k - 1]!) * t, scale = breast / form(BREAST_M);
+    const radii = Float64Array.from(sums);
+    let least = 0;
+    for (let i = sums.length - 1; i >= k; i--) {
+        least = Math.max(least, limbs[i]!);
+        radii[i] = Math.min(sums[i]!, Math.max(least, scale * form(nodes[i]!.along)));
+    }
+    return radii;
 }

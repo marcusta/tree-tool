@@ -62,6 +62,7 @@ export const MECHANISMS = {
         'shoots.leastM': 'metres',
         'shoots.setDeg': 'degrees',
         'shoots.turnPart': 'part',
+        'shoots.liftDeg': 'degrees',
         'shoots.wanderDeg': 'degrees',
     },
     buds: {
@@ -83,6 +84,7 @@ export const MECHANISMS = {
     leaves: {
         'leaves.yearsKept': 'count',
         'leaves.areaPerM': 'perMetre',
+        'leaves.areaPerShoot': 'number',
     },
     girth: {
         'girth.fork': 'power',
@@ -98,7 +100,10 @@ export const MECHANISMS = {
     vigour: {
         'vigour.lambda': 'part',
         'vigour.power': 'power',
-        'vigour.reachM': 'metres',
+        'vigour.woodPerM': 'perMetre',
+        'vigour.gather': 'power',
+        'vigour.rivalPart': 'part',
+        'vigour.memoryYears': 'count',
     },
     shedding: {
         'shedding.yearsToDeath': 'count',

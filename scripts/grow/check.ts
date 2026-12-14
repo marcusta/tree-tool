@@ -23,6 +23,7 @@ const MEASURE: Record<string, (s: Summary) => number | undefined> = {
     crownToStand: s => s.measures.crownM === undefined || !s.measures.dbhCm ? undefined : s.measures.crownM / standCrownM(s.measures.dbhCm),
     liveCrownRatio: s => s.measures.liveCrownRatio,
     limbPart: s => s.measures.limbs ? s.measures.limbPart : undefined,
+    lowLimbPart: s => s.measures.lowLimbPart || undefined,
     sapwoodPart: s => s.measures.sapwoodPart,
 };
 /** Targets that nothing measures yet. */
@@ -62,9 +63,9 @@ export function report(p: Profile, grown: Partial<Record<StandName, Done[]>>, se
         });
         const ages = trees[0]?.ages.map(s => s.age) ?? [];
         ages.forEach((age, a) => {
-            const at = trees.map(t => t.ages[a]!);
+            const at = trees.map(t => t.ages[a]!), dbhs = at.flatMap(s => s.measures.dbhCm ?? []).sort((x, y) => x - y), dbhCm = dbhs.length ? quantile(dbhs, 0.5) : 0;
             for (const target of new Set([...Object.keys(p.targets), ...Object.keys(MEASURE)])) {
-                const t = p.targets[target]?.find(x => x.context === context), base = { target, context, age, ...(t ? { range: t.range } : {}), ...(t?.approved ? { approved: t.approved } : {}) };
+                const t = p.targets[target]?.find(x => x.context === context && (!x.dbhCm || dbhCm >= x.dbhCm[0] && dbhCm < x.dbhCm[1])), base = { target, context, age, ...(t ? { range: t.range } : {}), ...(t?.approved ? { approved: t.approved } : {}) };
                 const get = MEASURE[target];
                 if (!get) { out.rows.push({ ...base, trees: 0, verdict: 'not measured', why: LATER[target] ?? 'check has no measure of this name' }); continue; }
                 const xs = at.flatMap((s, k) => { const x = get(s); return x === undefined || !Number.isFinite(x) ? [] : [{ x, seed: seeds[k]! }]; }).sort((m, n) => m.x - n.x);

@@ -39,7 +39,10 @@ const FINE = 3;
 const LABEL_PX = 62, AXIS_PX = 76;
 
 /** Pine needles as strokes. These shape the picture only: the tree has no needle length until its leaves are built. */
-const NEEDLE = { lengthM: 0.05, thickM: 0.0012, leaveDeg: 45, everyM: 0.0025 };
+const NEEDLE = { lengthM: 0.05, thickM: 0.0012, leaveDeg: 45 };
+/** The area of the strokes over a shoot's one-sided needle area. Flat needles turned every way show half their area on
+ *  average, and strokes turned every way show pi/4 of theirs. */
+const SEEN_PART = 0.5 / (Math.PI / 4);
 const NEEDLE_RGB: Rgb = [0.27, 0.4, 0.21];
 
 /** A point in the picture's frame, metres: to the right, up the picture, towards the viewer. */
@@ -125,14 +128,14 @@ function rings(growth: GrowthSettings, { seed, tree }: SheetTree, see: (p: reado
 }
 
 /** The needles of one shoot, round it and forwards. `seen` turns a direction into the picture's frame as it does a point. */
-function needles(cell: Cell, from: readonly number[], to: readonly number[], part: number, see: (p: readonly number[]) => Seen): void {
+function needles(cell: Cell, from: readonly number[], to: readonly number[], areaM2: number, see: (p: readonly number[]) => Seen): void {
     const d = [0, 1, 2].map(c => to[c]! - from[c]!), long = Math.hypot(...d);
     if (long <= 0) return;
     const dir = d.map(x => x / long), low = Math.abs(dir[2]!) < 0.9 ? [0, 0, 1] : [1, 0, 0];
     const cross = (a: number[], b: number[]): number[] => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
     const s0 = cross(dir, low), sl = Math.hypot(...s0), side = s0.map(x => x / sl), top = cross(dir, side);
     // a stroke is at least a sample wide: far away there are fewer of them, so that the shoot stays as dense
-    const every = Math.max(NEEDLE.everyM, NEEDLE.everyM / NEEDLE.thickM / cell.scale) / part, count = Math.max(1, Math.round(long / every));
+    const count = Math.max(1, Math.round(SEEN_PART * areaM2 / (NEEDLE.lengthM * Math.max(NEEDLE.thickM, 1 / cell.scale))));
     for (let i = 0; i < count; i++) {
         const t = (i + 0.5) / count, at = i * 2.399963 + from[0]! * 50, fine = Math.abs(Math.sin(i * 12.9898 + from[1]! * 78.233)) , leave = (NEEDLE.leaveDeg + 20 * (fine - 0.5)) * Math.PI / 180, l = NEEDLE.lengthM * (0.8 + 0.4 * fine);
         const p = from.map((x, c) => x + d[c]! * t), q = p.map((x, c) => x + l * (dir[c]! * Math.cos(leave) + Math.sin(leave) * (side[c]! * Math.cos(at) + top[c]! * Math.sin(at))));
@@ -191,7 +194,7 @@ export function drawSheet(growth: GrowthSettings, trees: SheetTree[], view: Shee
             const p = axis.nodes[i - 1]!, q = axis.nodes[i]!;
             if (Math.max(p.p[2], q.p[2]) < fromM - reach || Math.min(p.p[2], q.p[2]) > toM + reach) continue;
             if (above || !axis.stem) cell.round(see(p.p), see(q.p), p.radiusM, q.radiusM, axis.colour);
-            if (leaves && axis.needles[i]! > 0) needles(cell, p.p, q.p, axis.needles[i]!, see);
+            if (leaves && axis.needles[i]! > 0) needles(cell, p.p, q.p, axis.needles[i]! * ((tree.inputs['leaves.areaPerShoot'] ?? 0) + (tree.inputs['leaves.areaPerM'] ?? 0) * (q.along - p.along)), see);
         }
         for (const stub of tree.stubs) {
             const k = Math.max(1, tree.stem.findIndex(n => n.along >= stub.along)), lo = tree.stem[k - 1]!, hi = tree.stem[k]!, t = (stub.along - lo.along) / (hi.along - lo.along);

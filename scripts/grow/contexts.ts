@@ -4,8 +4,9 @@ import type { TreeSettings } from '../../packages/trees/simulator/settings';
 /** Compass names as the settings count them: 0 along x, 90 along y. */
 export const SIDES: Record<string, number> = { east: 0, north: 90, west: 180, south: 270 };
 
-/** What a pine stand's whole canopy takes of the light (E). Chosen before the growth numbers were, and kept. */
-const SHADE = 0.85;
+/** What a pine stand's whole canopy takes of the light (E): a closed Scots pine stand has a projected leaf area index of
+ *  2 to 2.7, and 1 - exp(-0.5 * 2.3) is 0.68. */
+const SHADE = 0.65;
 /** The last year the neighbours of a released tree stand (E). */
 const RELEASED = 50;
 

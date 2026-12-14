@@ -827,6 +827,7 @@ Source keys:
 - P15 = [Pretzsch et al. 2015, tables 1, 2 and 4](https://academic.sun.ac.za/forestry/people/Bdt/2015%20Pretzsch%20et%20al%20Urban%20tree%20crowns%20UFUG%2014%283%29466-479.pdf)
 - FS15 = [Fellner & Sterba 2015](https://sektionertragskunde.nw-fva.de/2015/Beitrag_03.pdf)
 - Vo = [Vospernik, Monserud & Sterba 2010](https://pmc.ncbi.nlm.nih.gov/articles/PMC2987550/)
+- De = [Degenhardt, Wie viel Platz braucht ein Kiefernstamm?](https://www.waldwissen.net/assets/waldwirtschaft/waldbau/wachstum/lfe_waldwachstum_solitaerkiefern/download/lfe_waldwachstum_solitaerkiefern_original.pdf)
 - NV = [Niinemets & Valladares 2006, appendix A](https://esapubs.org/archive/mono/M076/020/appendix-A.htm)
 - HL = [Hagemeier & Leuschner 2019](https://www.mdpi.com/1999-4907/10/10/925)
 - Le13 = [Legner et al. 2013](https://www.nw-fva.de/fileadmin/nwfva/publikationen/pdf/legner_2013_low_light_acclimation_in2.pdf)
