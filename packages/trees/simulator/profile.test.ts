@@ -9,7 +9,7 @@ import { growFoot } from '../foot';
 import { DEFAULT_PARAMS, resolveParams, TreeRng } from '../generator';
 import { presetParams, SPECIES } from '../species';
 import { MECHANISMS } from './inputs';
-import { PRESET_PATHS, presetPart } from './presets';
+import { PRESET_PATHS, presetPart, type PresetMechanism } from './presets';
 import { loadProfile, overrideFault } from './profile';
 import { PROFILES, profile } from './profiles';
 
@@ -82,10 +82,9 @@ test('roots with only a range: each tree draws a whole number in it, all of them
     expect(footOf(params, 3)).toEqual(footOf(params, 3));
 });
 
-test('every input of a mechanism reaches a number the generator has', () => {
-    for (const [mechanism, inputs] of Object.entries(MECHANISMS)) {
-        const paths = PRESET_PATHS[mechanism as keyof typeof MECHANISMS];
-        expect(Object.keys(paths).sort()).toEqual(Object.keys(inputs).sort());
+test('every input of a mechanism the presets take reaches a number the generator has', () => {
+    for (const [mechanism, paths] of Object.entries(PRESET_PATHS)) {
+        expect(Object.keys(paths).sort()).toEqual(Object.keys(MECHANISMS[mechanism as PresetMechanism]).sort());
         for (const [group, key] of Object.values(paths)) expect(DEFAULT_PARAMS[group]).toHaveProperty(key);
     }
 });
@@ -94,7 +93,7 @@ test('a preset\'s own numbers lie within its profile\'s ranges', () => {
     const faults: string[] = [];
     for (const [id, sp] of Object.entries(SPECIES)) for (const [mechanism, presets] of Object.entries(sp.grown ?? {})) for (const preset of presets) {
         const params = presetParams(id, preset), { growth } = profile(sp.profile!);
-        for (const [name, [group, key]] of Object.entries(PRESET_PATHS[mechanism as keyof typeof MECHANISMS])) {
+        for (const [name, [group, key]] of Object.entries(PRESET_PATHS[mechanism as PresetMechanism])) {
             const fault = overrideFault(growth, name, (params[group] as unknown as Record<string, number>)[key]!);
             if (fault) faults.push(`${id}/${preset}: ${fault}`);
         }

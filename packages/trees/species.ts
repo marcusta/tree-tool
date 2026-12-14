@@ -2,8 +2,7 @@
 // with, the pictures the web editor shows, and its presets. A preset lies over the species' defaults, which lie
 // over the generator's.
 import { resolveParams, type DeepPartial, type TreeLodSpec, type TreeMaterials, type TreeParams } from './generator';
-import type { Mechanism } from './simulator/inputs';
-import { presetPart } from './simulator/presets';
+import { presetPart, type PresetMechanism } from './simulator/presets';
 import { profile } from './simulator/profiles';
 import file from './species.json';
 
@@ -58,7 +57,7 @@ export interface TreeSpecies {
     /** The profile with the species' sourced numbers (profiles/<profile>.json, checked by simulator/profile.ts). */
     profile?: string;
     /** Mechanism -> the presets that take its numbers from the profile. Their own numbers lie over it. */
-    grown?: Partial<Record<Mechanism, string[]>>;
+    grown?: Partial<Record<PresetMechanism, string[]>>;
     defaults: DeepPartial<TreeParams>;
     /** The species' own detail levels, nearest first, in place of the generator's: a bush whose branches hide in
      *  its needles needs thinner tubes than a tree. */
@@ -92,7 +91,7 @@ export function presetLods(sp: TreeSpecies, preset: string): TreeLodSpec[] | und
 
 /** What the species' profile gives a preset: the mechanisms that `grown` lists it under. */
 function profilePart(sp: TreeSpecies, preset: string): DeepPartial<TreeParams>[] {
-    const on = (Object.entries(sp.grown ?? {}) as [Mechanism, string[]][]).filter(([, presets]) => presets.includes(preset));
+    const on = (Object.entries(sp.grown ?? {}) as [PresetMechanism, string[]][]).filter(([, presets]) => presets.includes(preset));
     if (on.length && !sp.profile) throw Error(`${sp.name} grows '${preset}' from a profile and names none.`);
     return on.map(([mechanism]) => presetPart(profile(sp.profile!).growth, mechanism));
 }

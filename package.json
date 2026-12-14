@@ -14,6 +14,7 @@
         "test": "bun test packages --timeout 60000",
         "typecheck": "bun check && cd packages/trees && bun run build",
         "package": "bun scripts/package.ts",
+        "grow": "bun scripts/grow.ts",
         "engine": "bun scripts/engine.ts",
         "build:package": "cd packages/trees && bun run build",
         "lab:check": "bun scripts/lab-app/build.ts --check",

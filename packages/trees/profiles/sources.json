@@ -162,5 +162,17 @@
   "TGUK": {
     "title": "Tree Guide UK",
     "url": "https://www.treeguideuk.co.uk/crack-willow/"
+  },
+  "Hä74": {
+    "title": "Hägglund 1974, Site index curves for Scots pine in Sweden, read in the R package forester",
+    "url": "https://rdrr.io/github/Silviculturalist/forester/src/R/Hagglund_1974_Sweden_height_trajectories_Pine.R"
+  },
+  "La82": {
+    "title": "Laasasenaho 1982, Taper curve and volume functions for pine, spruce and birch, the volume function read in the R package forester",
+    "url": "https://rdrr.io/github/Silviculturalist/forester/src/R/Laasasenaho_1982_tree_volume_2_Finland.R"
+  },
+  "Mat23": {
+    "title": "Matisons et al. 2023, height increment of Scots pine in Finland, Estonia and Latvia",
+    "url": "https://www.mdpi.com/1999-4907/14/4/791"
   }
 }

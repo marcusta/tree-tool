@@ -496,13 +496,13 @@ d = a0 · D^a1 · a2^D · X^(b1·Z² + b2·ln(Z + 0.001) + b3·√Z + b4·e^Z + 
 
 where d is the inside-bark diameter at height h ([Kozak 2004](https://pubs.cif-ifc.org/doi/pdf/10.5558/tfc80507-4), "Model 88"; **[verified]** there, because the 1988 paper is paywalled). X is 1 at Z = p, so a0 · D^a1 · a2^D is the diameter at the inflection point.
 
-Kozak gives p as 0.1–0.3 depending on species, and a later review puts it at typically 20–25% of total height. The first pass's "default 0.2" is the default of an R package ([biometrics::kozak.fx](https://rdrr.io/cran/biometrics/man/kozak.fx.html)), not Kozak's **[corrected]**; Alberta and Manitoba use 0.225. No coefficients for Nordic species were found. Kozak's later Model 02 uses cube roots in X and p = 1.3/H, which puts the inflection point at breast height. A three-parameter version exists ([Lejeune et al. 2009](https://link.springer.com/article/10.1007/s10342-009-0300-8)).
+Kozak gives p as 0.1–0.3 depending on species, and a later review puts it at typically 20–25% of total height. The first pass's "default 0.2" is the default of an R package ([biometrics::kozak.fx](https://rdrr.io/cran/biometrics/man/kozak.fx.html)), not Kozak's **[corrected]**; Alberta and Manitoba use 0.225. No Kozak coefficients for Nordic species were found. Laasasenaho's 1982 study has taper curves for Finnish pine, spruce and birch, but their coefficients were not found in a readable source. Its volume function was ([La82](https://rdrr.io/github/Silviculturalist/forester/src/R/Laasasenaho_1982_tree_volume_2_Finland.R)). Kozak's later Model 02 uses cube roots in X and p = 1.3/H, which puts the inflection point at breast height. A three-parameter version exists ([Lejeune et al. 2009](https://link.springer.com/article/10.1007/s10342-009-0300-8)).
 
 The engine uses a reduced form for the stem below the crown base, or below the first major fork in decurrent species:
 
 d(Z) = a0 · DBH · X^(b(Z))
 
-where b(Z) is a designer curve, high near the base (neiloid flare) and about 1 higher up, and a0 makes d(Z_bh) = DBH. This reduced form is the engine's own (E). It keeps Kozak's X but not his fitted exponent. The taper profile is blended with the pipe pass over about 1 m so no radius step shows. Conifers keep the taper into the crown, because the monopodial stem continues.
+where b(Z) is a designer curve and a0 makes d(Z_bh) = DBH. An exponent of 1 over the whole stem gives a form factor of 0.30 (volume over basal area at breast height times height). Laasasenaho's volume function gives 0.43 to 0.55 for pines of 8 to 28 m. The simulator uses 0.45 at the ground, 0.40 at p = 0.225 and 1 at the tip (E, `packages/trees/simulator/stem.ts`). Over that height range its volume differs from the volume function by 2.0 % (root mean square), at most 3.5 %. This reduced form is the engine's own (E). It keeps Kozak's X but not his fitted exponent. The taper profile is blended with the pipe pass over about 1 m so no radius step shows. Conifers keep the taper into the crown, because the monopodial stem continues.
 
 Weber & Penn's flare term is a cheap alternative:
 
@@ -559,7 +559,7 @@ Cross-sections become elliptic with aspect 1 + k_ov · sin(inclination), k_ov �
 | `E_green`, `rhoGreen` | 6–10 GPa; 800–1000 kg/m³ | E (clear-wood S) |
 | `kSag`, `kGrav` | tune so mid-crown branches sag 5–20° | E |
 | `delta` (Leonardo) | 1.8–2.3 | S |
-| `kozak.p`, `kozak.b(Z)` | p = 0.1–0.3 by species, typically 0.2–0.25 | S (form, p range); coefficients E |
+| `kozak.p`, `kozak.b(Z)` | p = 0.1–0.3 by species, typically 0.2–0.25; b = 0.45 at the ground, 0.40 at p, 1 at the tip for Scots pine | S (form, p range); b is E, fitted to the pine volumes of La82 |
 
 ### Bark is a function of local diameter and relative height
 
@@ -843,6 +843,9 @@ Source keys:
 - vdB = [van den Berk](https://www.vdberk.co.uk/trees/salix-fragilis/)
 - HBRC = [HBRC](https://www.hbrc.govt.nz/environment/pest-control/pest-hub/pests/pest/186?group=24)
 - TGUK = [Tree Guide UK](https://www.treeguideuk.co.uk/crack-willow/)
+- Hä74 = [Hägglund 1974, Site index curves for Scots pine in Sweden, read in the R package forester](https://rdrr.io/github/Silviculturalist/forester/src/R/Hagglund_1974_Sweden_height_trajectories_Pine.R)
+- La82 = [Laasasenaho 1982, Taper curve and volume functions for pine, spruce and birch, the volume function read in the R package forester](https://rdrr.io/github/Silviculturalist/forester/src/R/Laasasenaho_1982_tree_volume_2_Finland.R)
+- Mat23 = [Matisons et al. 2023, height increment of Scots pine in Finland, Estonia and Latvia](https://www.mdpi.com/1999-4907/14/4/791)
 
 Larch and juniper rest on their atlas chapters, their shade scores and, for larch, crown fits. Neither has a sourced architecture model or branch numbers. Wych elm, sycamore, silver fir and yew appear in the preset and shade tables but have no sheet rows yet.
 
@@ -1010,7 +1013,7 @@ Every leaf field carries `{value | range | curve, src: "S:<key>" | "s:<key>" | "
   "deadwood": { "suppressedToDeath": {"value": 7, "src": "s:Mä99"}, "deadPersistence": ..., "stubLength": ..., "occlusionYears": 40, "cladoptosis": 0.0 },
   "reiteration": { "automaticThreshold": ..., "pEpicormic": {"base": ..., "suppressed": ..., "stage9": ...}, "relaysOnTopBreak": [1,3] },
   "mechanics": { "delta": 2.0, "uniformStress": false, "Egreen": 8e9, "rhoGreen": 900, "kSag": ..., "kGrav": ..., "ovality": 0.2, "rMin": 0.003 },
-  "stem": { "kozak": {"p": 0.2, "b": "curve"}, "flare": {"lobes": [4,7], "height": "0.3-0.5*DBH", "amp": 0.4}, "lean": {"max": 10} },
+  "stem": { "kozak": {"p": 0.2, "b": [0.45, 0.4, 1]}, "flare": {"lobes": [4,7], "height": "0.3-0.5*DBH", "amp": 0.4}, "lean": {"max": 10} },
   "bark": { "zones": [{"name": "plated", "d0": ..., "d1": ..., "half": "HT1(DBH)", "top": "HT2(DBH)", "src": "S:Wi21"}, {"name": "orange-flake"}], "materials": ["..."] },
   "foliage": { "type": "needle", "twigPrototypes": ["pine_tuft_A", "pine_tuft_B"], "LA_SA": {"value": 3400, "src": "S:PMC3851740"},
                "cohorts": [3,5], "LAD": {"beta": [3,2]}, "clumpingTarget": 0.55, "leafAngle": {"beta": [...]},
@@ -1064,7 +1067,7 @@ Twigs below about 2 cm become atlas-textured twig prototypes, instanced along su
 | Leaf angle distributions per species | card inclination Beta | Chianucci et al. 2018 Mendeley CSV; Pisek et al. 2013 (RLeafAngle) |
 | LAI for Norway maple, alder, aspen, rowan and pedunculate oak; STAR per species. Birch, sessile oak, ash, sycamore, hornbeam, lime and beech are now filled | card counts, clumping targets | Bréda 2003 table; Stenberg 1995/1999 STAR values |
 | Per-species Leonardo exponents, per-order length ratios | validation | Bentley et al. 2013 tables; Sone et al. 2009; Raumonen 2013 / Lau 2018 per-order data |
-| Taper and bark-transition coefficients (Kozak's form is verified; no Nordic coefficients, and the 1988 paper itself is paywalled). The 375-tree Scots pine bark-transition study is now read (Wilms et al. 2021, bark section); it covers dense German stands of 64–84 years only | stem and bark rules | Kozak 1988, Can. J. For. Res. 18:1363; Laasasenaho taper (Finland); Stängle 2016/2018 coefficients; Luke birch rough-bark models; pine bark-transition heights for open-grown, old and Nordic pines; bark thickness above breast height |
+| Taper and bark-transition coefficients (Kozak's form is verified; no Nordic coefficients, and the 1988 paper itself is paywalled; Laasasenaho's pine volume function is read, his taper coefficients are not). The 375-tree Scots pine bark-transition study is now read (Wilms et al. 2021, bark section); it covers dense German stands of 64–84 years only | stem and bark rules | Kozak 1988, Can. J. For. Res. 18:1363; Laasasenaho taper (Finland); Stängle 2016/2018 coefficients; Luke birch rough-bark models; pine bark-transition heights for open-grown, old and Nordic pines; bark thickness above breast height |
 | Root flare and root counts | flare lobes | Coutts 1983; Coutts, Nielsen & Nicoll 1999; Danjon; Silva Fennica root-plate appendix |
 | Junction geometry (collar size, included bark) | weld parameters | Shigo, *A New Tree Biology*; Mattheck, *Body Language of Trees* |
 | Ages per Raimbault/ARCHI stage for oak and beech; lime has only two data points (Campanella) | `stageAges` | Drénou ARCHI keys (INRAE HAL blocked here); Raimbault & Tanguy 1993 |

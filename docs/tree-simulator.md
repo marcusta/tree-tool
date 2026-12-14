@@ -71,7 +71,7 @@ to the section of the report it follows.
 | Mechanism | Rule | Report section | Today |
 |---|---|---|---|
 | Root foot | lobes that run from the stem into the roots | Trunk taper and flare | built, `foot.ts` |
-| Stem | yearly leader shoot, the stem's form below the crown, lean | Trunk taper and flare; Life stages | set by preset numbers |
+| Stem | yearly leader shoot, the stem's form below the crown, lean | Trunk taper and flare; Life stages | built, `simulator/stem.ts`, with provisional girth; the presets do not use it yet |
 | Shoots | shoot length by branch order and age, second flush in a summer | Growth units, preformation and polycyclism | partly, pine only |
 | Buds | where side buds sit, how many break, what the shoot's end does (goes on, dies, flowers) | Where laterals form; Phyllotaxis and the shoot end | partly, pine only |
 | Light | a grid of shadow, light per bud, neighbours as shadow | The self-organising loop | partly, no neighbours |
@@ -108,7 +108,8 @@ to the section of the report it follows.
    and take the Δ-th root. The report gives 1.8 to 2.3 for Δ (S). When a branch detaches, transfer its contribution
    once to the parent's scar term. Never count both the branch and its scar. Below the crown use the report's
    reduced Kozak taper (E), anchored at breast height (1.3 m) and blended into the fork radii at the crown base.
-   No Nordic coefficients are available. Use the fork radii alone until the tree reaches breast height or if the
+   The pine's exponents are fitted to Laasasenaho's volume function (E), since no Nordic taper coefficients are
+   available. Use the fork radii alone until the tree reaches breast height or if the
    crown starts below it.
 6. **Sag.** Sum the moments of attached wood and foliage about each joint. Compute elastic bending from the unloaded
    shape. Applying the same load twice must not double the bend. Only the correction towards the set angle changes
@@ -316,6 +317,9 @@ bun run grow -- recipe pine/edge-south
 bun run grow -- sheet pine/edge-south --count 12
 ```
 
+`try` and `sheet` run since part 2, with the stem's measures. `scripts/grow.ts` lists their options. `recipe` and `check`
+come with part 4.
+
 - **`try`** uses the same trial seeds for each setting and writes one row per tree to `out/grow/<name>/trees.csv`.
   Record the resolved inputs, seed, profile and simulator versions. Compare paired changes as well as medians and spread.
 - **`recipe`** grows a saved recipe and prints how many of the trees hit what it promises.
@@ -404,7 +408,9 @@ look for. Estimates are enough to start building, since a better number only cha
 |---|---|---|
 | Branch numbers, girths and death in Scots pine, beyond the few values in the report | the whorls | Mäkinen & Colin 1998 and 1999, Can. J. For. Res. The report rates these and Hasenauer as the papers most worth fetching |
 | Crown radius of trees grown in the open | targets for open ground | Hasenauer 1997, behind a paywall |
-| Height over age on Swedish sites | the leader's shoot, an input for every species | site-index curves from Skogforsk and SLU |
+| Height over age on Swedish sites, species other than pine | the leader's shoot, an input for every species | site-index curves from Skogforsk and SLU. The pine has Hägglund's from 1974, for stands up to 120 years at breast height |
+| Height, stem diameter and lean of open-grown Scots pines by age | the girth until part 3, the lean, trees older than 120 years | measured park and pasture trees |
+| Stem diameters along Nordic pines | the taper | the taper coefficients in Laasasenaho 1982 |
 | Length and girth of branches by order | whether the crown is dense enough | scanned trees, below |
 | Needles on a shoot | leaf area per card | [27 pine and spruce shoots in 3D](https://data.mendeley.com/datasets/h39f9t7fjg/2), CC BY 4.0 |
 

@@ -9,6 +9,9 @@ const UNITS = {
     /** Stem diameters at breast height. */
     diameters: { min: 0, max: 5, whole: false },
     metres: { min: 0, max: 100, whole: false },
+    degrees: { min: 0, max: 180, whole: false },
+    /** The power a curve is raised to. */
+    power: { min: 0, max: 5, whole: false },
 } as const;
 
 export type Unit = keyof typeof UNITS;
@@ -16,7 +19,7 @@ export interface Limits { min: number; max: number; whole: boolean }
 export const unitLimits = (unit: Unit): Limits => UNITS[unit];
 
 /** Mechanism -> input -> unit. An input's name is `<mechanism>.<name>`; a name that ends in M is in metres, in Dbh in
- *  stem diameters. What each number does: FootParams in foot.ts. */
+ *  stem diameters, in Deg in degrees. What each number does: FootParams in foot.ts, StemNumbers in stem.ts. */
 export const MECHANISMS = {
     foot: {
         'foot.lobes': 'count',
@@ -32,6 +35,20 @@ export const MECHANISMS = {
         'foot.ribs': 'part',
         'foot.fluting': 'part',
         'foot.sinkM': 'metres',
+    },
+    stem: {
+        'stem.yearSpread': 'part',
+        'stem.yearMemory': 'part',
+        'stem.girthPart': 'part',
+        'stem.taperBend': 'part',
+        'stem.taperButt': 'power',
+        'stem.taperMid': 'power',
+        'stem.taperTop': 'power',
+        'stem.tipM': 'metres',
+        'stem.leanMaxDeg': 'degrees',
+        'stem.leanPart': 'part',
+        'stem.turnPart': 'part',
+        'stem.wanderDeg': 'degrees',
     },
 } as const satisfies Record<string, Record<string, Unit>>;
 

@@ -20,8 +20,10 @@
 
 import { footCorner, footLight, footRadius, footRingsM, growFoot, type Foot, type FootParams } from './foot';
 import { mountNeedles, type Shoot } from './needles';
+import { TreeRng } from './rng';
 import { DEFAULT_WHORLED, growWhorled, type WhorledCrown, type WhorledParams } from './whorled';
 
+export { TreeRng };
 export type V3 = [number, number, number];
 
 export interface TreeSprite {
@@ -559,26 +561,6 @@ const unit = (a: V3): V3 => { const n = length(a); return n > 1e-9 ? mul(a, 1 / 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 const mix3 = (a: V3, b: V3, t: number): V3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 const rad = (deg: number): number => deg * Math.PI / 180;
-
-/** Seeded (mulberry32): the same seed always gives the same tree. */
-export class TreeRng {
-    private state: number;
-    constructor(seed: number) { this.state = (seed >>> 0) || 1; }
-    next(): number {
-        let t = (this.state += 0x6d2b79f5);
-        t = Math.imul(t ^ (t >>> 15), t | 1);
-        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    }
-    uniform(a: number, b: number): number { return a + (b - a) * this.next(); }
-    normal(sd = 1): number {
-        const u = Math.max(this.next(), 1e-12), v = this.next();
-        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v) * sd;
-    }
-    normal3(sd = 1): V3 { return [this.normal(sd), this.normal(sd), this.normal(sd)]; }
-    pick<T>(list: T[]): T { return list[Math.min(list.length - 1, Math.floor(this.next() * list.length))]!; }
-    seed(): number { return Math.floor(this.next() * 4294967296); }
-}
 
 // ---- skeleton ------------------------------------------------------------------------------------
 
