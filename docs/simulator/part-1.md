@@ -1,5 +1,7 @@
 # Part 1: the foot
 
+Marcus approved this part on 14 December 2026.
+
 Branch `simulator/part-1`. Astra finished the photo comparison below. Marcus decides when Claude takes the review.
 
 ## Claude's baseline
@@ -111,7 +113,7 @@ its trees change. Which pine presets golf-map uses is not checked.
 
 I would drop 1.5 to 1.9 as a requirement for Scots pine. A tree with exposed roots can look that wide.
 On grass the stem can stay nearly straight down to the last visible bark. I used **1.15 to 1.45** as a
-provisional visual target for open ground. The endpoints are estimates (E). No target has approval.
+provisional visual target for open ground. The endpoints are estimates (E).
 
 | Photograph | What to compare |
 |---|---|
@@ -171,7 +173,7 @@ and pass its `foot` to `footWidth`. The median averages the two middle widths.
   lobes. The width table describes the continuous surface before mesh reduction.
 - These level-ground views need no new growth rule. The presets do not model a root following a rock.
   The tests still exercise optional surface roots with `roots: 0.8`.
-- Marcus's approval remains open. No golf-map builds were run.
+- No golf-map builds were run.
 
 ## Claude's review
 
@@ -185,7 +187,7 @@ presets and for no other species. The foot widths of `full` and `young` match th
 - The correction does not reach `young`. Its stem has relief, so it takes the other path through `tube`, and its
   largest error is 18 degrees (16 before). The pictures show no fold there. Part 6 rebuilds the bark for simulated trees.
 - The detail map's U still follows the column number on every stem.
-- The width target 1.15-1.45 is an estimate (E) and stays unapproved until Marcus approves it.
+- The width target 1.15-1.45 is an estimate (E). Marcus approved it as the pass limit on 14 December 2026.
 
 ### Stubs on the lower stem
 
