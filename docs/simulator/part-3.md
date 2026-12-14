@@ -1,7 +1,8 @@
 # Part 3: whorls and buds
 
-Branch `simulator/part-3`. Claude's baseline, Astra's comparison and Claude's review are done. Marcus has not judged the
-whorls.
+Marcus approved this part on 14 December 2026.
+
+Branch `simulator/part-3`. Claude's baseline, Astra's comparison and Claude's review are done.
 
 ## Claude's baseline
 
