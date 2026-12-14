@@ -28,6 +28,8 @@
       "upperBark": {"set": "upper", "tileM": 0.7, "shade": 0.5, "shadeM": 3.5},
       "leafSkyReflection": 0,
       "leafOneNormal": true,
+      "profile": "pinus-sylvestris",
+      "grown": {"foot": ["young", "full"]},
       "defaults": {},
       "presetLods": [{
         "presets": ["young"],
@@ -48,7 +50,7 @@
         "young": {
           "heightM": 7, "trunkRadiusM": 0.155, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.22, "stubs": 0, "stemTipRadiusM": 0.012,
           "foot": {"lobes": 5, "heightDbh": 0.6, "amount": 0.55, "swell": 0.08, "toe": 0.5, "roots": 0.8, "uneven": 0.8, "ribs": 0.06, "variation": 0.5, "sinkM": 0.2},
-          "flare": {"irregular": 0.06, "fluting": 0.4},
+          "flare": {"irregular": 0.06, "fluting": 0.4, "rootExposure": 0},
           "stemTaper": {"amount": 0.95, "power": 0.9, "butt": 0.12},
           "stemRelief": {"amountM": 0.005, "sizeM": 0.12, "toM": 2.5},
           "crownRadiusM": 1.9,
@@ -58,9 +60,7 @@
         "full": {
           "stubs": 0, "crownRadiusM": 5.2,
           "whorled": {"years": 70},
-          "needles": {"sizeM": 1.25, "upward": 0.12, "scatter": 0.5, "shootM": 3, "shootStepM": 0.07, "shootPart": 1, "foldDeg": 40, "upLit": 0.5, "dry": 0.5},
-          "foot": {"lobes": 4, "heightDbh": 0.45, "amount": 0.33, "swell": 0.02, "toe": 0.2, "ribs": 0, "variation": 0.3, "sinkM": 0.12},
-          "flare": {"rootExposure": 0.15}
+          "needles": {"sizeM": 1.25, "upward": 0.12, "scatter": 0.5, "shootM": 3, "shootStepM": 0.07, "shootPart": 1, "foldDeg": 40, "upLit": 0.5, "dry": 0.5}
         },
         "veteran-slope": {
           "heightM": 19, "trunkRadiusM": 0.55, "leanDeg": 1, "wobbleM": 0.19, "crownRadiusM": 9.5,

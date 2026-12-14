@@ -1,0 +1,45 @@
+// The inputs each mechanism reads, with their units. A mechanism enters this list when its code is built, and a
+// profile can then enable it. The unit sets the widest limits a number can have; a species' own range lies inside them.
+
+/** Units: the least and the greatest number that makes sense in each, and whether it is a whole number. */
+const UNITS = {
+    count: { min: 1, max: 100, whole: true },
+    /** A part of a whole, 0 to 1. */
+    part: { min: 0, max: 1, whole: false },
+    /** Stem diameters at breast height. */
+    diameters: { min: 0, max: 5, whole: false },
+    metres: { min: 0, max: 100, whole: false },
+} as const;
+
+export type Unit = keyof typeof UNITS;
+export interface Limits { min: number; max: number; whole: boolean }
+export const unitLimits = (unit: Unit): Limits => UNITS[unit];
+
+/** Mechanism -> input -> unit. An input's name is `<mechanism>.<name>`; a name that ends in M is in metres, in Dbh in
+ *  stem diameters. What each number does: FootParams in foot.ts. */
+export const MECHANISMS = {
+    foot: {
+        'foot.lobes': 'count',
+        'foot.heightDbh': 'diameters',
+        'foot.amount': 'part',
+        'foot.swell': 'part',
+        'foot.toe': 'part',
+        'foot.toeHeightDbh': 'diameters',
+        'foot.roots': 'part',
+        'foot.exposure': 'part',
+        'foot.uneven': 'part',
+        'foot.variation': 'part',
+        'foot.ribs': 'part',
+        'foot.fluting': 'part',
+        'foot.sinkM': 'metres',
+    },
+} as const satisfies Record<string, Record<string, Unit>>;
+
+export type Mechanism = keyof typeof MECHANISMS;
+export const isMechanism = (name: string): name is Mechanism => Object.hasOwn(MECHANISMS, name);
+
+/** An input's unit, or undefined when no mechanism has an input of that name. */
+export function unitOf(input: string): Unit | undefined {
+    for (const inputs of Object.values(MECHANISMS) as Record<string, Unit>[]) if (Object.hasOwn(inputs, input)) return inputs[input];
+    return undefined;
+}

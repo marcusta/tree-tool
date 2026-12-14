@@ -8,6 +8,6 @@
         "rootDir": ".",
         "types": []
     },
-    "include": ["*.ts", "export/**/*.ts"],
-    "exclude": ["*.test.ts", "export/**/*.test.ts", "build.ts", "dist"]
+    "include": ["*.ts", "export/**/*.ts", "simulator/**/*.ts"],
+    "exclude": ["*.test.ts", "export/**/*.test.ts", "simulator/**/*.test.ts", "build.ts", "dist"]
 }

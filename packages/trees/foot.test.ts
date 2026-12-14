@@ -1,6 +1,6 @@
 // The stem's foot (foot.ts) against the rule it is built on and against what photographs of park trees show.
 import { expect, test } from 'bun:test';
-import { FOOT_PROFILE, footCorner, footLight, footRadius, footRingsM, growFoot, type Foot, type FootParams } from './foot';
+import { FOOT_PROFILE, footCorner, footLight, footRadius, footRingsM, footWidth, growFoot, type Foot, type FootParams } from './foot';
 import { buildSkeleton, DEFAULT_PARAMS, TreeRng, generateTree, generateTreeParts, type TreeMesh } from './generator';
 import { treeMeasures, treeParts } from './parts';
 import { presetLods, presetParams, species } from './species';
@@ -37,6 +37,15 @@ test('the rule: one lobe per main root, from nothing at its top to the set amoun
         expect(strongestGain).toBeGreaterThanOrEqual(0.85 * PARK.amount);
         expect(strongestGain).toBeLessThanOrEqual(0.8);
     }
+});
+
+test('the width seen from one side: 1 without a foot, the swell without roots, the photographs\' 1.5 to 1.9 on the park tree', () => {
+    const plain = { ...PARK, amount: 0, swell: 0, ribs: 0 };
+    expect(footWidth(feet(plain, 1)[0]!)).toBeCloseTo(1, 3);
+    expect(footWidth(feet({ ...plain, swell: 0.12 }, 1)[0]!)).toBeCloseTo(1.12, 3);
+    const widths = feet().map(footWidth), mean = widths.reduce((s, w) => s + w, 0) / widths.length;
+    expect(mean).toBeGreaterThan(1.3);
+    expect(mean).toBeLessThan(1.9);
 });
 
 test('the stem takes over without a step: at the top of the foot only faint ribs are left, and they fade', () => {

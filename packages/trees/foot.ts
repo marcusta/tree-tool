@@ -18,6 +18,8 @@
 export interface FootParams {
     /** Roots with a buttress, one lobe each. 0 = no foot of this kind (TreeParams.flare shapes the foot, as before). */
     lobes: number;
+    /** Above `lobes`: each tree draws its own number of roots, from `lobes` to this. 0 or unset = always `lobes`. */
+    lobesMax?: number;
     /** The height where the tallest buttress leaves the stem, in stem diameters at breast height. */
     heightDbh: number;
     /** What the strongest root adds to the radius at the ground line, as a part of the radius there. */
@@ -97,7 +99,9 @@ const bump = (d: number, w: number): number => { const x = Math.abs(d) / w; retu
 
 /** The foot of one tree. `rand` gives numbers in 0..1 (the tree's own stream for its foot). */
 export function growFoot(p: FootParams, dbhM: number, rand: () => number, fluting = 0, exposure = 0): Foot {
-    const n = Math.max(2, Math.round(p.lobes)), u = Math.max(0, Math.min(1, p.uneven));
+    const least = Math.round(p.lobes), most = Math.round(p.lobesMax ?? 0);
+    // no draw without a range, so that a fixed number of roots leaves the stream as it was
+    const n = Math.max(2, most > least ? least + Math.floor(rand() * (most - least + 1)) : least), u = Math.max(0, Math.min(1, p.uneven));
     const first = rand() * TAU, spacing = TAU / n;
     const az = Array.from({ length: n }, (_, j) => first + (j + (rand() - 0.5) * 0.44 * u) * spacing);
     // one or two big roots and smaller ones: one is the strongest, one strong, the rest weaker, dealt out round the
@@ -218,6 +222,18 @@ export function footRadius(foot: Foot, az: number, hM: number, lobes = 1): numbe
         for (let i = 0; i < steps; i++) mean += rootsAt(foot, i * TAU / steps, hM).here / steps;
     }
     return swellAt(foot, hM) * (1 + (lobes > 0 ? lobes * rootsAt(foot, az, hM).here : 0) + (1 - lobes) * mean);
+}
+
+/** The foot's width at the ground line as a multiple of the stem's just above the foot: the width seen from one side,
+ *  as in a photograph, averaged over every side. */
+export function footWidth(foot: Foot): number {
+    const steps = 180, ring = Array.from({ length: steps }, (_, i) => footRadius(foot, i * TAU / steps, 0));
+    let sum = 0;
+    for (let view = 0; view < steps; view++) {
+        const across = ring.map((r, i) => r * Math.cos((i - view) * TAU / steps));
+        sum += (Math.max(...across) - Math.min(...across)) / 2;
+    }
+    return sum / steps;
 }
 
 /** The sky light a point of the foot keeps, 0..1: the hollows beside tall roots lose most of it. */

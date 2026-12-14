@@ -68,6 +68,9 @@
         "!*.test.ts",
         "!build.ts",
         "species.json",
+        "profiles",
+        "simulator",
+        "!simulator/*.test.ts",
         "export",
         "atlas",
         "shaders"

@@ -1,0 +1,166 @@
+{
+  "Pf": {
+    "title": "Pfisterer 2000",
+    "url": "https://www.arboritecture.org/pdf/pfisterer/modern-models-in-tree-architecture-as-a-helpful-tool-for-natural-pruning-pfisterer-2000.pdf"
+  },
+  "Mi": {
+    "title": "Millet et al. 1999",
+    "url": "https://www.arboritecture.org/pdf_uploads/millet/relationship-between-architecture-and-successional-status-of-trees-in-the-temperate-deciduous-forest--millet-bouchard-and-edelin-1999.pdf"
+  },
+  "B&C": {
+    "title": "Barthélémy & Caraglio 2007",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2802949"
+  },
+  "Ni": {
+    "title": "Nicolini 2000",
+    "url": "https://acnpsearch.tweb-dev.unibo.it/singlejournalindex/69974025"
+  },
+  "MT": {
+    "title": "Minamino & Tateno 2014",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3979699"
+  },
+  "Mä97": {
+    "title": "Mäkelä et al. 1997",
+    "url": "https://silvafennica.fi/pdf/5632"
+  },
+  "Mä99": {
+    "title": "Mäkinen 1999",
+    "url": "https://jukuri.luke.fi/items/9a747e86-bcff-43a0-b388-a0bf8a327b39/full"
+  },
+  "MC99": {
+    "title": "Mäkinen & Colin 1999",
+    "url": "https://agris.fao.org/search/en/records/65dee3f8b766d82b18fecc75"
+  },
+  "MäT": {
+    "title": "Mäkinen thinning study",
+    "url": "https://www.researchgate.net/publication/248427711_Evaluation_of_models_for_branch_characteristics_of_Scots_pine_in_Finland"
+  },
+  "BR19": {
+    "title": "BioResources 2019",
+    "url": "https://bioresources.cnr.ncsu.edu/resources/crown-architecture-and-structural-development-of-young-norway-spruce-trees-picea-abies-karst-a-basis-for-more-realistic-growth-modelling/"
+  },
+  "Fr": {
+    "title": "Franceschi et al. 2022",
+    "url": "https://www.mdpi.com/1999-4907/13/5/748/html"
+  },
+  "Da": {
+    "title": "Dahlhausen et al. 2016",
+    "url": "https://www.mdpi.com/1999-4907/7/6/111"
+  },
+  "P19": {
+    "title": "Pretzsch 2019, supplementary table S1",
+    "url": "https://www.mdpi.com/1999-4907/10/9/810/s1"
+  },
+  "P15": {
+    "title": "Pretzsch et al. 2015, tables 1, 2 and 4",
+    "url": "https://academic.sun.ac.za/forestry/people/Bdt/2015%20Pretzsch%20et%20al%20Urban%20tree%20crowns%20UFUG%2014%283%29466-479.pdf"
+  },
+  "FS15": {
+    "title": "Fellner & Sterba 2015",
+    "url": "https://sektionertragskunde.nw-fva.de/2015/Beitrag_03.pdf"
+  },
+  "Vo": {
+    "title": "Vospernik, Monserud & Sterba 2010",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2987550/"
+  },
+  "NV": {
+    "title": "Niinemets & Valladares 2006, appendix A",
+    "url": "https://esapubs.org/archive/mono/M076/020/appendix-A.htm"
+  },
+  "HL": {
+    "title": "Hagemeier & Leuschner 2019",
+    "url": "https://www.mdpi.com/1999-4907/10/10/925"
+  },
+  "Le13": {
+    "title": "Legner et al. 2013",
+    "url": "https://www.nw-fva.de/fileadmin/nwfva/publikationen/pdf/legner_2013_low_light_acclimation_in2.pdf"
+  },
+  "Syd": {
+    "title": "Sydorenko et al. 2019",
+    "url": "http://forestry-forestmelioration.org.ua/index.php/journal/article/view/242"
+  },
+  "Wi21": {
+    "title": "Wilms et al. 2021",
+    "url": "https://www.mdpi.com/1999-4907/12/10/1386"
+  },
+  "Cl": {
+    "title": "Claessens",
+    "url": "https://orbi.uliege.be/bitstream/2268/3335/1/PST_08_008.pdf"
+  },
+  "Ca": {
+    "title": "Campanella et al.",
+    "url": "https://orbi.uliege.be/bitstream/2268/21981/1/Naissance%20et%20renaissance%20de%20v%c3%a9t%c3%a9rans.pdf"
+  },
+  "NE": {
+    "title": "Natural England",
+    "url": "https://publications.naturalengland.org.uk/file/115008"
+  },
+  "Bean": {
+    "title": "Trees and Shrubs Online, Q. robur",
+    "url": "https://www.treesandshrubsonline.org/articles/quercus/quercus-robur/"
+  },
+  "TSO": {
+    "title": "Trees and Shrubs Online, T. × europaea",
+    "url": "https://www.treesandshrubsonline.org/articles/tilia/tilia-x-europaea/"
+  },
+  "JRC": {
+    "title": "European Atlas of Forest Tree Species",
+    "chapters": {
+      "pine": "https://forest.jrc.ec.europa.eu/media/atlas/Pinus_sylvestris.pdf",
+      "spruce": "https://forest.jrc.ec.europa.eu/media/atlas/Picea_abies.pdf",
+      "aspen": "https://forest.jrc.ec.europa.eu/media/atlas/Populus_tremula.pdf",
+      "rowan": "https://forest.jrc.ec.europa.eu/media/atlas/Sorbus_aucuparia.pdf",
+      "beech": "https://forest.jrc.ec.europa.eu/media/atlas/Fagus_sylvatica.pdf",
+      "ash": "https://forest.jrc.ec.europa.eu/media/atlas/Fraxinus_excelsior.pdf",
+      "maple": "https://forest.jrc.ec.europa.eu/media/atlas/Acer_platanoides.pdf",
+      "lime": "https://ilvo.vlaanderen.be/uploads/documents/European_Atlas_of_Forest_Tree_Species_Winterlinde-Zomerlinde.pdf",
+      "silver birch": "https://forest.jrc.ec.europa.eu/en/european-atlas/qr-trees/silver-birch",
+      "birches": "https://forest.jrc.ec.europa.eu/media/atlas/Betula_spp.pdf",
+      "oaks": "https://forest.jrc.ec.europa.eu/media/atlas/Quercus_robur_petraea.pdf",
+      "alder": "https://forest.jrc.ec.europa.eu/media/atlas/Alnus_glutinosa.pdf",
+      "goat willow": "https://forest.jrc.ec.europa.eu/media/atlas/Salix_caprea.pdf",
+      "larch": "https://forest.jrc.ec.europa.eu/media/atlas/Larix_decidua.pdf",
+      "juniper": "https://forest.jrc.ec.europa.eu/media/atlas/Juniperus_communis.pdf"
+    }
+  },
+  "Portland": {
+    "title": "Portland birch sheet",
+    "url": "https://www.portland.gov/trees/get-involved/documents/betula-birches/download"
+  },
+  "Teagasc": {
+    "title": "Teagasc",
+    "url": "https://teagasc.ie/?p=128258"
+  },
+  "FNA": {
+    "title": "Flora of North America",
+    "url": "https://floranorthamerica.org/Betula"
+  },
+  "WT": {
+    "title": "Woodland Trust",
+    "url": "https://woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/downy-birch/"
+  },
+  "IFAS": {
+    "title": "UF IFAS",
+    "url": "https://ask.ifas.ufl.edu/publication/ST070"
+  },
+  "USDA": {
+    "title": "USDA Silvics",
+    "url": "https://research.fs.usda.gov/silvics/european-alder"
+  },
+  "Wiki": {
+    "title": "Wikipedia, Common alder",
+    "url": "https://en.wikipedia.com/wiki/Common_alder"
+  },
+  "vdB": {
+    "title": "van den Berk",
+    "url": "https://www.vdberk.co.uk/trees/salix-fragilis/"
+  },
+  "HBRC": {
+    "title": "HBRC",
+    "url": "https://www.hbrc.govt.nz/environment/pest-control/pest-hub/pests/pest/186?group=24"
+  },
+  "TGUK": {
+    "title": "Tree Guide UK",
+    "url": "https://www.treeguideuk.co.uk/crack-willow/"
+  }
+}

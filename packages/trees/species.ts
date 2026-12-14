@@ -2,6 +2,9 @@
 // with, the pictures the web editor shows, and its presets. A preset lies over the species' defaults, which lie
 // over the generator's.
 import { resolveParams, type DeepPartial, type TreeLodSpec, type TreeMaterials, type TreeParams } from './generator';
+import type { Mechanism } from './simulator/inputs';
+import { presetPart } from './simulator/presets';
+import { profile } from './simulator/profiles';
 import file from './species.json';
 
 export interface UnityMaterialSpec {
@@ -52,6 +55,10 @@ export interface TreeSpecies {
     /** Likewise the wood above the lower bark, the branches with it, in place of the trunk picture: darkest where it
      *  takes over (`shade`: the share of its colour left there) and its own colour shadeM metres further up. */
     upperBark?: { set: string; tileM: number; shade: number; shadeM: number };
+    /** The profile with the species' sourced numbers (profiles/<profile>.json, checked by simulator/profile.ts). */
+    profile?: string;
+    /** Mechanism -> the presets that take its numbers from the profile. Their own numbers lie over it. */
+    grown?: Partial<Record<Mechanism, string[]>>;
     defaults: DeepPartial<TreeParams>;
     /** The species' own detail levels, nearest first, in place of the generator's: a bush whose branches hide in
      *  its needles needs thinner tubes than a tree. */
@@ -83,9 +90,18 @@ export function presetLods(sp: TreeSpecies, preset: string): TreeLodSpec[] | und
     return sp.presetLods?.find(group => group.presets.includes(preset))?.levels ?? sp.lods;
 }
 
+/** What the species' profile gives a preset: the mechanisms that `grown` lists it under. */
+function profilePart(sp: TreeSpecies, preset: string): DeepPartial<TreeParams>[] {
+    const on = (Object.entries(sp.grown ?? {}) as [Mechanism, string[]][]).filter(([, presets]) => presets.includes(preset));
+    if (on.length && !sp.profile) throw Error(`${sp.name} grows '${preset}' from a profile and names none.`);
+    return on.map(([mechanism]) => presetPart(profile(sp.profile!).growth, mechanism));
+}
+
+/** A preset's numbers over its profile's, those over the species' defaults, and those over the generator's. */
 export function presetParams(speciesId: string, preset: string): TreeParams {
     const sp = species(speciesId);
     const over = sp.presets[preset];
     if (!over) throw Error(`${sp.name} has no preset '${preset}' (${Object.keys(sp.presets).join(', ')})`);
-    return withGuideBase(resolveParams(over, resolveParams(sp.defaults)));
+    const base = profilePart(sp, preset).reduce<TreeParams>((params, part) => resolveParams(part, params), resolveParams(sp.defaults));
+    return withGuideBase(resolveParams(over, base));
 }
