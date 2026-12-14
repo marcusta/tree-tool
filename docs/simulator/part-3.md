@@ -1,6 +1,6 @@
 # Part 3: whorls and buds
 
-Branch `simulator/part-3`. Claude's baseline is done. Astra has the turn.
+Branch `simulator/part-3`. Astra's comparison is ready for review. Marcus decides when the turn passes.
 
 ## Claude's baseline
 
@@ -65,19 +65,7 @@ The pictures land in `out/grow/<name>/sheet.png`. The copies below are JPEG, to 
 tree, `--above` looks straight down, `--no-needles` draws wood only and `--bare` grows the stem alone. The other options
 are part 2's. Needle length, thickness and spacing are constants in `sheet.ts`, not numbers of the profile.
 
-Ages 6, 9, 12 and 16 years, seeds 1 to 3:
-
-![Young pines at four ages](part-3/ages.jpg)
-
-Whorls between 1.4 and 2.6 m at 14 years, the same trees without and with needles:
-
-![Whorls, wood only](part-3/whorls.jpg)
-
-![Whorls with needles](part-3/needles.jpg)
-
-From above at 12 years, seeds 1 to 4, wood only:
-
-![From above](part-3/above.jpg)
+[Before and after sheets](#before-and-after) use the same seeds and views.
 
 ## Baseline measurements
 
@@ -133,10 +121,10 @@ height curve that reaches 2.73 m at 8 years. Its earlier years are my estimate. 
 | Crown width, m | 1.6 | 1.70 ± 0.17 |
 | Branches per whorl | 9.0 | 9.4 ± 1.3 |
 | Stem volume, dm³ | 3.0 | about 2.5 (E) |
-| Branch volume, dm³ | 4.1 | about 2.2 (E) |
+| Branch volume, dm³ | 4.1 | about 2.4 (E) |
 
 The first four lie within one standard deviation, and `branches.test.ts` checks them. The total length is about 25 % above
-the mean. The branch volume is nearly twice the estimate. I converted both volumes from the paper's dry masses, 952 g of
+the mean. The branch volume is about 70 % above the estimate. I converted both volumes from the paper's dry masses, 952 g of
 stem and 925 g of branches, at an assumed density of about 0.38 g/cm³, so they are rough. I set `slowing`, `countBase`,
 `countPerM`, `branchPart` and the girth numbers to fit these trees, so the table does not test them on new data.
 
@@ -183,9 +171,110 @@ Keep every number inside its range, or change the range with a source or the mar
    part 4, with the girth of old stems.
 7. Branches do not answer to light from one side. `--light` leans the stem only.
 
+## Astra's comparison
+
+### Photographs and decisions
+
+The photographs stay outside the repo. They show branch positions and gaps. They lack a height scale,
+and a single view hides branches behind the stem. I used Ku88 for the count and dimensions.
+
+1. **Whorl density.** In the [Finnish species photo](https://image.laji.fi/MM.50545/MX.37819_Pinusylv_B1_JR_25_7_2008B_090.jpg)
+   the stem shows through between tiers. On baseline seed 2 at 14 years, overlapping side shoots fill those gaps.
+   I kept the leader bud count and reduced `buds.branchPart` from 0.25 to 0.20. The eight-year trees still
+   average nine branches per occupied whorl at the median.
+2. **Angles.** The top shoots in [Plantarium](https://www.plantarium.ru/page/image/id/856955.html) rise steeply.
+   In the Finnish photo the next tiers reach farther out. I kept Du98's angle at birth, raised `shoots.setDeg`
+   from 58 to 68 and increased `shoots.turnPart` from 0.13 to 0.23. This turns subsequent shoots outward sooner.
+3. **Crown.** The [meadow pine](https://herbana.world/media/zoo/images/sosna_e2539cba2dc05b4be3ff8a173f66b7be.jpg)
+   has a distinct leader, gaps at the sides and a broad lower half. Seed 3 at 12 years now shows the tiers more
+   clearly. The angle change brings Ku88 width close to the measured mean, so I kept `sidePart` and `slowing`.
+4. **Side shoots.** The lower right sprays in the Finnish photo spread sideways with some upright tips.
+   I raised `buds.flankPart` from 0.50 to 0.72. The overhead view shows more space between sprays.
+   The precise amount of flattening remains an estimate because the photo is a side view.
+5. **Thickness.** The lower exposed branches in the Finnish photo look thin against the stem. The baseline
+   also had too much branch wood relative to the stem on the Ku88 curve. I reduced `girth.tipM` from 3 to
+   2.5 mm and `girth.fork` from 2.2 to 2.1. The lower exponent gives the stem more thickness at a fork
+   for the same set of smaller branches. The 12-year median maximum branch-to-local-stem diameter ratio
+   drops from 0.33 to 0.30.
+6. **Needle reach.** The meadow tree has bare wood near the stem. The [nursery pine](https://kedr812.ru/img/photos/photo611.jpg)
+   has denser inner foliage. I kept the 3 to 5 years in [the architecture report](../tree-architecture.md#leaf-angles-sun-and-shade-shoot-types-needle-cohorts).
+   Fewer side shoots already expose more wood. A photo cannot separate several years of needles on one branch
+   from the tips of other branches behind it.
+
+All six edits are estimates (E) within the existing ranges. No simulator code, preset or drawing constants changed.
+Simulator version 3 records profile hash `5293e062f265f60c` after the change, previously `68c8d745c3fcad7d`.
+
+### Before and after
+
+Run the four sheet commands above with `part-3-after-` in place of `part-3-` in each output name.
+For the baseline, use commit `6a4189e` or append the following options to the new profile's commands.
+
+```text
+--set shoots.setDeg=58 --set shoots.turnPart=0.13 --set buds.branchPart=0.25 --set buds.flankPart=0.5 --set girth.fork=2.2 --set girth.tipM=0.003
+```
+
+| View | Before | After |
+|---|---|---|
+| Ages 6, 9, 12 and 16, seeds 1 to 3 | ![Crowns before](part-3/ages.jpg) | ![Crowns after](part-3/after-ages.jpg) |
+| Age 14, wood at 1.4 to 2.6 m | ![Whorls before](part-3/whorls.jpg) | ![Whorls after](part-3/after-whorls.jpg) |
+| Same view with needles | ![Needles before](part-3/needles.jpg) | ![Needles after](part-3/after-needles.jpg) |
+| Age 12 from above, seeds 1 to 4 | ![Overhead before](part-3/above.jpg) | ![Overhead after](part-3/after-above.jpg) |
+
+**Upper whorls.** Seed 1 before and after, then seed 3 before and after. T28, age 12, 1.5 to 3.6 m,
+2.1 m across each cell, wood only. Across seeds 1 to 100, the median angle from vertical of the line
+from each branch base to its tip was 41°, 42°, 43° and 46° in the four youngest whorls, starting at the top.
+It is now 41°, 44°, 46° and 49°. The youngest whorl has only its first shoot.
+
+![Upper four whorls in pairs](part-3/upper.jpg)
+
+**Needle years.** T28, age 14, seed 2. Same crop as the whorl pictures. Left to right,
+`--set leaves.yearsKept=3`, `4` and `5`. The whole tree carries 297, 375 and 438 m of shoots weighted
+by needle cover. The oldest cohort counts half. The middle image uses this seed's default.
+
+![Three, four and five years of needles on the same wood](part-3/cohorts.jpg)
+
+### Measurements after tuning
+
+T28, natural regeneration, seeds 1 to 100. Each cell gives the median before and after.
+Use `bun run grow -- try pine --site 28 --age 12 --seeds 100 --name part-3-after-12` and change age and name together.
+
+| Measure | 9 years | 12 years | 16 years |
+|---|---:|---:|---:|
+| Branches per occupied stem whorl, unchanged | 7.8 | 8.9 | 9.5 |
+| Angle at birth, degrees, unchanged | 52 | 47 | 44 |
+| All shoots, m | 43.8 to 37.3 | 234.1 to 176.2 | 738.8 to 527.1 |
+| With needles, weighted m | 41.4 to 33.7 | 192.2 to 142.6 | 460.7 to 320.3 |
+| Crown width, m | 1.09 to 1.12 | 1.81 to 1.86 | 2.36 to 2.48 |
+| Diameter at 1.3 m, cm | 1.23 to 1.22 | 4.83 to 4.26 | 11.77 to 10.12 |
+| Thickest branch, cm | 1.31 to 1.01 | 2.29 to 1.73 | 3.00 to 2.35 |
+
+On the separate Ku88 height curve in `branches.test.ts`, seeds 1 to 100 at age 8 gave the following medians.
+The test uses the first 40 seeds. These trees helped set the parameters, so the comparison measures fit.
+
+| Measure | Before | After | Ku88 mean ± SD or volume estimate |
+|---|---:|---:|---:|
+| Height, m | 2.74 | 2.74 | 2.73 ± 0.33 |
+| All shoots, m | 138.16 | 109.13 | 110.6 ± 36.2 |
+| Crown width, m | 1.63 | 1.69 | 1.70 ± 0.17 |
+| Branches per whorl | 9.0 | 9.0 | 9.4 ± 1.3 |
+| Stem volume, dm³ | 3.03 | 2.40 | about 2.5 (E) |
+| Branch volume, dm³ | 4.12 | 2.38 | about 2.4 (E) |
+
+The original table gave 2.2 dm³ for branch wood. I corrected the conversion above.
+Dividing 925 g by 0.38 g/cm³ gives 2.43 dm³. The density is an estimate, so the difference from 2.38 dm³ carries little weight.
+
+### For Claude
+
+The [Beaulieu Heath pine](https://commons.wikimedia.org/wiki/File:Young_Scots_pine_by_a_track,_Beaulieu_Heath,_New_Forest_-_geograph.org.uk_-_457082.jpg)
+has a long clear stem and nearly horizontal lower limbs. Compare [seed 1 at 16 years](part-3/after-ages.jpg),
+tenth tree from the left. It still carries bare low branches pointing up. The photo does not establish why the
+lower branches disappeared. Revisit shedding in part 4 and sag in part 5. Turning every new shoot farther
+out would also flatten the young whorls. The other baseline limitations remain open.
+
 ## Checks
 
-On `6a4189e`, macOS: typecheck and build pass, 171 package tests and 73 script tests pass.
+Astra reran the checks on macOS after tuning. Typecheck and build passed. Bun passed 171 package tests
+and 73 script tests. The separate `bun test packages/trees/simulator` run passed all 64 tests.
 
 ```bash
 bun run typecheck && bun run test && bun run build && bun test scripts --timeout 60000
