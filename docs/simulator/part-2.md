@@ -1,6 +1,8 @@
 # Part 2: the stem
 
-Branch `simulator/part-2`. Claude's baseline, Astra's comparison and Claude's review are done. Marcus has not judged the stem.
+Marcus approved this part on 14 December 2026.
+
+Branch `simulator/part-2`. Claude's baseline, Astra's comparison and Claude's review are done.
 
 ## Claude's baseline
 
