@@ -497,7 +497,7 @@ test('a grown shoot leaves along its parent\'s way and curves into its course: n
     const leaving = (all: TreePart[], own: Set<unknown>): { leave: number[]; offGuide: number[]; turn: number[] } => {
         const out = { leave: [] as number[], offGuide: [] as number[], turn: [] as number[] };
         all.forEach((p, b) => {
-            if (!b || p.leafTwig || p.kind === 'stub' || own.has(p.branch)) return;
+            if (!b || p.leafTwig || own.has(p.branch)) return;
             const pts = p.branch.pts, par = all[p.parent]!, pp = par.branch.pts, i = Math.min(Math.floor(p.at), pp.length - 2);
             const way = p.at - i < 1e-6 && i > 0 ? sub(pp[i + 1]!, pp[i - 1]!) : sub(pp[i + 1]!, pp[i]!);
             const a = between(sub(pts[1]!, pts[0]!), way);

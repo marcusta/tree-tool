@@ -32,7 +32,7 @@ export function measuresOf(made: LinkTree): { full: ReturnType<typeof treeMeasur
             crown: m.crown && { baseM: num(m.crown.baseM, 2), widestM: num(m.crown.widestM, 2), acrossM: num(m.crown.acrossM, 2), meanM: num(m.crown.meanM, 2), hullUnity: m.crown.hull.map(flat) },
             firstBranchM: m.firstBranchM === null ? null : num(m.firstBranchM, 2), firstBranch: m.firstBranch,
             trunk: m.trunk.map(t => ({ atM: t.atM, diameterM: num(t.diameterM, 3), centreUnity: flat(t.centre) })),
-            branches: { limbs: skeleton.limbs.length, sides: skeleton.sides.length, twigs: skeleton.twigs.filter(b => !b.leafTwig).length, leafTwigs: parts.filter(p => p.leafTwig).length, stubs: skeleton.stubs.length },
+            branches: { limbs: skeleton.limbs.length, sides: skeleton.sides.length, twigs: skeleton.twigs.filter(b => !b.leafTwig).length, leafTwigs: parts.filter(p => p.leafTwig).length },
             cards: skeleton.cards.length,
             triangles: Object.fromEntries(made.levels.filter(l => l.name.startsWith('LOD')).map(l => [l.name, { wood: l.mesh.bark.length / 3, leaves: l.mesh.leaves.length / 3 }])),
         },

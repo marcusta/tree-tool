@@ -11,7 +11,7 @@
 
 import { nearestOnTriangle, skeletonBranches, type Branch, type Skeleton, type TreeMesh, type TreeSpans, type V3 } from './generator';
 
-export type PartKind = 'trunk' | 'limb' | 'side' | 'twig' | 'stub';
+export type PartKind = 'trunk' | 'limb' | 'side' | 'twig';
 
 export interface TreePart {
     /** The kind and its number in the skeleton's list of that kind: limb3, side41, twig907; `trunk` for the stem. */
@@ -69,7 +69,7 @@ const SHOOT_WOOD_M = 0.08;
 /** Every branch of the skeleton with its parent, its children and its cards, in skeletonBranches order. */
 export function treeParts(sk: Skeleton): TreePart[] {
     const list = skeletonBranches(sk);
-    const kinds: [PartKind, number][] = [['trunk', 1], ['limb', sk.limbs.length], ['side', sk.sides.length], ['twig', sk.twigs.length], ['stub', sk.stubs.length]];
+    const kinds: [PartKind, number][] = [['trunk', 1], ['limb', sk.limbs.length], ['side', sk.sides.length], ['twig', sk.twigs.length]];
     const parts: TreePart[] = [];
     for (const [kind, count] of kinds) for (let k = 0; k < count; k++) {
         const branch = list[parts.length]!;
@@ -80,7 +80,7 @@ export function treeParts(sk: Skeleton): TreePart[] {
     const key = (x: number, y: number, z: number): string => `${x},${y},${z}`;
     const cellOf = (v: number): number => Math.floor(v / CELL);
     parts.forEach((part, b) => {
-        if (part.leafTwig || part.kind === 'stub') return;
+        if (part.leafTwig) return;
         const pts = part.branch.pts;
         for (let s = 0; s + 1 < pts.length; s++) {
             const p = pts[s]!, q = pts[s + 1]!;
@@ -147,7 +147,7 @@ export function typicalBranch(parts: TreePart[]): number {
     const total = parts.reduce((s, p) => s + p.cards.length, 0), want = total / 25;
     let best = -1, off = Infinity;
     parts.forEach((part, b) => {
-        if (part.order < 2 || part.leafTwig || part.kind === 'stub') return;
+        if (part.order < 2 || part.leafTwig) return;
         const d = Math.abs(subtree(parts, b).cards.length - want);
         if (d < off) { off = d; best = b; }
     });
@@ -398,7 +398,7 @@ export interface TreeMeasures {
     /** The leaves: the lowest of them, and their width seen from the side: the widest way, square to that, and the
      *  mean all round. `hull` is their outline seen from above (x, y), for the width from any side. null: no leaves. */
     crown: { baseM: number; widestM: number; acrossM: number; meanM: number; hull: [number, number][] } | null;
-    /** The lowest foot of a branch on the stem (dead stubs left out), and whose it is. */
+    /** The lowest foot of a branch on the stem, and whose it is. */
     firstBranchM: number | null;
     firstBranch: string | null;
     /** The stem cut level at some heights: the mean width of the cut through its middle, and that middle (x, y). */
@@ -457,7 +457,7 @@ export function treeMeasures(mesh: TreeMesh, spans: TreeSpans, parts: TreePart[]
     }
     let firstBranchM: number | null = null, firstBranch: string | null = null;
     for (const part of parts) {
-        if (part.parent !== 0 || part.kind === 'stub') continue;
+        if (part.parent !== 0) continue;
         const z = part.branch.pts[0]![2] * scale;
         if (firstBranchM === null || z < firstBranchM) { firstBranchM = z; firstBranch = part.id; }
     }

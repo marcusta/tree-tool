@@ -50,7 +50,7 @@ Below, `TreeLab.exe` and `treegen.exe` stand for the Mac's `TreeLab.app` and `tr
   species' `species.json` entry (pine: `{"set": "lower", "tileM": 0.7, "from": 0.3, "to": 0.45}` and `{"set": "upper",
   "tileM": 0.7, "shade": 0.5, "shadeM": 3.5}`) draw the bark sets `<id>-bark-<set>*` at their true size in place of the
   trunk picture, which has too few pixels up the stem for a close look. `from` and `to` are heights in the trunk
-  picture: between them the lower bark gives way along an uneven border (noise in the shader). Branches and stubs below
+  picture: between them the lower bark gives way along an uneven border (noise in the shader). Branches below
   the border have the lower bark too. `shade` is the share of the upper bark's light left at the border, `shadeM` the
   metres above it where it has its own colour. The lab and the Unity export have them; the Godot, glb, Arborist and
   GSPro exports keep the trunk picture. A preset with `bark.tileM` does not use them, and without a set's pictures the

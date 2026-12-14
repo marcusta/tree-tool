@@ -228,7 +228,7 @@ if (only || args.includes('--parts') || args.includes('--measures')) {
             firstBranchM: m.firstBranchM === null ? null : num(m.firstBranchM, 2), firstBranch: m.firstBranch,
             trunk: m.trunk.map(t => ({ atM: t.atM, diameterM: num(t.diameterM, 3), centreUnity: flat(t.centre) })),
             branches: { limbs: made.skeleton.limbs.length, sides: made.skeleton.sides.length, twigs: made.skeleton.twigs.filter(b => !b.leafTwig).length,
-                leafTwigs: parts.filter(p => p.leafTwig).length, stubs: made.skeleton.stubs.length },
+                leafTwigs: parts.filter(p => p.leafTwig).length },
             cards: made.skeleton.cards.length, triangles: wholeTriangles,
             // gap: how far a foot ring's vertex lies outside the wood it should sit in; open: a gap over 0.1 mm
             joints: counted(), cardGaps: cardsCounted(),

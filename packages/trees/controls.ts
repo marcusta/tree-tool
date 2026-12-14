@@ -28,7 +28,6 @@ export const TREE_CONTROL_GROUPS: { title: string; controls: TreeControl[] }[] =
         { path: 'wobbleM', label: 'Stem wander', min: 0, max: 1.5, step: 0.05, hint: 'How far the stem wanders sideways towards its top, metres' },
         { path: 'skipWhorls', label: 'Skip low limbs', min: 0, max: 8, step: 1, hint: 'The same tree without its lowest limb nodes' },
         { path: 'stemTipRadiusM', label: 'Leader radius', min: 0.008, max: 0.05, step: 0.002, hint: 'The stem\'s radius at its very top in metres (0.03 = the generator\'s own; a young conifer\'s leader is a finger thick)' },
-        { path: 'stubs', label: 'Dead stubs', min: 0, max: 12, step: 1, hint: 'Broken-off stubs on the bare stem' },
     ] },
     { title: 'Root flare', controls: [
         { path: 'foot.ribs', label: 'Root ridges', min: 0, max: 0.2, step: 0.01, hint: 'How strongly the main roots stand out along the lower trunk' },

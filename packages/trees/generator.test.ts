@@ -9,7 +9,7 @@ import { buildSkeleton, DEFAULT_PARAMS, generateTree, triangles, type TreeMesh, 
 const materials = species('pine').materials;
 const full = presetParams('pine', 'full');
 /** A pine with the tiered crown (no TreeParams.whorled), which the controls under limbs, sides and twigs shape. */
-const tiered: TreeParams = { ...structuredClone(DEFAULT_PARAMS), stubs: 2 };
+const tiered: TreeParams = structuredClone(DEFAULT_PARAMS);
 
 const vertex = (m: TreeMesh, i: number): [number, number, number] => [m.positions[i * 3]!, m.positions[i * 3 + 1]!, m.positions[i * 3 + 2]!];
 

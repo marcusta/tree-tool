@@ -47,12 +47,11 @@ describe('the pine\'s whorled crown', () => {
         }
     });
 
-    test('a dead limb is a grown branch: it bends, thins out and carries side branches; the other dead wood is short stubs', () => {
+    test('a dead limb is a grown branch: it bends, thins out and carries side branches', () => {
         let grown = 0, forked = 0;
         for (const { skeleton: k } of trees) {
             const parts = treeParts(k);
             parts.forEach((p, i) => {
-                if (p.kind === 'stub') expect(p.branch.len - k.trunk.radii[k.trunk.pts.indexOf(p.branch.pts[0]!)]!).toBeLessThan(0.35);
                 if (p.kind !== 'limb' || subtree(parts, i).cards.length) return;
                 const b = p.branch;
                 grown++;

@@ -34,9 +34,8 @@ export interface WhorledParams {
     tipRadiusM: number;
     pipe: number;
     thickest: number;
-    /** Dead limbs still on the stem at the foot of the crown, and broken stubs of older ones under them. */
+    /** Dead limbs still on the stem at the foot of the crown. */
     deadLimbs: number;
-    deadStubs: number;
     /** The crown's outline, from 0 = widest a third up and drawn in above it, to 1 = a rounded box: as wide near its top
      *  as near its foot. */
     boxy: number;
@@ -58,12 +57,12 @@ export interface WhorledParams {
 
 export const DEFAULT_WHORLED: WhorledParams = {
     years: 0, whorlMin: 4, whorlMax: 7, whorlGapM: 0.5, leaveDeg: 45, openDeg: 82, setDeg: 58, lossPerYear: 0.015, lightNeed: 0.25, crooked: 0.16,
-    tipRadiusM: 0.005, pipe: 2.1, thickest: 0.33, deadLimbs: 3, deadStubs: 3, boxy: 0, lopsided: 0, limbPace: 0.8, slowing: 3, shootM: 0.34, airM: 0,
+    tipRadiusM: 0.005, pipe: 2.1, thickest: 0.33, deadLimbs: 3, boxy: 0, lopsided: 0, limbPace: 0.8, slowing: 3, shootM: 0.34, airM: 0,
 };
 
 /** One branch from its foot to its tip. `on` = the branch it leaves (an index in the same list) and the point there;
  *  a limb has none and leaves the stem at `stemZ`. */
-export interface WhorledBranch { pts: V3[]; radii: number[]; on?: { branch: number; point: number }; stemZ?: number; dead?: boolean; stub?: boolean }
+export interface WhorledBranch { pts: V3[]; radii: number[]; on?: { branch: number; point: number }; stemZ?: number; dead?: boolean }
 /** A living branch's end; `sky` = the part of the open sky it had in its last years. */
 export interface Tuft { branch: number; p: V3; d: V3; tip: boolean; sky: number }
 export interface WhorledCrown { branches: WhorledBranch[]; tufts: Tuft[] }
@@ -367,18 +366,6 @@ function collect(W: WhorledParams, stem: WhorledStem, rng: TreeRng, limbs: Limb[
         snag(root);
         draw(L, root, true);
         limbsLeft.push(L);
-    }
-    // and of older ones there is a stub
-    const dead = died.filter(L => !limbsLeft.includes(L));
-    for (let i = 0; i < W.deadStubs && dead.length; i++) {
-        const L = dead.splice(Math.floor(rng.next() * dead.length), 1)[0]!;
-        const R = stem.radius(L.z), foot = stem.at(L.z), girth = R * rng.uniform(0.06, 0.1), len = (0.04 + 0.2 * rng.next() ** 2) * scale + girth;
-        let d = unit(turn(L.root!.way, L.axis, 0.75 * L.opens));
-        const bark = add(foot, mul(d, R / Math.max(0.5, Math.hypot(d[0], d[1])))), mid = add(bark, mul(d, 0.5 * len));
-        d = unit(add(d, rng.normal3(0.1)));
-        const end = add(mid, mul(d, 0.5 * len));
-        // the broken end: nearly as thick as the rest, closed a little further out
-        branches.push({ pts: [foot, bark, mid, end, add(end, mul(d, 0.35 * girth))], radii: [1.15 * girth, 1.15 * girth, girth, 0.85 * girth, 0.0015], stemZ: L.z, dead: true, stub: true });
     }
     return { branches, tufts };
 }

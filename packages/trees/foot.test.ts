@@ -367,7 +367,7 @@ test('the foot moves nothing above it: the same boughs, branches, twigs and leav
     const withFoot = buildSkeleton(params, sp.materials.sprites, 3);
     expect(withFoot.foot!.lobes.length).toBe(5);
     expect(without.foot).toBeUndefined();
-    for (const group of ['limbs', 'sides', 'twigs', 'stubs'] as const) {
+    for (const group of ['limbs', 'sides', 'twigs'] as const) {
         expect(withFoot[group].map(b => b.pts)).toEqual(without[group].map(b => b.pts));
         expect(withFoot[group].map(b => b.radii)).toEqual(without[group].map(b => b.radii));
     }

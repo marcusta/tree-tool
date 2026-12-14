@@ -87,8 +87,6 @@ export interface TreeParams {
     wobbleM: number;
     /** The same tree without its lowest limb nodes. */
     skipWhorls: number;
-    /** Dead stubs on the bare stem. */
-    stubs: number;
     /** The stem's radius at its very top, and its least anywhere (0.03 = as before). A young conifer's leader is a
      *  shoot as thick as a finger. */
     stemTipRadiusM: number;
@@ -409,7 +407,7 @@ export interface TreeParams {
 
 export const DEFAULT_PARAMS: TreeParams = {
     bark: { size: 1, variation: 0, normalScale: 1, parallax: 0.025, tileM: 0, set: '' },
-    heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stubs: 2, stemTipRadiusM: 0.03, stemEndsAt: 1,
+    heightM: 16, trunkRadiusM: 0.36, crownBase: 0.3, crownRadiusM: 7.4, leanDeg: 0, wobbleM: 0.3, skipWhorls: 0, stemTipRadiusM: 0.03, stemEndsAt: 1,
     flare: { count: 5, amount: 0, heightM: 0.45, sinkM: 0, rough: 0, irregular: 0, rootReach: 0, rootExposure: 0, fluting: 0 },
     foot: { lobes: 0, lobesMax: 0, heightDbh: 0.9, amount: 0.5, swell: 0.12, toe: 0.35, toeHeight: 0.12, roots: 0, uneven: 1, variation: 0, ribs: 0.04, sinkM: 0.3 },
     stemTaper: { amount: 0.78, power: 1.15, butt: 0.45 },
@@ -585,7 +583,7 @@ export interface Card { p: V3; a: V3; w: V3; len: number; sprite: number; keep: 
     fold?: number; upLit?: number;
     /** needles.sprayRun only: metres of wood beyond the bud the card's clump sits at (0 at a shoot's tip). */
     fromTip?: number }
-export interface Skeleton { trunk: Branch; limbs: Branch[]; sides: Branch[]; twigs: Branch[]; stubs: Branch[]; cards: Card[]; centre: V3; stemHeight: number; crownR: number;
+export interface Skeleton { trunk: Branch; limbs: Branch[]; sides: Branch[]; twigs: Branch[]; cards: Card[]; centre: V3; stemHeight: number; crownR: number;
     /** The root flare's ridges: azimuth (in the trunk tube's own frame) and strength. */
     ridges: { az: number; k: number }[];
     /** The stem's foot by rule (TreeParams.foot), when it is on. */
@@ -596,9 +594,9 @@ export interface StemRelief { amountM: number; toM: number; fadeM: number; waves
     /** The meshed stem's rings that are there for the relief alone: the far levels leave them out. */
     rings: number[] }
 
-/** Every branch of a skeleton in one list: the stem, the limbs, the side branches, the twigs, the stubs. Wood that
+/** Every branch of a skeleton in one list: the stem, the limbs, the side branches, the twigs. Wood that
  *  carries other wood comes before it (parts.ts finds each branch's parent among the ones before it). */
-export const skeletonBranches = (sk: Skeleton): Branch[] => [sk.trunk, ...sk.limbs, ...sk.sides, ...sk.twigs, ...sk.stubs];
+export const skeletonBranches = (sk: Skeleton): Branch[] => [sk.trunk, ...sk.limbs, ...sk.sides, ...sk.twigs];
 
 /** Where each branch and card of the skeleton lies in one mesh's index arrays (generateTreeParts): `wood` holds
  *  from, to in `bark` for each branch in skeletonBranches order, `cards` from, to in `leaves` for each card;
@@ -1332,7 +1330,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
 
     const cb = P.crownBase * H, top = Math.min(P.limbs.topAt, P.stemEndsAt) * H;
     const centre = trunkPos(mix(cb, H, 0.5));
-    const limbs: Branch[] = [], sides: Branch[] = [], twigs: Branch[] = [], stubs: Branch[] = [], cards: Card[] = [];
+    const limbs: Branch[] = [], sides: Branch[] = [], twigs: Branch[] = [], cards: Card[] = [];
     const living = sprites.flatMap((s, i) => s.dry ? [] : [i]), dried = sprites.flatMap((s, i) => s.dry ? [i] : []);
     const total = living.reduce((s, i) => s + sprites[i]!.weight, 0);
     const pickSprite = (r: TreeRng): number => {
@@ -1741,7 +1739,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
                 branch.onStem = true;
                 // the bark it has where it leaves the stem, as dense along as round (the picture goes twice round the stem, once round a branch)
                 branch.barkAt = { from: Math.max(0.5, b.stemZ! / stemH), perM: Math.min(0.4, trunkR(b.stemZ!) / (2 * b.radii[0]! * stemH)) };
-                (b.stub ? stubs : limbs).push(branch);
+                limbs.push(branch);
             }
         }
         const r = new TreeRng(rng.seed());
@@ -1777,12 +1775,6 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         onto({ pts: top, radii: [], len: 1.5 * rules.cardM, sway: [0.1, 0.15, 0.2, 0.3] }, { pts: top, sky: 1, round: true });
     }
 
-    for (let i = 0; i < P.stubs; i++) {
-        const z = rng.uniform(0.45, 0.98) * cb, az = rng.uniform(0, 2 * Math.PI);
-        const L = rng.uniform(0.3, 1.1) * scale;
-        const pts = grow(rng, trunkPos(z), [Math.cos(az), Math.sin(az), rng.uniform(-0.1, 0.4)], L, 3, 0.2, 0, 0.2);
-        stubs.push({ pts, radii: [0.035, 0.028, 0.02, 0.012], len: L });
-    }
     // sway: 1 at the outermost tips, whatever the depth of the tree's branching
     let most = 0;
     for (const b of [...limbs, ...sides, ...twigs]) for (const x of b.sway ?? []) most = Math.max(most, x);
@@ -1795,9 +1787,9 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         // the bark runs on from the stem into its boughs: their start along it moves with the stem's length under the ground
         const along = (b: Branch): number => b.pts.reduce((s, q, i) => i ? s + length(sub(q, b.pts[i - 1]!)) : 0, 0);
         const d = along(meshedTrunk) - along(trunk);
-        for (const b of [...limbs, ...sides, ...twigs, ...stubs]) if (b.v0 !== undefined) b.v0 += d;
+        for (const b of [...limbs, ...sides, ...twigs]) if (b.v0 !== undefined) b.v0 += d;
     }
-    return { trunk: meshedTrunk, limbs, sides, twigs, stubs, cards, centre, stemHeight: stemH, crownR: P.crownRadiusM, ridges, foot, relief };
+    return { trunk: meshedTrunk, limbs, sides, twigs, cards, centre, stemHeight: stemH, crownR: P.crownRadiusM, ridges, foot, relief };
 }
 
 // ---- meshes ----------------------------------------------------------------------------------------
@@ -2844,7 +2836,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     if (foot && closeUp && foot.roots > 0) footRoots(mb, sk, foot, tile);
     noteWood(sk.trunk, 0, stemEnds);
     // only the limbs are rounded between their points: on thin wood a bend shows little and costs as much
-    const groups: [Branch[], number, boolean, number][] = [[sk.limbs, lod.limb, false, lod.smooth ?? 0], [sk.stubs, lod.limb, false, 0], [sk.sides, lod.side, true, 0], [sk.twigs, lod.twig, false, 0]];
+    const groups: [Branch[], number, boolean, number][] = [[sk.limbs, lod.limb, false, lod.smooth ?? 0], [sk.sides, lod.side, true, 0], [sk.twigs, lod.twig, false, 0]];
     const kept = lod.twig === 0 && (lod.twigKeep ?? 0) > 0 ? keptTwigs(sk, lod.twigKeep!) : null;
     if (kept) groups.push([kept, 3, false, 0]);
     // Walk from tips to trunk. A short side branch survives the length cut if it carries
@@ -2905,7 +2897,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     const mounts = new Map<V3, CollarParent>();
     if (lod.collarMinM && lod.trunk >= 6) {
         // the stem takes the collars of a whorled crown's limbs
-        for (const b of [...sk.limbs, ...sk.stubs]) {
+        for (const b of sk.limbs) {
             const i = b.onStem ? tr.pts.indexOf(b.pts[0]!) : -1;
             if (i > 0 && i < tr.pts.length - 1) mounts.set(b.pts[0]!, { axis: unit(sub(tr.pts[i + 1]!, tr.pts[i - 1]!)), radius: tr.radii[i]!, from: 0, to: stemIndices, wraps: tile ? stemWraps : byGirth ? 2 : undefined, led: (lod.collarBark ?? 0) > 0, wide: lod.collarWide });
         }

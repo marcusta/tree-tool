@@ -48,24 +48,24 @@
       }],
       "presets": {
         "young": {
-          "heightM": 7, "trunkRadiusM": 0.155, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.22, "stubs": 0, "stemTipRadiusM": 0.012,
+          "heightM": 7, "trunkRadiusM": 0.155, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.22, "stemTipRadiusM": 0.012,
           "foot": {"lobes": 5, "lobesMax": 0, "heightDbh": 0.47, "amount": 0.31, "swell": 0.035, "uneven": 0.8, "sinkM": 0.2},
           "flare": {"irregular": 0.045, "rootExposure": 0},
           "stemTaper": {"amount": 0.95, "power": 0.9, "butt": 0.12},
           "stemRelief": {"amountM": 0.005, "sizeM": 0.12, "toM": 2.5},
           "crownRadiusM": 1.9,
-          "whorled": {"years": 24, "whorlGapM": 1.05, "whorlMin": 4, "whorlMax": 6, "leaveDeg": 56, "openDeg": 92, "setDeg": 64, "lossPerYear": 0.006, "lightNeed": 0, "deadLimbs": 1, "deadStubs": 3, "boxy": 1, "lopsided": 0.2, "limbPace": 1.3, "slowing": 2, "shootM": 0.65, "airM": 0.95, "crooked": 0.3, "tipRadiusM": 0.004},
+          "whorled": {"years": 24, "whorlGapM": 1.05, "whorlMin": 4, "whorlMax": 6, "leaveDeg": 56, "openDeg": 92, "setDeg": 64, "lossPerYear": 0.006, "lightNeed": 0, "deadLimbs": 1, "boxy": 1, "lopsided": 0.2, "limbPace": 1.3, "slowing": 2, "shootM": 0.65, "airM": 0.95, "crooked": 0.3, "tipRadiusM": 0.004},
           "needles": {"sizeM": 1.7, "upward": 0.15, "scatter": 0.5, "shootM": 1.4, "shootStepM": 0.14, "shootPart": 0.45, "foldDeg": 40, "upLit": 0.5, "dry": 0.4}
         },
         "full": {
-          "stubs": 0, "crownRadiusM": 5.2,
+          "crownRadiusM": 5.2,
           "whorled": {"years": 70},
           "needles": {"sizeM": 1.25, "upward": 0.12, "scatter": 0.5, "shootM": 3, "shootStepM": 0.07, "shootPart": 1, "foldDeg": 40, "upLit": 0.5, "dry": 0.5}
         },
         "veteran-slope": {
           "foot": {"amount": 0.47, "swell": 0.08},
           "heightM": 19, "trunkRadiusM": 0.55, "leanDeg": 1, "wobbleM": 0.19, "crownRadiusM": 9.5,
-          "crownBase": 0.49, "stemEndsAt": 0.625, "stubs": 1, "barkTopV": 0.42,
+          "crownBase": 0.49, "stemEndsAt": 0.625, "barkTopV": 0.42,
           "sides": {"spacingMinM": 0.26, "spacingMaxM": 0.58, "perNode": [1, 2, 2, 3], "lengthMin": 0.14, "lengthMax": 0.29, "angleMinDeg": 31, "angleMaxDeg": 71, "upDown": 0.40, "crooked": 0.62, "droop": 0.13},
           "twigs": {"perM": 4.1, "lengthMinM": 0.28, "lengthMaxM": 0.74},
           "needles": {"limbTip": 5, "sideTip": 5, "twigTip": 4, "twigMid": 2, "sizeM": 0.68, "upward": 0.27, "scatter": 0.69, "shrinkTop": 0.12},
@@ -102,9 +102,9 @@
             {"parent":15,"at":0.51,"radius":0.56,"foliageFrom":0.26,"points":[[-0.16,-0.38,0.583],[-0.24,-0.44,0.577],[-0.34,-0.52,0.552]]}
           ]
         },
-        "full-high": {"skipWhorls": 2, "stubs": 4},
+        "full-high": {"skipWhorls": 2},
         "windswept": {
-          "heightM": 13, "trunkRadiusM": 0.22, "leanDeg": 7, "wobbleM": 0.18, "crownBase": 0.64, "stemEndsAt": 0.72, "crownRadiusM": 3.65, "stubs": 2,
+          "heightM": 13, "trunkRadiusM": 0.22, "leanDeg": 7, "wobbleM": 0.18, "crownBase": 0.64, "stemEndsAt": 0.72, "crownRadiusM": 3.65,
           "crownForm": "spreading", "crownSlopeDeg": 16,
           "limbs": {"windBias": 0.30, "crooked": 0.55},
           "sides": {"startAt": 0.30, "spacingMinM": 0.26, "spacingMaxM": 0.63, "lengthMin": 0.22, "lengthMax": 0.55, "angleMinDeg": 40, "angleMaxDeg": 74, "upDown": 0.18},
@@ -129,7 +129,7 @@
         "leaves": {"from":"M_Pine_leaves","ownTextures":{"_MainTex":"GolfMap Tree Atlas honey-mesquite","_BumpMap":"","_AmbientOcclusionGSmoothnessA":""},"floats":{"_Cutoff":0.3,"_SpecularPower":0,"_SmoothnessPower":0,"_AmbientOcclusionPower":0},"colors":{"_HealthyColor":[1,1,1],"_DryColor":[0.98,0.96,0.89]}}
       },
       "defaults": {
-        "heightM":8,"trunkRadiusM":0.25,"crownBase":0.2,"stemEndsAt":0.34,"crownRadiusM":5.24,"leanDeg":12,"wobbleM":0.4,"stubs":0,"guideWanderM":0.12,"stemPath":[[0,0,0],[-0.012,0,0.24],[-0.025,0.008,0.53],[-0.017,0.012,0.73],[0.018,0.024,1]],
+        "heightM":8,"trunkRadiusM":0.25,"crownBase":0.2,"stemEndsAt":0.34,"crownRadiusM":5.24,"leanDeg":12,"wobbleM":0.4,"guideWanderM":0.12,"stemPath":[[0,0,0],[-0.012,0,0.24],[-0.025,0.008,0.53],[-0.017,0.012,0.73],[0.018,0.024,1]],
         "sides": {"startAt":0.34,"spacingMinM":0.43,"spacingMaxM":1.04,"perNode":[1,1,2,2],"angleMinDeg":31,"angleMaxDeg":73,"lengthMin":0.2,"lengthMax":0.5,"upDown":0.57,"droop":0.65,"crooked":0.62},
         "twigs": {"perM":3.2,"lengthMinM":0.3,"lengthMaxM":0.88,"angleMinDeg":24,"angleMaxDeg":75},
         "needles": {"limbTip":3,"sideTip":3,"twigTip":2,"twigMid":1,"sizeM":0.74,"upward":0.25,"scatter":0.68,"shrinkTop":0.14}
@@ -234,7 +234,7 @@
         "leaves": {"from":"M_Pine_leaves","ownTextures":{"_MainTex":"GolfMap Tree Atlas velvet-mesquite","_BumpMap":"","_AmbientOcclusionGSmoothnessA":""},"floats":{"_Cutoff":0.3,"_SpecularPower":0,"_SmoothnessPower":0,"_AmbientOcclusionPower":0},"colors":{"_HealthyColor":[1,1,1],"_DryColor":[0.98,0.96,0.89]}}
       },
       "defaults": {
-        "heightM":6.5,"trunkRadiusM":0.19,"crownBase":0.18,"stemEndsAt":0.34,"crownRadiusM":3.8,"leanDeg":27,"wobbleM":0.62,"stubs":0,"guideWanderM":0.095,"stemPath":[[0,0,0],[0.012,0,0.20],[-0.008,0.01,0.40],[-0.068,0.016,0.63],[-0.15,0.012,0.82],[-0.22,0.02,1]],
+        "heightM":6.5,"trunkRadiusM":0.19,"crownBase":0.18,"stemEndsAt":0.34,"crownRadiusM":3.8,"leanDeg":27,"wobbleM":0.62,"guideWanderM":0.095,"stemPath":[[0,0,0],[0.012,0,0.20],[-0.008,0.01,0.40],[-0.068,0.016,0.63],[-0.15,0.012,0.82],[-0.22,0.02,1]],
         "sides": {"startAt":0.34,"spacingMinM":0.36,"spacingMaxM":0.80,"perNode":[1,2,2,3],"angleMinDeg":31,"angleMaxDeg":73,"lengthMin":0.2,"lengthMax":0.5,"upDown":0.82,"droop":0.12,"crooked":0.62},
         "twigs": {"perM":3.6,"lengthMinM":0.3,"lengthMaxM":0.88,"angleMinDeg":24,"angleMaxDeg":75},
         "needles": {"limbTip":3,"sideTip":3,"twigTip":3,"twigMid":1,"sizeM":0.84,"upward":0.44,"scatter":0.68,"shrinkTop":0.14}
@@ -317,7 +317,6 @@
         "crownBase": 0.2,
         "crownRadiusM": 8.5,
         "wobbleM": 0.4,
-        "stubs": 0,
         "stemEndsAt": 0.5,
         "limbs": {"perNode": [1, 2, 2], "spacingBottomM": 0.9, "spacingTopM": 0.6, "topAt": 0.48, "elevBottomDeg": 30, "elevTopDeg": 65, "elevJitterDeg": 10, "sagBottom": 0.15, "sagTop": 0.1, "upturnBottom": 0.5, "upturnTop": 0.3, "crooked": 0.5, "topLength": 0.9},
         "sides": {"startAt": 0.25, "spacingMinM": 0.6, "spacingMaxM": 1.6, "perNode": [1, 1, 2], "angleMinDeg": 30, "angleMaxDeg": 75, "lengthMin": 0.3, "lengthMax": 0.7, "upDown": 1, "crooked": 0.6},
@@ -450,7 +449,6 @@
         "crownBase": 0.3,
         "crownRadiusM": 4.4,
         "wobbleM": 0.25,
-        "stubs": 0,
         "stemEndsAt": 0.9,
         "limbs": {"perNode": [1, 2, 2], "spacingBottomM": 0.75, "spacingTopM": 0.5, "topAt": 0.88, "elevBottomDeg": 35, "elevTopDeg": 62, "elevJitterDeg": 9, "sagBottom": 0.5, "sagTop": 0.25, "upturnBottom": -1.8, "upturnTop": -1.1, "crooked": 0.35, "topLength": 0.4},
         "sides": {"startAt": 0.2, "spacingMinM": 0.4, "spacingMaxM": 1.1, "perNode": [1, 2, 2], "angleMinDeg": 25, "angleMaxDeg": 60, "lengthMin": 0.25, "lengthMax": 0.6, "upDown": 0.8, "crooked": 0.5, "droop": 0.9},
@@ -489,7 +487,6 @@
         "crownBase": 0.12,
         "crownRadiusM": 4.3,
         "wobbleM": 0.05,
-        "stubs": 0,
         "stemEndsAt": 1,
         "limbs": {"perNode": [3, 3, 4], "spacingBottomM": 0.6, "spacingTopM": 0.38, "topAt": 0.97, "elevBottomDeg": -8, "elevTopDeg": 30, "elevJitterDeg": 6, "sagBottom": 0.5, "sagTop": 0.1, "upturnBottom": 1.0, "upturnTop": 0.3, "crooked": 0.15, "topLength": 0.08, "taper": 1.1, "minLengthM": 0.35},
         "sides": {"startAt": 0.3, "spacingMinM": 0.6, "spacingMaxM": 1.3, "perNode": [1, 2], "angleMinDeg": 30, "angleMaxDeg": 60, "lengthMin": 0.2, "lengthMax": 0.4, "upDown": 0.2, "crooked": 0.2, "droop": 0.5},
@@ -498,7 +495,7 @@
       },
       "presets": {
         "full": {},
-        "forest": {"heightM": 26, "crownBase": 0.4, "crownRadiusM": 3.0, "stubs": 8}
+        "forest": {"heightM": 26, "crownBase": 0.4, "crownRadiusM": 3.0}
       }
     },
     "juniper": {
@@ -526,7 +523,6 @@
         "crownBase": 0.02,
         "crownRadiusM": 1.15,
         "wobbleM": 0.1,
-        "stubs": 0,
         "stemEndsAt": 0.9,
         "limbs": {"perNode": [2, 2, 3], "spacingBottomM": 0.8, "spacingTopM": 0.7, "topAt": 0.88, "elevBottomDeg": 28, "elevTopDeg": 80, "elevJitterDeg": 6, "sagBottom": 0, "sagTop": 0, "upturnBottom": 1.8, "upturnTop": 0.3, "crooked": 0.3, "topLength": 0.3, "taper": 1.6, "minLengthM": 1.2},
         "sides": {"startAt": 0.05, "spacingMinM": 1.4, "spacingMaxM": 2.6, "perNode": [1, 2], "angleMinDeg": 12, "angleMaxDeg": 35, "lengthMin": 0.3, "lengthMax": 0.6, "upDown": 1, "crooked": 0.4, "droop": 0},
@@ -566,7 +562,6 @@
         "crownBase": 0.04,
         "crownRadiusM": 3.2,
         "wobbleM": 0.1,
-        "stubs": 0,
         "stemEndsAt": 0.16,
         "limbs": {"perNode": [3, 4], "spacingBottomM": 0.9, "spacingTopM": 0.9, "topAt": 0.16, "elevBottomDeg": 50, "elevTopDeg": 82, "elevJitterDeg": 8, "sagBottom": 0, "sagTop": 0, "upturnBottom": 0.6, "upturnTop": 0.3, "crooked": 0.35, "topLength": 0.72, "taper": 2.5, "minLengthM": 2.2},
         "sides": {"startAt": 0.2, "spacingMinM": 0.4, "spacingMaxM": 0.8, "perNode": [2, 2, 3], "angleMinDeg": 30, "angleMaxDeg": 80, "lengthMin": 0.25, "lengthMax": 0.6, "upDown": 1, "crooked": 0.5, "droop": 0},
@@ -610,7 +605,6 @@
         "crownBase": 0.26,
         "crownRadiusM": 7.5,
         "wobbleM": 0.5,
-        "stubs": 0,
         "stemEndsAt": 0.7,
         "limbs": {"perNode": [1, 2, 2], "spacingBottomM": 0.8, "spacingTopM": 0.55, "topAt": 0.7, "elevBottomDeg": 25, "elevTopDeg": 55, "elevJitterDeg": 16, "sagBottom": 0, "sagTop": 0, "upturnBottom": 0.1, "upturnTop": 0.3, "crooked": 0.6, "topLength": 1.0, "spacingJitter": 0.6, "taper": 2.5, "minLengthM": 2.2},
         "sides": {"startAt": 0.3, "spacingMinM": 0.6, "spacingMaxM": 1.3, "perNode": [1, 2, 2], "angleMinDeg": 35, "angleMaxDeg": 85, "lengthMin": 0.3, "lengthMax": 0.65, "upDown": 1, "crooked": 0.5, "droop": 0.25},
@@ -653,7 +647,7 @@
       "web": {},
       "defaults": {
         "bark": {"size": 0.85, "variation": 0.18, "normalScale": 2, "parallax": 0.012},
-        "heightM": 14, "trunkRadiusM": 0.42, "crownBase": 0.22, "crownRadiusM": 5.1, "wobbleM": 0.15, "stubs": 0, "stemEndsAt": 0.259,
+        "heightM": 14, "trunkRadiusM": 0.42, "crownBase": 0.22, "crownRadiusM": 5.1, "wobbleM": 0.15, "stemEndsAt": 0.259,
         "flare": {"count":5,"amount":0.5,"heightM":0.45,"sinkM":0.25,"rough":1,"irregular":0.07,"rootReach":1.25,"rootExposure":0.8,"fluting":0.30},
         "stemPath": [[0,0,0],[0.004,-0.003,0.5],[-0.006,0.004,1]], "guideWanderM": 0.12, "guideSpread": 1, "guideReachM": 2.6, "boughWeld": 3,
         "sides": {"startAt":0.2,"spacingMinM":0.4,"spacingMaxM":0.9,"perNode":[1,1,2],"angleMinDeg":30,"angleMaxDeg":70,"lengthMin":0.25,"lengthMax":0.42,"upDown":0.7,"crooked":0.35,"droop":0.04},
