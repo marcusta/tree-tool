@@ -1,6 +1,6 @@
 # Part 2: the stem
 
-Branch `simulator/part-2`. Claude's baseline is ready for Astra's comparison with photographs. Marcus has not judged it.
+Branch `simulator/part-2`. Astra's comparison follows Claude's baseline. Marcus has not judged the stem.
 
 ## Claude's baseline
 
@@ -47,19 +47,9 @@ The pictures land in `out/grow/<name>/sheet.png`. The view has no perspective. `
 `--from` and `--to` choose the heights shown, `--seeds 3,7` the trees. `--set stem.wanderDeg=0.8` tries a number without
 changing the profile. Seeds 1001 to 1100 are kept for judging recipes, and both tools refuse them.
 
-Seeds 1 to 4 at 20, 70 and 140 years, light from all sides:
+[Before and after sheets](#before-and-after) use the same seeds and views.
 
-![Bare stems at 20, 70 and 140 years](part-2/ages.png)
-
-The same seeds with all light from the right:
-
-![Bare stems with light from the right](part-2/edge.png)
-
-The lowest 3 m of the first picture:
-
-![The lowest 3 m of the stems](part-2/butts.png)
-
-## Measured
+## Baseline measurements
 
 Seeds 1 to 100, site T24, light from all sides. Median, with the 10 % and 90 % quantiles:
 
@@ -100,7 +90,7 @@ bun run grow -- try pine --age 70 --seeds 100 --light 0:1 --vary stem.leanPart=0
 - `yearMemory` comes from an excerpt of Matisons 2023. `yearSpread` is derived from the same paper's mean sensitivity (E).
 - All the lean's numbers are estimates (E).
 
-## For Astra
+## Baseline review questions
 
 1. Lean and bow: compare the first two pictures with photographs of pines where the stem shows. The numbers are
    `wanderDeg`, `turnPart`, `leanPart` and `leanMaxDeg`.
@@ -111,7 +101,7 @@ bun run grow -- try pine --age 70 --seeds 100 --light 0:1 --vary stem.leanPart=0
 
 Keep every number inside its range, or change the range with a source or the mark E.
 
-## Open
+## Open at the baseline
 
 1. The girth is provisional. It follows height, so it barely grows once the height levels off. Part 3 computes it from the
    shoots above.
@@ -120,9 +110,105 @@ Keep every number inside its range, or change the range with a source or the mar
    adds with damage.
 4. The sheet draws the stem smooth, without bark. Bark and joints on simulated trees come in part 6.
 
+## Astra's comparison
+
+### Photographs
+
+The ages below identify the simulated trees. Only the Finnish photograph gives an approximate stand age.
+The links open the photographs on Commons. No photo files are in the repo.
+
+| Model | Reference | What the stem shows |
+|---|---|---|
+| 20 years | [Satakunta after first thinning, about 25 years](https://commons.wikimedia.org/wiki/File:A_young_stand_of_pine_after_the_first_thinning.jpg) | The two slim stems near the centre stay close to vertical. The larger one to their left curves slightly above the first dead branches. Keep both shapes in the young group. |
+| 70 years | [Tuntorp in winter](https://commons.wikimedia.org/wiki/File:Tall_pines_in_winter_in_Tuntorp.jpg) | The left foreground stem stays straight. The next one leans right and changes slope along its length. The pair on the right separates gradually. The baseline edge group looked too uniform by comparison. |
+| 140 years | [Skogsbo, protected since 1920](https://commons.wikimedia.org/wiki/File:Pine_in_Skogsbo_2020-05-05.jpg) and [a Scottish pine in the open](https://commons.wikimedia.org/wiki/File:A_fine_old_pine_-_geograph.org.uk_-_837362.jpg) | Both have long, nearly upright lower stems. The Scottish tree retains substantial width up to the lowest live branches. Keep a straight seed even among the oldest trees. |
+| Foot to stem | [Grimberg](https://commons.wikimedia.org/wiki/File:Trunk_of_Grimberg_natural_monument_Scots_pine_(Pinus_sylvestris).jpg) | A short flare merges into almost parallel sides. The older model stems already meet the foot without a ledge. Reduce the extra widening of the stem inside the flare. |
+
+For a rough taper check I read across the Scottish tree in the 450 by 600 px preview. The tree spans about
+435 px vertically. Assuming 20 to 26 m, breast height falls about 22 to 28 px above the ground. I read
+roughly 17 to 18 px across there, 15 to 16 px a quarter of the way up and 13 to 14 px halfway up.
+That gives about 0.83 to 0.94 and 0.72 to 0.82 of the lower width. The projected widths in Skogsbo
+also decline slowly below the crown, but crossing branches obscure the edges near half height.
+Camera angle, uncertain scale and a pixel or two at either edge limit the comparison. Neither photograph
+resolves the leader well enough to fit the tip.
+
+### Profile changes
+
+| Input | Before | After | Reason |
+|---|---:|---:|---|
+| `stem.wanderDeg` | 0.5 | 0.8 | Give the leader enough variation to produce the shallow bends seen in Tuntorp. |
+| `stem.turnPart` | 0.06 | 0.09 | Correct more of the deviation each year so a bend need not continue up the whole stem. |
+| `stem.taperButt` | 0.45 | 0.42 | Reduce the widening below breast height while keeping the approved foot. |
+| `stem.taperMid` | 0.40 | 0.41 | Balance the change in lower diameter against the volume fit. |
+
+All four values retain their E marks and ranges. The light response still aims at 4 degrees in full side light.
+The photographs give no light history. I left the bend height, tip power, girth and growth code alone.
+The 25 existing presets do not use the simulated stem. The profile hash changed from `f983bf035cfe1590`
+to `444fb5b12aa1e874` under simulator version 2.
+
+### Before and after
+
+Read each group left to right at 20, 70 and 140 years, seeds 1 to 4 within each age. Open a sheet for full resolution.
+Run the three commands above with `part-2-after-` in place of `part-2-` in each output name.
+To reproduce the baseline with the new profile, append these overrides to each command and use a separate output name.
+
+```text
+--set stem.wanderDeg=0.5 --set stem.turnPart=0.06 --set stem.taperButt=0.45 --set stem.taperMid=0.4
+```
+
+| Before | After |
+|---|---|
+| ![Even light before](part-2/ages.png) | ![Even light after](part-2/after-ages.png) |
+| ![Right light before](part-2/edge.png) | ![Right light after](part-2/after-edge.png) |
+| ![Lower three metres before](part-2/butts.png) | ![Lower three metres after](part-2/after-butts.png) |
+
+Each close-up pairs the baseline on the left with the new profile on the right. Both use even light.
+At 20 years, seed 1 bows near the base and seed 4 stays nearly vertical. The scale runs to 7 m.
+
+![Twenty-year stems in pairs, seeds 1 to 4](part-2/pairs-young.png)
+
+At 140 years, seeds 1 and 2 show the lowest 1.3 m. The small change in lower taper leaves the rounded
+transition intact. The gap between neighbouring trees on a sheet depends on the layout.
+
+![Foot and stem in pairs, seeds 1 and 2](part-2/pairs-joint.png)
+
+### Measurements after tuning
+
+T24, natural regeneration, seeds 1 to 100. Medians before and after. The bow is the largest distance
+from the line joining the base and tip. Both distances include depth, which the sheets hide.
+
+| Age | Tip offset, m | Bow, m | Steepest shoot, degrees | Tip offset with right light, m |
+|---|---:|---:|---:|---:|
+| 20 | 0.14 to 0.18 | 0.03 to 0.05 | 2.5 to 3.7 | 0.25 to 0.32 |
+| 70 | 0.36 to 0.41 | 0.15 to 0.20 | 3.5 to 5.1 | 1.17 to 1.31 |
+| 140 | 0.40 to 0.47 | 0.19 to 0.24 | 4.1 to 5.5 | 1.62 to 1.78 |
+
+Median diameter divided by DBH in even light. Sample the stem alone with `2 * radiusAt(tree, fraction * tree.lengthM) / tree.dbhM`.
+The ground column excludes the lobes that the sheet adds.
+
+| Age | Ground | Quarter | Half | Three quarters |
+|---|---:|---:|---:|---:|
+| 20 | 1.324 to 1.299 | 0.972 to 0.971 | 0.780 to 0.775 | 0.480 to 0.475 |
+| 70 | 1.147 to 1.132 | 0.842 to 0.847 | 0.676 to 0.676 | 0.418 to 0.416 |
+| 140 | 1.125 to 1.112 | 0.825 to 0.832 | 0.663 to 0.664 | 0.410 to 0.409 |
+
+The older stems remain thinner at half height than the Scottish photo suggests. I kept the volume constraint
+given the uncertainty of a single view. On the 18 cases in `stem.test.ts` (8 to 28 m, three girth fractions),
+the RMS relative volume error went from 2.07% to 1.89%. The largest absolute error rose from 3.63% to 4.29%,
+below the test limit of 7.1%. The 140-year height remains an extrapolation.
+
+### For Claude
+
+The right-hand pine in [Govik](https://commons.wikimedia.org/wiki/File:Pines_in_Govik.jpg) turns sharply
+near the crown. Compare [seed 1 at 140 years with right light](part-2/after-edge.png), ninth stem from
+the left. It bends back gradually. Increasing wander affects every year and cannot place a single abrupt
+change at a damaged leader. Keep this case for the planned leader replacement rule in part 4.
+The photo does not establish what caused the bend. No extra rule was needed for the intact stems.
+
 ## Checks
 
-Typecheck and build passed on macOS. 155 package tests and 71 script tests passed.
+Astra reran the checks after tuning on macOS. Typecheck and build passed. Bun passed 155 package tests and 71 script tests.
+The separate run of `bun test packages/trees/simulator/stem.test.ts` passed all 18 tests.
 
 ```bash
 bun run typecheck && bun run test && bun run build && bun test scripts --timeout 60000

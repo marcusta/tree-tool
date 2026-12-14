@@ -19,14 +19,14 @@
     "stem.yearMemory":   { "value": 0.34, "range": [0.21, 0.43], "src": "s:Mat23" },
     "stem.girthPart":    { "range": [0.6, 1], "src": "E" },
     "stem.taperBend":    { "value": 0.225, "range": [0.1, 0.3], "src": "E" },
-    "stem.taperButt":    { "value": 0.45, "range": [0.35, 0.6], "src": "E" },
-    "stem.taperMid":     { "value": 0.4, "range": [0.36, 0.46], "src": "E" },
+    "stem.taperButt":    { "value": 0.42, "range": [0.35, 0.6], "src": "E" },
+    "stem.taperMid":     { "value": 0.41, "range": [0.36, 0.46], "src": "E" },
     "stem.taperTop":     { "value": 1, "range": [0.7, 1.2], "src": "E" },
     "stem.tipM":         { "value": 0.008, "range": [0.005, 0.012], "src": "E" },
     "stem.leanMaxDeg":   { "value": 10, "range": [5, 15], "src": "E" },
     "stem.leanPart":     { "value": 0.4, "range": [0.2, 0.6], "src": "E" },
-    "stem.turnPart":     { "value": 0.06, "range": [0.03, 0.15], "src": "E" },
-    "stem.wanderDeg":    { "value": 0.5, "range": [0.2, 1], "src": "E" }
+    "stem.turnPart":     { "value": 0.09, "range": [0.03, 0.15], "src": "E" },
+    "stem.wanderDeg":    { "value": 0.8, "range": [0.2, 1], "src": "E" }
   },
   "targets": {
     "footWidth": [
