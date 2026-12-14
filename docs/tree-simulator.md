@@ -1,7 +1,8 @@
 # The tree simulator: design
 
 Status: Marcus approved the architecture and the build order on 14 December 2026. The numeric pass limits are proposals
-until he approves each one. Nothing in the design is built except where the text says so.
+until he approves each one. Parts 1 to 3 are approved. Part 4 is built and waits for its review
+([handover](simulator/part-4.md)). Nothing else in the design is built except where the text says so.
 
 The simulator grows a tree year by year from rules about buds, light, wood and weight. Only the last step uses a
 triangle budget. It chooses which branches to draw and groups leafy shoots on cards.
@@ -74,33 +75,39 @@ to the section of the report it follows.
 | Stem | yearly leader shoot, the stem's form below the crown, lean | Trunk taper and flare; Life stages | built, `simulator/stem.ts`; the presets do not use it yet |
 | Shoots | shoot length by branch order and age, second flush in a summer | Growth units, preformation and polycyclism | built for one flush a summer, `simulator/branches.ts`; no second flush |
 | Buds | where side buds sit, how many break, what the shoot's end does (goes on, dies, flowers) | Where laterals form; Phyllotaxis and the shoot end | built for whorls and a lost end bud, `simulator/branches.ts`; no flowering |
-| Light | a grid of shadow, light per bud, neighbours as shadow | The self-organising loop | partly, no neighbours |
-| Vigour | the year's growth divided between the branches | The self-organising loop; Apical dominance and apical control | missing |
-| Shedding | a shoot with too little light stops, dies, stays as dead wood, becomes a stub, is grown over | Branch autonomy; Dead branches | partly, pine only |
-| Foliage | live needle cohorts, one-sided area and mass per shoot | How much leaf, and where; Needle cohorts | needle years per shoot in `simulator/branches.ts`; no area or mass |
-| Girth | the radius that the shoots above need, lost branches included | Radii come from a tip-to-base pipe pass | built, `simulator/girth.ts`; nothing is lost until part 4 |
+| Light | a grid of shadow, light per bud, neighbours as shadow | The self-organising loop | built, `simulator/light.ts`; neighbours are an even canopy, not trees |
+| Vigour | the year's growth divided between the branches | The self-organising loop; Apical dominance and apical control | built, `simulator/vigour.ts`; λ is the same at every age |
+| Shedding | a shoot with too little light stops, dies, stays as dead wood, becomes a stub, is grown over | Branch autonomy; Dead branches | built, `simulator/shedding.ts` |
+| Foliage | live needle cohorts, one-sided area and mass per shoot | How much leaf, and where; Needle cohorts | needle years and area per shoot, `simulator/branches.ts`; no mass |
+| Girth | the radius that the shoots above need, lost branches included | Radii come from a tip-to-base pipe pass | built, `simulator/girth.ts`; a lost branch leaves its part as a scar |
 | Sag | bending under the carried load, young wood turns back towards its set angle | Set-point angles plus sag | by age in `whorled.ts`, by load in `grownCrown` |
-| Damage | a broken top or limb in a given year | Wind, snow and damage | missing |
+| Damage | a broken top or limb in a given year | Wind, snow and damage | built, `simulator/shedding.ts` |
 | New trunks in the crown | a dormant bud or a limb starts to grow as a tree of its own (reiteration) | Reiteration | missing |
 
 ### One year of growth
 
 1. **Light.** Start with last year's bent tree and this year's neighbours. Build the shadow grid once, subtract each
-   bud's own shadow and read all buds before growing any. Calibrate grid light against open-sky light before comparing
-   it with `light.min`. A grid value of 0.15 need not mean 15 % of open-sky light.
+   bud's own shadow and read all buds before growing any. A point looks up through four pyramids with sides 45 degrees
+   from straight up, one for each quarter of the compass. Light falls as `exp(-extinction × needle area over each square
+   metre)`. Under an even canopy that is Beer's law, so a value of 0.15 is 15 % of open-sky light. Neighbours are an even
+   canopy of the site's height, or a part of it. It starts half the mean distance between trees away from the stem.
 2. **Vigour.** Sum light from the tips to the base. Multiply the sum by the growth coefficient and divide the result
    from the base upwards. At a whorl, multiply the light gathered by the continuing axis by λ and each lateral's
    light by `1 − λ`. Each share is its weighted light divided by the total weighted light. This extends the report's
    two-way Borchert-Honda split to a whorl (E). Equal laterals get equal shares regardless of list order.
    With no light, allocate no growth. A λ above 0.5 favours the leader
-   at equal light, but does not guarantee one trunk. Try a moving average for reserves (E) only after measuring
-   the response to limb loss without it.
+   at equal light, but does not guarantee one trunk. The split stops slowing an old limb after a few whorls. The wood
+   between the stem and a shoot therefore takes a part too. The shoot keeps `1 / (1 + distance / reachM)` of its
+   vigour (E). Try a moving average for reserves (E) only after measuring the response to limb loss without it.
 3. **Shoots.** A bud below `light.min` does not grow. Use vigour to decide bud break and shoot length for the
    remaining buds. The annual increment of the site's height curve
    limits the leader's extension, including after a break. Never grow back a height deficit in one step. Record new
-   buds for the next year, apart from shoots that the profile allows to grow in the same summer.
+   buds for the next year, apart from shoots that the profile allows to grow in the same summer. A shoot's length is the
+   leader's that year times the axis' share times its vigour raised to `vigour.power`. When the leader slows with age,
+   the side shoots slow less (`shoots.followPart`, E), which flattens the top of an old pine.
 4. **Survival.** Count consecutive years without extension under low light or low relative vigour (E).
    For relative vigour, compare the shoots sampled in step 1 with the best-lit tenth of those shoots as in the report.
+   The simulator compares their light. A shoot with less than `light.minOfBest` of that tenth's mean does not grow.
    If the whole tree is dark, count all shoots as suppressed. Recovery resets the count. At `yearsToDeath`, the
    suppressed tip dies. Keep the wood that supports live descendants. Apply damage, age the retained foliage and
    add this year's needles. Dead wood bears no needles.
@@ -115,10 +122,9 @@ to the section of the report it follows.
    shape. Applying the same load twice must not double the bend. Only the correction towards the set angle changes
    the resting shape of young wood. Store the loaded positions for next year's light grid.
 
-Part 4 needs a relation between vigour and annual shoot length in metres. It also needs a source for one-sided
-needle area. The proposed approach estimates area per shoot and cohort (E), independently of sprites. Part 5 needs
-fresh mass per unit area for the load. If the model instead derives area from sapwood as in the report, the same
-ratio cannot independently check the result.
+One-sided needle area is `leaves.areaPerM` for each metre of shoot with needles (E), independently of sprites. No
+source for it has been found. Since the area does not come from sapwood, the sapwood check below is independent.
+Part 5 needs fresh mass per unit area for the load.
 
 ## Species are configuration
 
@@ -169,9 +175,9 @@ This excerpt shows how a profile records sources and optional ranges:
   "inputs": {
     "buds.perWhorl":        { "range": [4, 11], "scope": "whorl", "src": "E" },
     "buds.leaveDeg":        { "value": 47, "range": [40, 55], "sd": 8, "src": "S:Du98" },
-    "vigour.lambda":        { "value": 0.54, "range": [0.52, 0.56], "src": "E" },
+    "vigour.lambda":        { "value": 0.54, "range": [0.50, 0.56], "src": "E" },
     "light.min":            { "value": 0.15, "range": [0.10, 0.20], "src": "E" },
-    "shedding.yearsToDeath":{ "value": 7, "src": "s:Mä99" },
+    "shedding.yearsToDeath":{ "value": 7, "range": [4, 10], "src": "s:Mä99" },
     "leaves.yearsKept":     { "range": [3, 5], "src": "E" }
   },
   "targets": {
@@ -207,11 +213,12 @@ marked `approved`, since only targets have pass limits.
 
 ## Targets are checked
 
-`bun run grow -- check pine` uses 20 fixed seeds per context. Record each tree at ages 40, 70 and 120 in the same
+`bun run grow -- check pine` uses 20 fixed seeds per context, 2001 to 2020. `try` and `recipe` refuse them. Record each tree at ages 40, 70 and 120 in the same
 run. Use the same seeds and site curve across contexts. Save the curve, yearly neighbour settings and damage history
 with each case. Open ground has no neighbours, a stand has neighbours on all sides, and an edge has them on one side.
 Compare a pine released from a stand with one grown in the open throughout. Removing neighbours must not restore dead
-whorls. Fix the shade levels and release year before tuning the growth rules.
+whorls. Fix the shade levels and release year before tuning the growth rules. `scripts/grow/contexts.ts` holds them (E).
+Neighbours take 0.85 of the light, on an edge from the north half, and a released tree loses them after year 50.
 
 Measure the grown tree before reduction. Except for pooled whorl survival, compute ratios per tree, then take the median
 for each age and context. Report the spread and the seeds at both extremes. Record missing measures with a reason.
@@ -238,7 +245,7 @@ distinguishes published values from the proposed acceptance ranges.
 | Survival of first-order branches by whorl age | stand | compare pooled survival curves | S, Mä97 models survival as `exp(-0.015 × age)` |
 | Diameter of the thickest living limb divided by stem diameter just below its whorl, excluding collar and flare | all | 0.10 to 0.15, report individual values above 1/3 | E, sheet B |
 | Angle of old limbs to the local stem at insertion | all | 70 to 90 degrees | E, sheet B |
-| One-sided needle area divided by 0.34 m² per cm² | all | compare required sapwood area with total stem section at crown base | S, Hölttä et al. 2013 use the ratio as a model input |
+| One-sided needle area divided by 0.34 m² per cm² | all | compare required sapwood area with total stem section at crown base | S, [Hölttä et al. 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3851740/table/T3) use the ratio as a model input |
 
 Use the quadratic mean of eight horizontal crown radii (P15). Divide by `exp(-1.294 + 0.711 ln d)` metres (P19),
 where `d` is diameter at breast height in centimetres. At 30 cm this gives 3.08 m. The equivalent radius from
@@ -252,7 +259,11 @@ scope before applying it to shaded whorls below the live crown. Do not add a sec
 
 The one-third ratio also needs a defined scope. With Δ of 2, four equal laterals and an equally thick leader give
 each daughter 45 % of the parent diameter. A hard limit at every whorl would contradict that fork geometry.
-Before approving the checks, define which whorls count as mature and whether isolated low branches set the crown base.
+Before approving the checks, define which whorls count as mature. `check` takes the tree's thickest living limb.
+
+The crown base is the lowest living whorl that is not a straggler (E). Walk down from the highest living whorl. Two or
+more dead whorls in a row are a gap. Living whorls below a gap are stragglers if they are no more than the dead whorls
+in the gap. Without the second half of the rule, a thin spot near the top of an old tree would cut off its crown.
 
 The papers print no values for the strength of the shadow, its fall with depth or the shedding threshold. These growth
 constants need calibration. Use separate trial seeds in the stand and reserve the evaluation seeds and open-ground
@@ -317,19 +328,20 @@ bun run grow -- recipe pine/edge-south
 bun run grow -- sheet pine/edge-south --count 12
 ```
 
-`try` and `sheet` run since part 2, and measure and draw branches since part 3. `scripts/grow.ts` lists their options. `recipe` and `check`
-come with part 4.
+`try` and `sheet` run since part 2, and measure and draw branches since part 3. `recipe` and `check` run since part 4,
+which also added `--context`, `--neighbours`, `--limb-break` and `--top-break`. `scripts/grow.ts` lists all options.
 
 - **`try`** uses the same trial seeds for each setting and writes one row per tree to `out/grow/<name>/trees.csv`.
   Record the resolved inputs, seed, profile and simulator versions. Compare paired changes as well as medians and spread.
-- **`recipe`** grows a saved recipe and prints how many of the trees hit what it promises.
+- **`recipe`** grows a saved recipe and prints how many of the trees hit what it promises. It uses trial seeds, and the
+  evaluation seeds only with `--judge`.
 - **`sheet`** draws trees from a species or the hits of a recipe side by side in one picture, wood and leaf mass seen from
   the side, with the seed under each. It runs in Bun without Unity. Marcus picks seeds from it, and the lab app opens
   those.
 
 The measures are height, stem girth, crown radius in eight directions, live crown ratio, number of living limbs, thickest
 limb as a part of the stem, share of limb wood on the heavier half of the crown and which way that half faces, how far
-limb tips hang below their foot and leaf area. Before reduction, `sheet` shows estimated foliage from the grown shoots.
+limb tips hang below their foot, leaf area, dead branches and stubs. Before reduction, `sheet` shows estimated foliage from the grown shoots.
 Only the rendered comparisons measure sky through the final cards.
 
 Species numbers vary only within the ranges in the profile. Larger differences come from the tree settings: age,
@@ -447,8 +459,8 @@ tree keeps every branch it has grown. Start full-age crown trials in part 4.
 | 5. Sag | bending by load inside the yearly loop | limbs at 20, 70 and 140 years; the one-sided pine of the example |
 | 6. Reduction | `reduce.ts`, sprites that state their leaf area, joints, bark and normals for simulated trees | finished pines in the lab app at every level of detail |
 
-Part 4 also removes today's two sources of dead stubs, `deadStubs` in `whorled.ts` and `stubs` in `generator.ts`. They
-draw straight stubs up to 1.1 m long on the lower stem, where the report gives 0.02-0.15 m
+Part 4 also removed the generator's two sources of dead stubs, `deadStubs` in `whorled.ts` and `stubs` in
+`generator.ts`. They drew straight stubs up to 1.1 m long on the lower stem, where the report gives 0.02-0.15 m
 ([part 1's review](simulator/part-1.md#stubs-on-the-lower-stem)).
 
 Norway spruce follows, then oak. Each gets its own list of parts, with the mechanisms its category adds, for Marcus to
@@ -472,7 +484,8 @@ part 5, when sag changes light. The example recipe cannot become a regression ch
 
 - **The growth constants may take long to find.** Part 4 sets them by trial, and it is the part whose length is hardest to
   foresee.
-- **λ is sensitive.** The examples in the paper that the vigour rule comes from (Palubicki et al. 2009) run from 0.46, a
+- **λ is sensitive.** The examples in the paper that the vigour rule comes from
+  ([Palubicki et al. 2009](https://algorithmicbotany.org/papers/selforg.sig2009.small.pdf)) run from 0.46, a
   bush, to 0.54, a tree with one trunk. The experiment tool has to show the result for each step of 0.01.
 - **The pine may look too thin within budget.** Try denser sprites with updated leaf areas. Any change to the budget
   needs approval. Do not change growth to fit the mesh.
@@ -488,5 +501,5 @@ part 5, when sag changes light. The example recipe cannot become a regression ch
 6. The present presets may be improved before their replacements are approved, and each such commit says what changes
    for golf-map.
 
-Approval does not cover the numeric pass limits. These are left to settle before part 4: which whorls count as mature,
-whether an isolated low branch sets the crown base, and which shade levels stand for a stand and a forest edge.
+Approval does not cover the numeric pass limits. Part 4 proposes a rule for the crown base and shade levels for a stand
+and a forest edge, both E. Which whorls count as mature is still open.
