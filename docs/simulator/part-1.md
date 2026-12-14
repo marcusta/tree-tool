@@ -171,11 +171,38 @@ and pass its `foot` to `footWidth`. The median averages the two middle widths.
   lobes. The width table describes the continuous surface before mesh reduction.
 - These level-ground views need no new growth rule. The presets do not model a root following a rock.
   The tests still exercise optional surface roots with `roots: 0.8`.
-- Claude's review and Marcus's approval remain open. No golf-map builds were run.
+- Marcus's approval remains open. No golf-map builds were run.
+
+## Claude's review
+
+I read the code changes in `4e4ff6e` and ran the four commands under Checks: typecheck and build pass, 137 package
+tests and 66 script tests pass. A hash of every preset's mesh at seeds 1 and 7 differs from the baseline for the five pine
+presets and for no other species. The foot widths of `full` and `young` match the table above.
+
+- The bark on a plain stem now lies at its true angle. Over seeds 1 to 20 the largest error in the foot of `full` fell
+  from 45 to 9 degrees. The measure takes the angle from each ring's centre of mass, which an uneven foot moves,
+  so part of the 9 degrees is the measure.
+- The correction does not reach `young`. Its stem has relief, so it takes the other path through `tube`, and its
+  largest error is 18 degrees (16 before). The pictures show no fold there. Part 6 rebuilds the bark for simulated trees.
+- The detail map's U still follows the column number on every stem.
+- The width target 1.15-1.45 is an estimate (E) and stays unapproved until Marcus approves it.
+
+### Stubs on the lower stem
+
+Marcus saw thin straight stubs low on a pine in the lab. They come from code older than this part, which does not
+touch them. There are two sources:
+
+| Source | Presets | What it draws at seeds 1, 2, 7 and 11 |
+|---|---|---|
+| `deadStubs` in `whorled.ts` | `full`, `young` | three per tree. `full`: 0.36-0.58 m long, 3.1-4.6 m up, 46-70 mm thick. `young`: 0.16-0.25 m long, 1.0-1.5 m up |
+| `stubs` in `generator.ts` | `full-high` (4), `windswept` (2), `veteran-slope` (1) | 0.26-1.12 m long, always 70 mm thick at the foot, at random heights |
+
+The report gives stubs of 0.02-0.15 m (E) and more than 40 years before the stem has grown over one. Part 4 replaces
+both sources with branches that die, break and are grown over. Part 6 makes the joint with the stem.
 
 ## Checks
 
-Astra ran all four commands on macOS. Typecheck and build passed. Bun passed 137 package tests and 66 script tests.
+Astra and Claude each ran all four commands on macOS. Typecheck and build passed. Bun passed 137 package tests and 66 script tests.
 
 ```bash
 bun run typecheck && bun run test && bun run build && bun test scripts --timeout 60000

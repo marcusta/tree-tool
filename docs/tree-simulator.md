@@ -441,6 +441,10 @@ exhaust memory before the viewer runs. Start full-age crown trials in part 4.
 | 5. Sag | bending by load inside the yearly loop | limbs at 20, 70 and 140 years; the one-sided pine of the example |
 | 6. Reduction | `reduce.ts`, sprites that state their leaf area, joints, bark and normals for simulated trees | finished pines in the lab app at every level of detail |
 
+Part 4 also removes today's two sources of dead stubs, `deadStubs` in `whorled.ts` and `stubs` in `generator.ts`. They
+draw straight stubs up to 1.1 m long on the lower stem, where the report gives 0.02-0.15 m
+([part 1's review](simulator/part-1.md#stubs-on-the-lower-stem)).
+
 Norway spruce follows, then oak. Each gets its own list of parts, with the mechanisms its category adds, for Marcus to
 approve when the pine is finished.
 
