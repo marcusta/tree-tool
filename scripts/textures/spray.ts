@@ -138,6 +138,8 @@ export interface Triangle {
     size: number;
     /** Leaf: its colour times this (an older needle is darker). */
     tint?: number;
+    /** Leaf: its colour times this, red, green and blue in linear light (a yellowing or a dry needle). */
+    cast?: Vec;
     /** Twig: its colour (sRGB, 0..255) in place of the rules' (a bud, green new wood). */
     colour?: [number, number, number];
 }
@@ -526,7 +528,7 @@ export function drawSpray(geo: SprayGeometry, sets: LeafSet[], rules: { twig: { 
                     sgn * T[2] * tx + B[2] * ty + sgn * N[2] * tz,
                 ]);
                 for (let c = 0; c < 3; c++) {
-                    col[c]![o] = tex(rgb[c]!, uu, v) * (t.tint ?? 1);
+                    col[c]![o] = tex(rgb[c]!, uu, v) * (t.tint ?? 1) * (t.cast?.[c] ?? 1);
                     nrm[c]![o] = world[c]!;
                 }
                 thickTop[o] = th;
@@ -637,6 +639,8 @@ export interface SprayAtlas {
         depthMetres: [number, number];
         leaves: number;
         cover: number;
+        /** A sprite of dead foliage: not held to the species' leaf colour. */
+        dry?: boolean;
     }[];
     /** The rules the atlas was built by (spray rules, or a tuft's). */
     rules: { name: string };

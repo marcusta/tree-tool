@@ -19,6 +19,8 @@
 // Two sub-meshes in this order: bark, leaves.
 
 import { footCorner, footLight, footRadius, footRingsM, growFoot, type Foot, type FootParams } from './foot';
+import { mountNeedles, type Shoot } from './needles';
+import { DEFAULT_WHORLED, growWhorled, type WhorledCrown, type WhorledParams } from './whorled';
 
 export type V3 = [number, number, number];
 
@@ -41,6 +43,8 @@ export interface TreeSprite {
     /** Where the picture's alpha lies across the rectangle: u0, u1 in the atlas for equal bands from v0 to v1. A
      *  card's outer vertices follow it, so a fan of leaves gets a narrow card at its stem (less overdraw). */
     profile?: [number, number][];
+    /** Dead leaves: only the cards that are dry by rule (needles.dry) get it, never one picked by weight. */
+    dry?: boolean;
 }
 
 export interface TreeMaterials {
@@ -65,7 +69,12 @@ export interface TreeParams {
     bark: { size: number; variation: number; normalScale: number; parallax: number; tileM: number;
         /** The bark set this tree's pictures come from: '' the species' own (<id>-bark*.jpg/png), else
          *  <id>-bark-<set>*.jpg/png in the species folder. The lab and the export read it; the generator does not. */
-        set: string };
+        set: string;
+        /** A trunk-picture tree drawn with tiling pictures laid over the same texture coordinates (the engines' lower and
+         *  upper bark): v follows the girth, so that a step of v is as many metres up the wood as the same step of u is
+         *  round it, and a tile is as tall as it is wide on the stem and on every branch, however thin. The trunk
+         *  picture itself cannot be drawn with it. Unset = v is the height on the stem. */
+        byGirth?: boolean };
     heightM: number;
     trunkRadiusM: number;
     /** Where the crown starts, as a part of the height. */
@@ -311,6 +320,22 @@ export interface TreeParams {
          *  (1 = about one per 0.2 m of bare exposed wood). Their own random stream: the rest of the tree is unchanged.
          *  Optional: unset = 0. */
         shootLeaves?: number;
+        /** 0 = off (as before). Whorled crowns only: the cards sit along the outer shoots with their feet on the wood
+         *  (needles.ts) in place of one clump at each tip. The farthest from a tip that a card sits, for a 16 m tree,
+         *  metres. limbTip, twigTip, twigMid, crossed and tuftRound then have no say. Optional: unset = 0. */
+        shootM?: number;
+        /** With shootM: metres of wood between two side cards, for a 16 m tree. Like sizeM and shootM it is scaled by
+         *  the tree's height, so a low tree states larger numbers for the same cards. */
+        shootStepM?: number;
+        /** With shootM: the most of a branch's length that has cards, 0..1. Default 0.6. */
+        shootPart?: number;
+        /** With shootM: how far a card is folded along its middle, degrees, its sides up. Only at levels with an even
+         *  lod.cardCols. */
+        foldDeg?: number;
+        /** With shootM: how much of a card's light comes from straight up (the rest as from one rounded crown). */
+        upLit?: number;
+        /** With shootM: the part of the most shaded branches whose innermost card is dry. */
+        dry?: number;
     };
     /** A crown grown towards a cloud of points in its envelope (space colonisation), from the guided boughs out: the
      *  wood forks again and again, thinner each time, and every branch bows under the weight it carries. 0 attractors
@@ -375,6 +400,9 @@ export interface TreeParams {
         clumps: number;
         clumpM: number;
     };
+    /** A pine's crown grown year by year in whorls (whorled.ts). years 0 = off; on, it stands in for limbs, sides and
+     *  twigs, whose numbers then do nothing. */
+    whorled: WhorledParams;
 }
 
 export const DEFAULT_PARAMS: TreeParams = {
@@ -394,9 +422,10 @@ export const DEFAULT_PARAMS: TreeParams = {
         lengthMin: 0.25, lengthMax: 0.8, upDown: 0.6, crooked: 0.4, droop: 0,
     },
     twigs: { perM: 3.3, angleMinDeg: 25, angleMaxDeg: 80, lengthMinM: 0.35, lengthMaxM: 1.1 },
-    needles: { limbTip: 6, sideTip: 5, twigTip: 4, twigMid: 2, sizeM: 1.1, upward: 0.5, scatter: 0.8, shrinkTop: 0, outward: 0, ball: 0, ballHeight: 0.85, ballBumps: 0, shell: 0, shingle: 0, lobe: 0, alongPerM: 0, hangTaper: 0, hangReach: 0, hangDrop: 1, innerShade: 0, cup: 0, spread: 0, nod: 0, sprayDeg: 0, sprayDrop: 0, sprayRun: 0, skyShade: 0, crossed: 0, tuftRound: 0, woodShade: 0, shadeFloor: 0, shootLeaves: 0 },
+    needles: { limbTip: 6, sideTip: 5, twigTip: 4, twigMid: 2, sizeM: 1.1, upward: 0.5, scatter: 0.8, shrinkTop: 0, outward: 0, ball: 0, ballHeight: 0.85, ballBumps: 0, shell: 0, shingle: 0, lobe: 0, alongPerM: 0, hangTaper: 0, hangReach: 0, hangDrop: 1, innerShade: 0, cup: 0, spread: 0, nod: 0, sprayDeg: 0, sprayDrop: 0, sprayRun: 0, skyShade: 0, crossed: 0, tuftRound: 0, woodShade: 0, shadeFloor: 0, shootLeaves: 0, shootM: 0, shootStepM: 0.3, shootPart: 0.6, foldDeg: 0, upLit: 0, dry: 0 },
     grown: { attractors: 0, base: 0.22, middle: 0.6, hollow: 0.4, reachM: 1.8, killM: 0.5, stepM: 0.22, up: 0.25, crooked: 0.1, leaveDeg: 0, tipLift: 0, bendRadiusM: 0, budM: 0.9, tipRadiusM: 0.005, pipe: 2.3, taperPerM: 0.006, sag: 0.15, sagMaxDeg: 0, loadSupport: 0,
         sideRadiusM: 0.035, twigRadiusM: 0.011, leafRadiusM: 0.012, leafTwigM: 0, leafTwigFromM: 0.0075, clusterTips: 10, clumps: 0, clumpM: 1 },
+    whorled: DEFAULT_WHORLED,
 };
 
 /** A preset (any part of TreeParams) laid over `base` (the generator's defaults, or a species' own). */
@@ -452,6 +481,10 @@ export interface TreeLodSpec {
      *  other round the branch, so there the branch keeps its own down to the rim, as bark does where a ridge is pushed
      *  up between branch and stem. Texture coordinates and normals only: no ring, no triangle, no moved point. */
     collarBark?: number;
+    /** With collarMinM: how many times wider and longer the collar's foot lies on the parent than the plain collar's
+     *  (2 = twice), where the branch's first span has room: the parent's wood runs out into the branch in a long hollow
+     *  curve. Unset or 1 = the plain collar, a low rim round the branch. */
+    collarWide?: number;
     /** 1 = the mesh carries `lead` at this level (TreeMesh.lead): at a collar and at the seam of a welded bough the
      *  parent's bark, carried on over the branch, with a weight that falls from the joint. Nothing else changes: no
      *  point, normal or texture coordinate of the mesh, so a shader that does not read it draws what it drew. */
@@ -557,10 +590,17 @@ export interface Branch { pts: V3[]; radii: number[]; len: number; sway?: number
     /** Original parent samples supporting this foot. One at a fork, both ends for a foot between samples. */
     support?: V3[];
     /** Welded to the stem: its foot's radius over the stem's there (its bark then wraps near the stem's density). */
-    stemFoot?: number }
+    stemFoot?: number;
+    /** A whorled crown's limb: its foot is one of the stem's own points, and the stem takes its collar. */
+    onStem?: boolean;
+    /** With a trunk picture for bark: where in the picture (0..1 up the stem) the foot is, and how much of it a metre
+     *  of the branch runs through. Unset = the picture's top. */
+    barkAt?: { from: number; perM: number } }
 export interface Card { p: V3; a: V3; w: V3; len: number; sprite: number; keep: number; bend: number; sway: number; phase: number; out?: V3; reach?: number; shade?: number; drop?: number; round?: V3;
     /** needles.tuftRound only: how much of the card's light comes from the ball round `round` (the rest from the crown's). */
     roundK?: number;
+    /** needles.shootM only: the rise of its sides over its middle, per metre of width, and needles.upLit. */
+    fold?: number; upLit?: number;
     /** needles.sprayRun only: metres of wood beyond the bud the card's clump sits at (0 at a shoot's tip). */
     fromTip?: number }
 export interface Skeleton { trunk: Branch; limbs: Branch[]; sides: Branch[]; twigs: Branch[]; stubs: Branch[]; cards: Card[]; centre: V3; stemHeight: number; crownR: number;
@@ -1311,11 +1351,12 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
     const cb = P.crownBase * H, top = Math.min(P.limbs.topAt, P.stemEndsAt) * H;
     const centre = trunkPos(mix(cb, H, 0.5));
     const limbs: Branch[] = [], sides: Branch[] = [], twigs: Branch[] = [], stubs: Branch[] = [], cards: Card[] = [];
-    const total = sprites.reduce((s, x) => s + x.weight, 0);
+    const living = sprites.flatMap((s, i) => s.dry ? [] : [i]), dried = sprites.flatMap((s, i) => s.dry ? [i] : []);
+    const total = living.reduce((s, i) => s + sprites[i]!.weight, 0);
     const pickSprite = (r: TreeRng): number => {
         let x = r.next() * total;
-        for (let i = 0; i < sprites.length; i++) { x -= sprites[i]!.weight; if (x <= 0) return i; }
-        return sprites.length - 1;
+        for (const i of living) { x -= sprites[i]!.weight; if (x <= 0) return i; }
+        return living[living.length - 1]!;
     };
     const ballCentre = add(trunkPos(stemH), [0, 0, P.crownRadiusM * 0.25]);
     // The ball's small balls: a dozen spheres of their own sizes standing out of a smaller core, spread over the top
@@ -1561,7 +1602,9 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         }
     };
 
-    if (P.grown.attractors > 0) {
+    if (P.whorled.years > 0) {
+        whorledCrown();
+    } else if (P.grown.attractors > 0) {
         // the guides are the big wood only; the crown grows from them
         guidedCrown(P, rng, trunk, limbs, sides, () => {}, footAt);
         const g = grownCrown(P, new TreeRng(rng.seed()), limbs);
@@ -1680,6 +1723,76 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
             const cardM = sizeOn(0) * scale;
             for (const down of [0.8, 1.7]) clump(rng, trunkPos(stemH - down * cardM), UP, 3, sizeOn(0));
         } else clump(rng, trunk.pts[nt]!, UP, 7, sizeOn(0) * 1.27);
+    }
+
+    function whorledCrown(): void {
+        const crown = growWhorled(P.whorled, { heightM: stemH, crownBaseM: cb, crownRadiusM: P.crownRadiusM, at: trunkPos, radius: trunkR }, new TreeRng(rng.seed()));
+        // a ring of the stem at each whorl, one point that the stem and the whorl's limbs share
+        const rings = new Map<number, V3>();
+        const ringAt = (z: number): V3 => {
+            let at = rings.get(z);
+            if (at) return at;
+            rings.set(z, at = trunkPos(z));
+            for (const b of meshedTrunk === trunk ? [trunk] : [trunk, meshedTrunk]) {
+                const i = b.pts.findIndex(p => p[2] > z);
+                b.pts.splice(i, 0, at); b.radii.splice(i, 0, trunkR(z)); b.sway!.splice(i, 0, 0);
+                if (b === meshedTrunk && relief) relief.rings = relief.rings.map(k => k >= i ? k + 1 : k);
+            }
+            return at;
+        };
+        const made: Branch[] = [];
+        // skipWhorls: the lowest whorls and all they carry are left out, the rest is as it was
+        const whorls = [...new Set(crown.branches.flatMap(b => b.stemZ !== undefined && !b.dead ? [b.stemZ] : []))].sort((a, b) => a - b);
+        const from = P.skipWhorls > 0 ? whorls[P.skipWhorls] ?? Infinity : 0, left = new Set<Branch>();
+        for (const b of crown.branches) {
+            const parent = b.on && made[b.on.branch]!, foot = parent ? parent.pts[b.on!.point]! : ringAt(b.stemZ!);
+            const pts = [foot, ...b.pts.slice(1)], len = pts.reduce((s, q, i) => i ? s + length(sub(q, pts[i - 1]!)) : 0, 0);
+            const branch: Branch = { pts, radii: b.radii, len, support: [foot], phase: parent ? phaseNear(parent.phase!, made.length + 0.3) : hash01(made.length + 0.5),
+                sway: swayAlong(pts.length, parent ? parent.sway![b.on!.point]! : 0, 0.12 * len) };
+            made.push(branch);
+            if (parent ? left.has(parent) : !b.dead && b.stemZ! < from) { left.add(branch); continue; }
+            if (parent) {
+                branch.barkAt = { from: 0.5 + 0.45 * hash01(made.length + 0.7), perM: Math.min(0.8, trunkR(foot[2]) / (2 * b.radii[0]! * stemH)) };
+                (b.radii[0]! >= 0.011 ? sides : twigs).push(branch);
+            }
+            else {
+                branch.onStem = true;
+                // the bark it has where it leaves the stem, as dense along as round (the picture goes twice round the stem, once round a branch)
+                branch.barkAt = { from: Math.max(0.5, b.stemZ! / stemH), perM: Math.min(0.4, trunkR(b.stemZ!) / (2 * b.radii[0]! * stemH)) };
+                (b.stub ? stubs : limbs).push(branch);
+            }
+        }
+        const r = new TreeRng(rng.seed());
+        if ((P.needles.shootM ?? 0) > 0) { needlesOnShoots(crown, made, left, r); return; }
+        for (const t of crown.tufts) {
+            const b = made[t.branch]!;
+            swayHere = b.sway![b.sway!.length - 1]!; phaseHere = b.phase!;
+            const before = cards.length;
+            clump(r, t.p, t.d, t.tip ? P.needles.twigTip : P.needles.twigMid, fullSize * (t.tip ? 1 : 0.86));
+            if (left.has(b)) cards.length = before;
+        }
+        swayHere = 0.3; phaseHere = 0;
+        clump(r, trunkPos(stemH), UP, P.needles.twigTip + 2, fullSize);
+    }
+
+    /** needles.shootM: cards along the outer shoots of every living branch, and round the stem's leader. */
+    function needlesOnShoots(crown: WhorledCrown, made: Branch[], left: Set<Branch>, r: TreeRng): void {
+        const N = P.needles, fold = Math.tan(rad((N.foldDeg ?? 0) / 2));
+        const rules = { cardM: fullSize * scale, needledM: N.shootM! * scale, stepM: N.shootStepM! * scale, part: N.shootPart ?? 0.6, upward: N.upward, scatter: N.scatter, dry: dried.length ? N.dry ?? 0 : 0 };
+        const forks = new Map<number, number[]>();
+        for (const b of crown.branches) if (b.on) forks.set(b.on.branch, [...forks.get(b.on.branch) ?? [], b.on.point]);
+        const onto = (b: Branch, shoot: Shoot): void => {
+            for (const m of mountNeedles(shoot, rules, r)) {
+                const sprite = m.dry ? dried[Math.floor(r.next() * dried.length)]! : pickSprite(r);
+                const card: Card = { p: m.p, a: m.axis, w: m.across, len: m.len, sprite, keep: r.next(), bend: (m.dry ? -1 : 1) * r.uniform(0.04, 0.14), fold, upLit: N.upLit ?? 0,
+                    sway: swayAt(b, m.point + 0.5), phase: b.phase ?? 0 };
+                if (N.innerShade > 0) card.shade = N.innerShade;
+                if (!left.has(b)) cards.push(card);
+            }
+        };
+        for (const t of crown.tufts) onto(made[t.branch]!, { pts: made[t.branch]!.pts, forks: forks.get(t.branch), sky: t.sky });
+        const top = [1.5, 1, 0.5, 0].map(down => trunkPos(stemH - down * rules.cardM));
+        onto({ pts: top, radii: [], len: 1.5 * rules.cardM, sway: [0.1, 0.15, 0.2, 0.3] }, { pts: top, sky: 1, round: true });
     }
 
     for (let i = 0; i < P.stubs; i++) {
@@ -1979,6 +2092,8 @@ interface CollarParent {
      *  led over the collar (TreeLodSpec.collarBark). */
     wraps?: number;
     led?: boolean;
+    /** TreeLodSpec.collarWide. */
+    wide?: number;
 }
 /** Where a ray met the parent's bark: the triangle (its first index in the bark list) and the weights of its corners. */
 interface CollarAt { k: number; w: [number, number, number] }
@@ -2046,14 +2161,30 @@ export function nearestOnTriangle(p: V3, a: V3, b: V3, c: V3): V3 {
 function branchCollar(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3, r: number, tipR: number,
     sides: number, seam: V3, wraps: number, detailM: number,
     uvAt: (i: number, l: number, k: number) => [number, number], windAt: (i: number) => V3, shift?: [number, number]): number[][] {
+    // as wide as asked where there is room, else half as much, else the plain collar (nothing is drawn before it fits)
+    const wide = Math.max(1, parent.wide ?? 1);
+    for (const w of wide > 1 ? [wide, (1 + wide) / 2, 1] : [1]) {
+        const rings = collarOf(mb, parent, base, next, r, tipR, sides, seam, wraps, detailM, uvAt, windAt, shift, w);
+        if (rings.length) return rings;
+    }
+    return [];
+}
+
+function collarOf(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3, r: number, tipR: number,
+    sides: number, seam: V3, wraps: number, detailM: number,
+    uvAt: (i: number, l: number, k: number) => [number, number], windAt: (i: number) => V3, shift: [number, number] | undefined, wide: number): number[][] {
     const R = parent.radius, axis = unit(sub(next, base)), span = length(sub(next, base));
     const cosine = dot(axis, parent.axis), sine = length(cross(axis, parent.axis));
-    if (sine < 0.55 || r > R * 0.9) return [];
-    const neck = (R + Math.abs(cosine) * r) / sine + 2.1 * r;
+    // a wide collar also holds a fork of near equals and a steeper one
+    if (sine < ((parent.wide ?? 1) > 1 ? 0.4 : 0.55) || r > R * ((parent.wide ?? 1) > 1 ? 1.02 : 0.9)) return [];
+    // a wide collar is also longer: it runs out over as much more of the branch, at most to two thirds of the span
+    const least = (R + Math.abs(cosine) * r) / sine + 2.1 * r, neck = Math.max(least, Math.min(least + 3.4 * (wide - 1) * r, 0.66 * span));
     if (neck > 0.93 * span) return [];
     const up = unit(sub(parent.axis, mul(axis, cosine))), across = cross(axis, up);
     const side = cross(axis, seam), count = sides < 5 ? sides * 2 : sides;
-    const rings: number[][] = sides < 5 ? [[], [], []] : [[], [], [], []];
+    // a wide collar's curve takes more rings on a limb, and fewer on a twig no thicker than a finger
+    const bands = sides < 5 ? 3 : (parent.wide ?? 1) <= 1 ? 4 : r < 0.015 ? 3 : r < 0.035 || wide <= 1 ? 4 : 5;
+    const rings: number[][] = Array.from({ length: bands }, () => []);
     const rays: { radial: V3; rim: V3; uv?: [number, number]; n?: V3; over?: (p: V3) => [number, number]; turned?: number; flat?: V3 }[] = [];
     const lead = shift && parent.led && parent.wraps ? parent.wraps : 0, m = mb.mesh;
     const blend = mb.lead && parent.wraps ? parent.wraps : 0;   // the parent's bark carried on over the collar (TreeMesh.lead)
@@ -2062,14 +2193,14 @@ function branchCollar(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3,
         const radial = add(mul(seam, Math.cos(angle)), mul(side, Math.sin(angle)));
         const y = dot(radial, up), x = dot(radial, across);
         // Wrap the spread around the parent. Allow more wood below the fork than in the crotch.
-        const lateral = R * Math.sin(1.24 * x * r / R);
-        const rise = y * r * (1.76 - 0.36 * y);
+        const lateral = R * Math.sin(Math.min(1.15 * Math.abs(x), 1.24 * wide * Math.abs(x) * r / R)) * Math.sign(x);
+        const rise = y * r * (1.76 - 0.36 * y) * wide;
         const along = Math.max(0.38 * R, (Math.sqrt(R * R - lateral * lateral) + rise * cosine) / sine);
         const ray = add(add(mul(axis, along), mul(across, lateral)), mul(up, rise));
         const at: CollarAt = { k: -1, w: [0, 0, 0] };
         const hit = collarHit(mb.mesh, parent, base, ray, at);
         if (!Number.isFinite(hit) || hit * along >= neck) return [];
-        rays.push({ radial, rim: mul(ray, 0.96 * hit) });
+        rays.push({ radial, rim: mul(ray, wide > 1 ? hit - Math.min(0.04 * hit, 0.2 * r / along) : 0.96 * hit) });
         if (lead || blend) {
             // the parent's own bark and light where the rim meets it: from the corners of the triangle the ray met;
             // its bark's round taken the way that is nearest the last point's (the rim does not go round the parent)
@@ -2191,23 +2322,55 @@ function shoulderSwell(pts: V3[], radii: number[], at: Map<number, Shoulder[]>, 
     return { scale, rings };
 }
 
+/** x folded into lo..hi: it runs up to hi, back down to lo and up again, with no jump. */
+function upAndDown(x: number, lo: number, hi: number): number {
+    const w = hi - lo, t = (((x - lo) % (2 * w)) + 2 * w) % (2 * w);
+    return lo + (t < w ? t : 2 * w - t);
+}
+
+/** v along a line of wood for bark that follows the girth (TreeParams.bark.byGirth), at any length l from its first
+ *  point: u goes `round` times round it, and v grows by the metres passed over the metres one u covers there. */
+function girthV(pts: V3[], radii: number[], round: number): (l: number) => number {
+    const at = [0], v = [0], per = radii.map(r => round / (2 * Math.PI * Math.max(1e-4, r)));
+    for (let i = 1; i < pts.length; i++) {
+        const d = length(sub(pts[i]!, pts[i - 1]!));
+        at.push(at[i - 1]! + d); v.push(v[i - 1]! + d * (per[i - 1]! + per[i]!) / 2);
+    }
+    return l => {
+        if (l <= 0 || at.length < 2) return l * per[0]!;
+        let i = 1;
+        while (i < at.length - 1 && at[i]! < l) i++;
+        return mix(v[i - 1]!, v[i]!, (l - at[i - 1]!) / Math.max(1e-9, at[i]! - at[i - 1]!));
+    };
+}
+
 /** Where a branch without a collar stands on its parent (TreeLodSpec.smallFoot): the parent's way there, the round its
  *  sides hold (a little inside it), and how much wider the foot is than the branch. */
 interface Seat { way: V3; inR: number; widen: number }
 
 function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uvAt: (i: number, l: number, k: number) => [number, number], detailM: number, levelFoot = false,
     windAt: (i: number) => V3 = () => [0, 0, 0], shapeAt?: (i: number, ang: number) => [scale: number, angle: number, along: number],
-    refineFoot = false, barkTile?: number, fineRings = 0, collar?: CollarParent, swell?: { scale: (i: number, out: V3) => number; rings: Set<number> }, seat?: Seat): [number, number, number, number] {
+    refineFoot = false, barkTile?: number, foot?: { fineRings: number; plainFrom?: number },
+    collar?: CollarParent, swell?: { scale: (i: number, out: V3) => number; rings: Set<number> }, seat?: Seat): [number, number, number, number] {
     const firstIndex = mb.mesh.bark.length;
+    const { fineRings = 0, plainFrom } = foot ?? {};
     const n = pts.length;
     const tang = pts.map((_, i) => unit(sub(pts[Math.min(i + 1, n - 1)]!, pts[Math.max(i - 1, 0)]!)));
-    let nrm = unit(cross(tang[0]!, Math.abs(tang[0]![0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+    const firstNormal = (t: V3): V3 => unit(cross(t, Math.abs(t[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+    let nrm = firstNormal(tang[0]!);
     const wraps = Math.max(1, Math.round(2 * Math.PI * radii[0]! / detailM));
     const rings: number[][] = [];
     let len = 0, slid: [number, number] | undefined;   // the bark slid along and round a branch whose collar leads its parent's into it
     for (let i = 0; i < n; i++) {
         if (i > 0) {
-            len += length(sub(pts[i]!, pts[i - 1]!));
+            if (i === plainFrom) {
+                // Resume the original stem frame and detail UVs as if no foot rings had been inserted.
+                const ground = pts.find(p => p[2] === 0)!;
+                const first = sub(pts[i]!, ground);
+                nrm = firstNormal(unit(first));
+                tang[i] = unit(sub(pts[Math.min(i + 1, n - 1)]!, ground));
+                len = length(first);
+            } else len += length(sub(pts[i]!, pts[i - 1]!));
             nrm = unit(sub(nrm, mul(tang[i]!, dot(nrm, tang[i]!))));
         }
         const bi = cross(tang[i]!, nrm);
@@ -2218,10 +2381,11 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
             if (rings.length) continue;
             slid = undefined;
         }
-        // Subdivide only the lowest rings. Each transition halves the number of spans.
-        // Use the finest spacing at the soil line, then halve twice before the upper stem.
+        // Halve the number of spans twice before the upper stem. On a plain stem
+        // keep the finest spacing across the toes, not just at the soil.
         const dense = refineFoot ? 4 : fineRings;
-        const sides = sideCount * (i >= dense ? 1 : i < (refineFoot ? 2 : 3) ? 4 : 2);
+        const finest = refineFoot ? 2 : plainFrom ? dense - 2 : 3;
+        const sides = sideCount * (i >= dense ? 1 : i < finest ? 4 : 2);
         // a foot on its parent's wood (seat): the parent's way taken out of a vector leaves what points out of it
         const off = (v: V3): V3 => sub(v, mul(seat!.way, dot(v, seat!.way)));
         const lean = seat && i === 0 && n > 1 ? off(tang[0]!) : null, leans = lean ? dot(lean, lean) : 0;
@@ -2231,7 +2395,7 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
             const shape = shapeAt?.(i, baseAngle);
             const ang = shape?.[1] ?? baseAngle;
             let out = add(mul(nrm, Math.cos(ang)), mul(bi, Math.sin(ang)));
-            if (levelFoot && i === 0) out = unit([out[0], out[1], 0]);
+            if ((levelFoot && i === 0) || (plainFrom && i < plainFrom)) out = unit([out[0], out[1], 0]);
             if (wide) {
                 // along the branch from the widened ring's point to where it comes out of the parent's round
                 const q = mul(out, radii[0]! * wide), b = off(q), ab = dot(lean!, b), cc = dot(b, b) - seat!.inR * seat!.inR;
@@ -2286,7 +2450,7 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
         const shaped = (i: number): boolean => !!shapeAt || swell!.rings.has(i) || swell!.rings.has(i - 1) || swell!.rings.has(i + 1);
         // a collar's rings stand in for the first centre-line point: its last ring is that point's
         const ringOf = (i: number): number[] => rings[rings.length - n + i]!;
-        for (let i = shapeAt ? 0 : 1; i < n; i++) for (let k = 0; shaped(i) && k < ringOf(i).length; k++) {
+        for (let i = shapeAt ? 0 : 1; i < (plainFrom ?? n); i++) for (let k = 0; shaped(i) && k < ringOf(i).length; k++) {
             const sides = ringOf(i).length - 1, kk = k === sides ? 0 : k;
             const prev = ringOf(i)[(kk + sides - 1) % sides]!, next = ringOf(i)[(kk + 1) % sides]!;
             const down = ringOf(Math.max(0, i - 1)), up = ringOf(Math.min(n - 1, i + 1));
@@ -2664,8 +2828,26 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         }
         return s;
     } : shape0;
-    const stemEnds = tube(mb, tr.pts, tr.radii, trunkSides, tile ? (_i, l, k) => [k * stemWraps, l / tile] : (i, _l, k) => [k * 2, barkTopV * tr.pts[i]![2] / sk.stemHeight], tile ?? 1, levelFoot,
-        () => [0, 0, 0], stemShape, joined, tile, foot && closeUp ? footTop + 1 : 0);
+    const plainFrom = foot && !tile && !foot.ribs && !Fi && !rel ? footTop + 1 : undefined;
+    // Reserve the mid-height parallax offset at the soil without moving the first old ring.
+    // Larger margins visibly stretch the lower bark on short feet.
+    const rim = plainFrom ? tr.pts[plainFrom]?.[2] : undefined;
+    const margin = rim ? Math.min(bark.parallax * 0.5, barkTopV * rim / (3 * sk.stemHeight)) : 0;
+    const byGirth = !tile && !!bark.byGirth;
+    const stemV = byGirth ? (() => {
+        const v = girthV(tr.pts, tr.radii, 2);
+        let l = 0;
+        const at = tr.pts.map((p, i) => v(l += i ? length(sub(p, tr.pts[i - 1]!)) : 0)), ground = Math.max(0, tr.pts.findIndex(p => p[2] >= 0));
+        return at.map(x => x - at[ground]!);
+    })() : null;
+    const stemUV = (i: number, l: number, k: number): [number, number] => {
+        if (tile) return [k * stemWraps, l / tile];
+        if (stemV) return [k * 2, stemV[i]!];
+        const z = tr.pts[i]![2], v = barkTopV * z / sk.stemHeight;
+        return [k * 2, rim && z < rim ? v + margin * (1 - z / rim) : v];
+    };
+    const stemEnds = tube(mb, tr.pts, tr.radii, trunkSides, stemUV, tile ?? 1, levelFoot,
+        () => [0, 0, 0], stemShape, joined, tile, foot && { fineRings: closeUp ? footTop + 1 : 0, plainFrom });
     const stemIndices = mb.mesh.bark.length;
     // what is welded together (lod.seam): the stem with the boughs off it, and each bough off a bough with its parent
     const seamTubes = new Map<Branch, SeamTube>(), seamGroups: SeamTube[][] = [];
@@ -2737,12 +2919,21 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         for (const pool of bySides.values()) curveSamples(samples, pool, anchors, lod.segStep, lod.curveShare);
     }
     const mounts = new Map<V3, CollarParent>();
+    if (lod.collarMinM && lod.trunk >= 6) {
+        // the stem takes the collars of a whorled crown's limbs
+        for (const b of [...sk.limbs, ...sk.stubs]) {
+            const i = b.onStem ? tr.pts.indexOf(b.pts[0]!) : -1;
+            if (i > 0 && i < tr.pts.length - 1) mounts.set(b.pts[0]!, { axis: unit(sub(tr.pts[i + 1]!, tr.pts[i - 1]!)), radius: tr.radii[i]!, from: 0, to: stemIndices, wraps: tile ? stemWraps : byGirth ? 2 : undefined, led: (lod.collarBark ?? 0) > 0, wide: lod.collarWide });
+        }
+    }
     for (const [group, sideCount, isSide, smooth] of groups) {
         if (sideCount === 0) continue;
         for (const b of group) {
             if (isSide && b.len < lod.sideMinM && !retained.has(b)) continue;
             const idx = samples.get(b) ?? branchSamples(b.pts, lod.segStep, anchors);
             const line = smoothLine(idx.map(i => b.pts[i]!), idx.map(i => b.radii[i]!), idx.map(i => b.sway?.[i] ?? 0), smooth);
+            // a limb on the stem keeps its first span whole: its collar stands there
+            if (b.onStem && lod.collarMinM && smooth) while (line.pts.length > 2 && line.pts[1] !== b.pts[idx[1]!]) { line.pts.splice(1, 1); line.radii.splice(1, 1); line.sway.splice(1, 1); }
             // The bough that carries on from the stem's top (lod.seam): it starts a ring lower, inside the stem. Its
             // own first ring has fewer sides than the stem's last and leans with the bough, so light showed between.
             let sunk = 0;
@@ -2764,15 +2955,17 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
                 if (at.size) swell = shoulderSwell(line.pts, line.radii, at, lod.shoulder!);
             }
             const woodFrom = mb.mesh.bark.length, vertexFrom = mb.mesh.positions.length / 3;
-            const ends = tube(mb, line.pts, line.radii, sideCount, tile ? (_i, l, k) => [k * wraps, (v0 + l) / tile] : (_i, l, k) => [k, barkTopV * Math.min(0.8 + l * 0.02, 0.97)], tile ?? 0.5,
-                false, (j) => [0, line.sway[j]!, b.phase ?? 0], undefined, false, undefined, 0, collar, swell,
+            const along = byGirth ? girthV(line.pts, line.radii, 1) : null, start = b.phase ?? 0;
+            const ends = tube(mb, line.pts, line.radii, sideCount, tile ? (_i, l, k) => [k * wraps, (v0 + l) / tile] : along ? (_i, l, k) => [k, start + along(l)] : (_i, l, k) => [k, barkTopV * (b.barkAt ? upAndDown(b.barkAt.from + l * b.barkAt.perM, 0.5, 0.95) : Math.min(0.8 + l * 0.02, 0.97))], tile ?? 0.5,
+                false, (j) => [0, line.sway[j]!, b.phase ?? 0], undefined, false, undefined, undefined, collar, swell,
                 b.support?.length === 1 && !b.leafTwig ? seats.get(b.pts[0]!) : undefined);
             // The ring itself supplies the parent's tangent and thickness. A triangular
-            // parent is too coarse to seat the collar. Leave guide welds and leaf twigs alone.
-            if (lod.collarMinM && sideCount >= 6) {
+            // parent is too coarse to seat the plain collar; the wide one's rim lies on whatever faces it has.
+            // Leave guide welds and leaf twigs alone.
+            if (lod.collarMinM && sideCount >= ((lod.collarWide ?? 1) > 1 ? 3 : 6)) {
                 for (let i = 1; i < line.pts.length - 1; i++) {
                     const point = line.pts[i]!;
-                    if (anchors.has(point)) mounts.set(point, { axis: unit(sub(line.pts[i + 1]!, line.pts[i - 1]!)), radius: line.radii[i]!, from: woodFrom, to: mb.mesh.bark.length, wraps: tile ? wraps : undefined, led: (lod.collarBark ?? 0) > 0 });
+                    if (anchors.has(point)) mounts.set(point, { axis: unit(sub(line.pts[i + 1]!, line.pts[i - 1]!)), radius: line.radii[i]!, from: woodFrom, to: mb.mesh.bark.length, wraps: tile ? wraps : byGirth ? 1 : undefined, led: (lod.collarBark ?? 0) > 0, wide: lod.collarWide });
                 }
             }
             noteWood(b, woodFrom, ends);
@@ -2814,6 +3007,11 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
                 const across = (u - ub) / halfW;
                 let p = add(add(add(c.p, mul(c.w, (u - ub) * Math.abs(size) * (materials.atlasAspect ?? 1) * (sp.width ?? 1))), mul(c.a, (v - vb) * size)),
                     mul(n, t * t * c.bend * c.len + cup * c.len * across * across * Math.min(1, 0.3 + t)));
+                if (c.fold && cols % 2 === 0) {
+                    // folded along its middle, its foot still on the wood
+                    const middle = (u0 + u1) / 2;
+                    p = add(p, mul(n, c.fold * (Math.abs(u - middle) - Math.abs(ub - middle)) * Math.abs(size)));
+                }
                 if (c.out) {
                     // A hanging strand: out with its branch in a round bow, then down; each leans its own way and
                     // sways sideways, so no two hang alike. Its own numbers come from `keep`: no further random draw.
@@ -2829,6 +3027,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
                 let soft = c.roundK !== undefined
                     ? unit(add(add(add(mul(n, 0.3), mul(unit(sub(p, sk.centre)), 0.55 * (1 - c.roundK))), mul(unit(sub(p, c.round!)), 0.9 * c.roundK)), mul(UP, mix(0.45, 0.25, c.roundK))))
                     : unit(add(add(mul(n, 0.3), mul(unit(sub(p, c.round ?? sk.centre)), c.round ? 0.9 : 0.55)), mul(UP, c.round ? 0.25 : 0.45)));
+                if (c.upLit) soft = unit(add(mul(soft, 1 - c.upLit), mul(UP, c.upLit)));
                 if (c.shade) {   // inside the crown the leaves face the ground: lit by little
                     const k = c.shade * Math.max(0, 1 - Math.hypot(p[0] - sk.centre[0], p[1] - sk.centre[1]) / sk.crownR);
                     soft = unit(add(mul(soft, 1 - k), mul(UP, -k)));

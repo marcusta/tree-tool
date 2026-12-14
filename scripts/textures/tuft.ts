@@ -37,6 +37,8 @@ export interface TuftSpec {
     side: number;
     /** The share of the card's height that is bare older wood below the first needles. */
     bare: number;
+    /** A dead branch end: every needle left on it is dry, and only `dry.left` of the last two years' are left. */
+    dry?: boolean;
 }
 
 export interface TuftRules {
@@ -66,6 +68,8 @@ export interface TuftRules {
      * alone, the needled shoot ends keep their size.
      */
     oldWood: number;
+    /** The needled years grow with the branchlet when it is fitted to its rectangle, not its bare wood alone: the card is needles from foot to tip. */
+    fitGrowth?: boolean;
     growthSpread: number;
     /** Degrees between a bundle and its shoot: on this year's shoot, on the oldest needled one; and how much it varies. */
     angle: [number, number];
@@ -78,6 +82,14 @@ export interface TuftRules {
     widen: number;
     /** How much one bundle's colour differs from the next (a part of it): in a mass of like needles this is what still shows them. */
     toneSpread: number;
+    /** How far a bundle's green swings towards yellow and back towards blue-green, 0 (all one hue) to 1. */
+    hueSpread: number;
+    /**
+     * Needles that are dying or dead: the share of each year's that are (newest year first; a needle dies on the
+     * oldest wood), their colour from the palest to the darkest (sRGB), and the share of needles a dead branch end
+     * still has (`TuftSpec.dry`).
+     */
+    dry: { share: number[]; /** Bundles that follow each other round a shoot and dry together. */ run: number; colours: [number, number, number][]; left: number };
     /** The twigs' colour against the wood's own (the bark set's mean, or the rules'): in a crown the twigs stand in shade. */
     woodTone: number;
     /**
@@ -94,29 +106,35 @@ export interface TuftRules {
     upturn: number;
     /** How far the side shoots are turned back into the card's plane, 0 (all round) to 1 (flat). */
     flatten: number;
-    twig: { colour: [number, number, number]; newColour: [number, number, number]; radius: number; wander: number };
+    twig: { colour: [number, number, number]; newColour: [number, number, number]; radius: number; /** How much thicker a year older is, a part of the newest. */ thicken: number; wander: number };
     bud: { colour: [number, number, number]; lengthM: number; radiusM: number; side: number };
     sprites: TuftSpec[];
 }
 
 export const TUFTS: Record<string, TuftRules> = {
-    // Scots pine. The rectangles are the six the generator's pine settings name (packages/trees/species.json, pine,
-    // materials.sprites). Two pairs of them overlap; what lies in an overlap is left empty in both. Every sprite is
-    // a branch end for a card of 0.5 to 0.6 m (pine/young-open's cards are 0.5 m, windswept's 0.6): the leader's
-    // tuft and none, one or two side tufts from the node under it, all in the card's plane.
+    // Scots pine. The first six rectangles are the ones the generator's pine settings name (packages/trees/species.json,
+    // pine, materials.sprites); two pairs of them overlap, and what lies in an overlap is left empty in both. Every
+    // sprite is a branch end for a card of 0.6 to 0.9 m: a leading shoot with side shoots from its nodes, all in the
+    // card's plane, with air between the shoots and between the needles. The `dry` ones are dead branch ends, which
+    // the generator puts on weak inner shoots.
     pine: {
-        name: 'pine', cardM: 0.55, perM: 2100, spiral: 137.5, years: 4, keep: [1, 0.95, 0.75, 0.3], tone: [1.45, 1.05, 0.72, 0.48],
-        growthM: 0.08, innerWhorl: 0, maxWide: 0.9, oldWood: 0.4, growthSpread: 0.15, angle: [38, 66], angleSpread: 9, sizeSpread: 0.14, widen: 1.3, upturn: 0.6, flatten: 0.85,
-        toneSpread: 0.22, woodTone: 0.62, shade: { inner: 0.36, radiusM: 0.035, bake: 0.42, foot: 0.52 }, through: { radiusM: 0.012, most: 0.8 },
-        twig: { colour: [112, 92, 70], newColour: [128, 118, 74], radius: 0.0019, wander: 0.1 },
-        bud: { colour: [150, 92, 58], lengthM: 0.016, radiusM: 0.0042, side: 3 },
+        name: 'pine', cardM: 0.47, perM: 250, spiral: 137.5, years: 5, keep: [1, 1, 0.9, 0.7, 0.45], tone: [1.25, 1.08, 0.92, 0.82, 0.74],
+        growthM: 0.088, innerWhorl: 0.6, maxWide: 1.6, oldWood: 0.6, fitGrowth: true, growthSpread: 0.2, angle: [42, 66], angleSpread: 12, sizeSpread: 0.16, widen: 1.45, upturn: 0.15, flatten: 0.85,
+        toneSpread: 0.35, hueSpread: 0.4,
+        dry: { share: [0, 0.02, 0.07, 0.2, 0.4], run: 5, colours: [[168, 154, 70], [112, 88, 48]], left: 0.5 },
+        woodTone: 1, shade: { inner: 0.7, radiusM: 0.035, bake: 0.15, foot: 0.85 }, through: { radiusM: 0.012, most: 0.8 },
+        twig: { colour: [92, 62, 42], newColour: [112, 82, 48], radius: 0.0009, thicken: 0.18, wander: 0.2 },
+        bud: { colour: [112, 76, 50], lengthM: 0.01, radiusM: 0.0017, side: 2 },
         sprites: [
-            { id: 'tuft-wide', weight: 5, rect: [0.48, 0.04, 0.76, 0.215], base: [0.615, 0.04], lean: 0, age: 5, whorl: 2, fork: 44, side: 0.72, bare: 0.04 },
-            { id: 'fan', weight: 3, rect: [0.085, 0.49, 0.325, 0.715], base: [0.2, 0.495], lean: -16, age: 5, whorl: 2, fork: 50, side: 0.8, bare: 0.04 },
-            { id: 'spire', weight: 4, rect: [0.22, 0.315, 0.385, 0.575], base: [0.3, 0.32], lean: 13.5, age: 5, whorl: 1, fork: 38, side: 0.58, bare: 0.05 },
-            { id: 'twig-a', weight: 2, rect: [0.085, 0.72, 0.245, 0.995], base: [0.098, 0.727], lean: 14, age: 5, whorl: 1, fork: 42, side: 0.7, bare: 0.04 },
-            { id: 'twig-b', weight: 2, rect: [0.245, 0.725, 0.415, 0.995], base: [0.308, 0.73], lean: 4, age: 5, whorl: 1, fork: 46, side: 0.75, bare: 0.05 },
-            { id: 'spray', weight: 2, rect: [0.59, 0.21, 0.745, 0.42], base: [0.74, 0.21], lean: -24, age: 5, whorl: 1, fork: 44, side: 0.75, bare: 0.04 },
+            { id: 'tuft-wide', weight: 5, rect: [0.48, 0.04, 0.76, 0.215], base: [0.615, 0.04], lean: 0, age: 5, whorl: 2, fork: 58, side: 0.75, bare: 0.04 },
+            { id: 'fan', weight: 3, rect: [0.085, 0.49, 0.325, 0.715], base: [0.2, 0.495], lean: -10, age: 5, whorl: 2, fork: 56, side: 0.7, bare: 0.04 },
+            { id: 'spire', weight: 4, rect: [0.22, 0.315, 0.385, 0.575], base: [0.3, 0.32], lean: 6, age: 5, whorl: 1.8, fork: 50, side: 0.6, bare: 0.04 },
+            { id: 'twig-a', weight: 2, rect: [0.085, 0.72, 0.245, 0.995], base: [0.098, 0.727], lean: 17, age: 5, whorl: 1.4, fork: 50, side: 0.6, bare: 0.06 },
+            { id: 'twig-b', weight: 2, rect: [0.245, 0.725, 0.415, 0.995], base: [0.308, 0.73], lean: 4, age: 5, whorl: 2, fork: 52, side: 0.65, bare: 0.06 },
+            { id: 'spray', weight: 2, rect: [0.59, 0.21, 0.745, 0.42], base: [0.74, 0.21], lean: -30, age: 5, whorl: 1.6, fork: 52, side: 0.65, bare: 0.04 },
+            { id: 'dry-a', weight: 1, dry: true, rect: [0.63, 0.73, 0.76, 0.87], base: [0.72, 0.735], lean: -14, age: 5, whorl: 1.6, fork: 46, side: 0.7, bare: 0.1 },
+            { id: 'dry-b', weight: 1, dry: true, rect: [0.56, 0.66, 0.67, 0.76], base: [0.619, 0.661], lean: 0, age: 5, whorl: 1.6, fork: 46, side: 0.7, bare: 0.1 },
+            { id: 'dry-c', weight: 1, dry: true, rect: [0.75, 0.605, 0.955, 0.87], base: [0.912, 0.612], lean: -14, age: 5, whorl: 1.6, fork: 46, side: 0.7, bare: 0.1 },
         ],
     },
 };
@@ -131,7 +149,7 @@ const Z: Vec = [0, 0, 1];
 export function buildTuft(
     sets: LeafSet[],
     rules: TuftRules,
-    spec: Pick<TuftSpec, 'lean' | 'age' | 'whorl' | 'fork' | 'side' | 'bare'>,
+    spec: Pick<TuftSpec, 'lean' | 'age' | 'whorl' | 'fork' | 'side' | 'bare' | 'dry'>,
     seed: number,
     vigour = 1,
     inRoom?: (x: number, y: number) => boolean,
@@ -142,6 +160,7 @@ export function buildTuft(
     const rand = mulberry32(seed * 7919 + 13);
     const needleJitter = (spread: number): number => (rand() * 2 - 1) * spread;
     const boxes = sets.map(alphaBox);
+    const means = sets.map(meanColour);
     const triangles: Triangle[] = [];
     const leaves: SprayGeometry['leaves'] = [];
     /** The points of the branchlet's own leading shoot. */
@@ -163,8 +182,16 @@ export function buildTuft(
         triangles.push({ a: v0, b: v1, c: v3, leaf: -1, size, colour }, { a: v0, b: v3, c: v2, leaf: -1, size, colour });
     };
 
+    /** What turns a bundle of mean colour `mean` into a dry one, `k` 0 (the palest straw) to 1 (the darkest brown). */
+    const dryCast = (mean: Vec, k: number): Vec => {
+        const [pale, dark] = [rules.dry.colours[0]!, rules.dry.colours[rules.dry.colours.length - 1]!];
+        return [0, 1, 2].map((c) => (toLinear(pale[c]! / 255) * (1 - k) + toLinear(dark[c]! / 255) * k) / Math.max(1e-4, mean[c]!)) as Vec;
+    };
+    /** A green bundle's swing, -1 (towards yellow) to 1 (towards blue-green); its lightness stays about the same. */
+    const hueCast = (k: number): Vec => [1 - 0.5 * rules.hueSpread * k, 1 + 0.06 * rules.hueSpread * k, 1 + 0.5 * rules.hueSpread * k];
+
     /** One bundle: its foot at `at`, pointing along `m`. A needle is round, so its card is turned about `m` to face the viewer. */
-    const bundle = (at: Vec, m: Vec, scale: number, tint: number): void => {
+    const bundle = (at: Vec, m: Vec, scale: number, tint: number, dry: boolean): void => {
         const li = Math.floor(rand() * sets.length);
         const flip = rand() < 0.5 ? 1 : -1;
         const set = sets[li]!;
@@ -173,6 +200,7 @@ export function buildTuft(
             const len = set.lengthMetres * scale;
             if (!inRoom(at[0], at[1]) || !inRoom(at[0] + m[0] * len, at[1] + m[1] * len)) return;
         }
+        const cast = dry ? dryCast(means[li]!, rand()) : hueCast(rand() * 2 - 1);
         let n = add(Z, mul(m, -dot(Z, m)));
         if (Math.hypot(...n) < 0.05) n = cross(m, [1, 0, 0]);
         n = unit(n);
@@ -197,7 +225,7 @@ export function buildTuft(
             const b = grid[r]![1]!;
             const d = grid[r + 1]![0]!;
             const e = grid[r + 1]![1]!;
-            triangles.push({ a, b, c: e, leaf: li, size, tint }, { a, b: e, c: d, leaf: li, size, tint });
+            triangles.push({ a, b, c: e, leaf: li, size, tint, cast }, { a, b: e, c: d, leaf: li, size, tint, cast });
         }
         leaves.push({ leaf: li, at, along: m, normal: n, scale, under: false });
     };
@@ -245,13 +273,15 @@ export function buildTuft(
                 dirs.push(d);
                 pts.push(add(pts[i]!, mul(d, len / steps)));
             }
-            const radius = rules.twig.radius * (1 + 0.45 * segAge) * (order === 0 ? 1.15 : 1);
+            const radius = rules.twig.radius * (1 + rules.twig.thicken * segAge) * (order === 0 ? 1.15 : 1);
             const colour = segAge === 0 ? rules.twig.newColour : rules.twig.colour;
             for (let i = 0; i < steps; i++) wood(pts[i]!, pts[i + 1]!, radius, radius, colour);
             if (order === 0) leader.push(...pts);
             if (segAge < rules.years) {
-                const count = Math.round(rules.perM * len * (rules.keep[segAge] ?? 0.5));
+                const count = Math.round(rules.perM * len * (rules.keep[segAge] ?? 0.5) * (!spec.dry ? 1 : segAge < 2 ? rules.dry.left : 0));
+                let dying = false;
                 for (let k = 0; k < count; k++) {
+                    if (k % rules.dry.run === 0) dying = rand() < (rules.dry.share[segAge] ?? 0);
                     const s = (k + rand()) / count;
                     const f = Math.min(steps - 1e-6, s * steps);
                     const i = Math.floor(f);
@@ -266,7 +296,8 @@ export function buildTuft(
                     const toShoot = rad(Math.max(12, (rules.angle[0] + (rules.angle[1] - rules.angle[0]) * share + needleJitter(rules.angleSpread)) * close));
                     const m = unit(add(mul(axis, Math.cos(toShoot)), mul(radial, Math.sin(toShoot))));
                     const scale = (1 + needleJitter(rules.sizeSpread)) * (segAge === 0 ? 0.92 : 1);
-                    bundle(add(at, mul(radial, radius * 0.7)), turn(m, radial, rad(needleJitter(8))), scale, toneAt(segAge + 1 - s) * (1 + needleJitter(rules.toneSpread)));
+                    const dry = spec.dry || dying;
+                    bundle(add(at, mul(radial, radius * 0.7)), turn(m, radial, rad(needleJitter(8))), scale, (dry ? 1 : toneAt(segAge + 1 - s)) * (1 + needleJitter(rules.toneSpread)), dry);
                 }
             }
             p = pts[steps]!;
@@ -314,15 +345,30 @@ export function buildTuft(
     const bareLen = spec.bare * rules.cardM;
     const steps = 4;
     let p: Vec = [0, 0, 0];
-    const footRadius = rules.twig.radius * (1 + 0.45 * spec.age) * 1.15;
+    const footRadius = rules.twig.radius * (1 + rules.twig.thicken * spec.age) * 1.15;
     for (let i = 0; i < steps; i++) {
         const q = add(p, mul(unit(add(main, [jitter(rules.twig.wander) * 0.2, 0, 0])), bareLen / steps));
         wood(p, q, footRadius * (1 - 0.05 * i), footRadius * (1 - 0.05 * (i + 1)), rules.twig.colour);
         p = q;
     }
     const footTriangles = triangles.length;
-    shoot(p, main, spec.age, vigour, 0);
+    shoot(p, main, spec.age, vigour, 0, rules.fitGrowth ? vigour : 1);
     return { triangles, leaves, footTriangles, leader };
+}
+
+/** A bundle set's mean colour over its drawn pixels, in linear light. */
+function meanColour(set: LeafSet): Vec {
+    const [r, g, b, a] = set.albedo.ch;
+    const sum: Vec = [0, 0, 0];
+    let n = 0;
+    for (let i = 0; i < a!.d.length; i++) {
+        if (a!.d[i]! < 0.5) continue;
+        n++;
+        sum[0] += toLinear(r!.d[i]!);
+        sum[1] += toLinear(g!.d[i]!);
+        sum[2] += toLinear(b!.d[i]!);
+    }
+    return n ? mul(sum, 1 / n) : [1, 1, 1];
 }
 
 /** The part of each sprite's rectangle that another sprite's rectangle also covers, in the atlas' u, v. */
@@ -446,27 +492,20 @@ export function tuftAtlas(bundles: LeafSet[], given: TuftRules, opt: { size?: nu
     const seed = opt.seed ?? 1;
     let gain: RGB = [1, 1, 1];
     if (!opt.colour) return { ...drawAtlas(bundles, rules, size, seed), gain };
-    // The wood keeps its own colour, so the needles' gain is not one division: found on a small atlas in two rounds.
-    for (let round = 0; round < 2; round++) {
-        const k = gainTo(opt.colour, atlasColour(drawAtlas(graded(bundles, gain), rules, Math.min(size, 1024), seed).albedo).mean);
+    // The target is the living needles': while the gain is sought no needle is dry and the twigs have the target's
+    // colour, or the needles would make up for all that brown and come out blue. Three rounds, the last at twice the
+    // size, where the needles are drawn finer.
+    const alive = { ...rules, dry: { ...rules.dry, share: [] }, sprites: rules.sprites.filter((s) => !s.dry),
+        twig: { ...rules.twig, colour: opt.colour, newColour: opt.colour }, bud: { ...rules.bud, colour: opt.colour } };
+    for (const most of [1024, 1024, 2048]) {
+        const k = gainTo(opt.colour, atlasColour(drawAtlas(graded(bundles, gain), alive, Math.min(size, most), seed).albedo).mean);
         gain = [gain[0] * k[0], gain[1] * k[1], gain[2] * k[2]];
     }
     const atlas = drawAtlas(graded(bundles, gain), rules, size, seed);
-    // what the larger picture still differs by (its needles are drawn finer) is taken out of the whole albedo
-    const before = atlasColour(atlas.albedo).mean;
-    const rest = gainTo(opt.colour, before);
-    for (let k = 0; k < 3; k++) {
-        const d = atlas.albedo.ch[k]!.d;
-        for (let i = 0; i < d.length; i++) if (d[i]! > 0) d[i] = toSrgb(toLinear(d[i]!) * rest[k]!);
-        for (const part of atlas.parts) {
-            const pd = part.albedo.ch[k]!.d;
-            for (let i = 0; i < pd.length; i++) if (pd[i]! > 0) pd[i] = toSrgb(toLinear(pd[i]!) * rest[k]!);
-        }
-    }
     atlas.report.push(
-        `colour: the needles graded to the species' target ${words(opt.colour)} (the atlas' mean in linear light): the bundle pictures' colour times ${gain.map((g) => g.toFixed(2)).join(', ')} (red, green, blue), then the whole albedo times ${rest.map((g) => g.toFixed(3)).join(', ')}; mean now ${words(atlasColour(atlas.albedo).mean)}`,
+        `colour: the living needles (without twigs) graded to the species' target ${words(opt.colour)} (the mean in linear light): the bundle pictures' colour times ${gain.map((g) => g.toFixed(2)).join(', ')} (red, green, blue); with the dry ones the atlas' mean is ${words(atlasColour(atlas.albedo).mean)}`,
     );
-    return { ...atlas, gain: [gain[0] * rest[0], gain[1] * rest[1], gain[2] * rest[2]] };
+    return { ...atlas, gain };
 }
 
 function drawAtlas(sets: LeafSet[], rules: TuftRules, size: number, seed: number): SprayAtlas {
@@ -548,6 +587,7 @@ function drawAtlas(sets: LeafSet[], rules: TuftRules, size: number, seed: number
             depthMetres: [Number(sp.depthMetres[0].toFixed(4)), Number(sp.depthMetres[1].toFixed(4))],
             leaves: sp.leaves,
             cover: Number(sp.cover.toFixed(3)),
+            ...(spec.dry ? { dry: true } : {}),
         });
         const needlePx = (sets[0]!.lengthMetres / rules.cardM) * h;
         report.push(

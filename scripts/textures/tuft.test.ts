@@ -49,9 +49,9 @@ test('a shoot: a bottle brush of bundles all round it, longer than it is thick, 
     const again = buildTuft(sets, rules, spec, 7);
     expect(geo.leaves.length).toBe(again.leaves.length);
     expect(geo.leaves[10]!.at).toEqual(again.leaves[10]!.at);
-    // four years at about 8 cm, 2100 bundles a metre, a third left on the oldest year
-    expect(geo.leaves.length).toBeGreaterThan(330);
-    expect(geo.leaves.length).toBeLessThan(620);
+    // five years at about 9 cm, 250 bundles a metre, under half left on the oldest year: air between the needles
+    expect(geo.leaves.length).toBeGreaterThan(50);
+    expect(geo.leaves.length).toBeLessThan(90);
     const bare = spec.bare * rules.cardM;
     let toViewer = 0;
     let away = 0;
@@ -63,7 +63,7 @@ test('a shoot: a bottle brush of bundles all round it, longer than it is thick, 
         expect(l.at[1]).toBeLessThan(bare + rules.years * rules.growthM * 1.3);
         if (l.along[2] > 0.15) toViewer++;
         if (l.along[2] < -0.15) away++;
-        const third = Math.min(2, Math.floor(((l.at[1] - bare) / (rules.years * rules.growthM)) * 3));
+        const third = Math.max(0, Math.min(2, Math.floor(((l.at[1] - bare) / (rules.years * rules.growthM)) * 3)));
         lean[third]!.push((Math.acos(Math.min(1, l.along[1])) * 180) / Math.PI);
     }
     // built in three dimensions: as many point at the viewer as away
@@ -72,13 +72,13 @@ test('a shoot: a bottle brush of bundles all round it, longer than it is thick, 
     const mean = (v: number[]): number => v.reduce((s, x) => s + x, 0) / v.length;
     // the lowest third is the oldest wood: its needles stand out from the shoot, this year's lie along it
     expect(mean(lean[0]!)).toBeGreaterThan(mean(lean[2]!) + 10);
-    // a brush, not a ball: 20 to 34 cm of needled shoot (the oldest year thin), nine needle ends in ten within 6.5 cm of its axis
+    // a brush, not a ball: 20 to 42 cm of needled shoot (the oldest year thin), nine needle ends in ten within 6.5 cm of its axis
     const heights = geo.leaves.map((l) => l.at[1]);
     const long = Math.max(...heights) - Math.min(...heights);
     const out = geo.leaves.map((l) => Math.hypot(l.at[0] + l.along[0] * 0.055, l.at[2] + l.along[2] * 0.055)).sort((a, b) => a - b);
     const thick = out[Math.floor(out.length * 0.9)]! * 2;
     expect(long).toBeGreaterThan(0.2);
-    expect(long).toBeLessThan(0.34);
+    expect(long).toBeLessThan(0.42);
     expect(thick).toBeGreaterThan(0.07);
     expect(thick).toBeLessThan(0.13);
     expect(long).toBeGreaterThan(thick * 1.8);
@@ -87,14 +87,14 @@ test('a shoot: a bottle brush of bundles all round it, longer than it is thick, 
     expect(geo.footTriangles).toBeGreaterThan(0);
 });
 
-test('the pine sprites lie in the six rectangles the generator names, nothing outside one and nothing where two overlap', () => {
+test('the pine sprites lie in the rectangles the generator names, nothing outside one and nothing where two overlap', () => {
     const sets = [bundle(pair(256)), bundle(pair(256, false))];
     const rules = TUFTS.pine!;
     const size = 1024;
     const atlas = tuftAtlas(sets, rules, { size, seed: 2 });
     // the generator's own list (read as data: if this fails because pine's sprites changed there, change TUFTS.pine)
     const species = JSON.parse(readFileSync(join(import.meta.dir, '..', '..', 'packages', 'trees', 'species.json'), 'utf8')) as {
-        species: { pine: { materials: { sprites: { id: string; rect: number[]; base: number[]; weight: number }[] } } };
+        species: { pine: { materials: { sprites: { id: string; rect: number[]; base: number[]; weight: number; dry?: boolean }[] } } };
     };
     const wanted = species.species.pine.materials.sprites;
     expect(atlas.sprites.map((s) => s.id).sort()).toEqual(wanted.map((s) => s.id).sort());
@@ -103,8 +103,10 @@ test('the pine sprites lie in the six rectangles the generator names, nothing ou
         expect(s.rect).toEqual(w.rect as [number, number, number, number]);
         expect(s.base).toEqual(w.base as [number, number]);
         expect(s.weight).toBe(w.weight);
-        expect(s.leaves).toBeGreaterThan(100);
-        expect(s.cover).toBeGreaterThan(0.04);
+        expect(s.dry ?? false).toBe(w.dry ?? false);
+        expect(s.leaves).toBeGreaterThan(50);
+        // (a dead branch end has half its needles left)
+        expect(s.cover).toBeGreaterThan(s.dry ? 0.02 : 0.04);
     }
     const alpha = atlas.albedo.ch[3]!;
     let outside = 0;

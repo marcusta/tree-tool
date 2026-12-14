@@ -1,7 +1,8 @@
 // The stem's foot (foot.ts) against the rule it is built on and against what photographs of park trees show.
 import { expect, test } from 'bun:test';
 import { FOOT_PROFILE, footCorner, footLight, footRadius, footRingsM, growFoot, type Foot, type FootParams } from './foot';
-import { buildSkeleton, DEFAULT_PARAMS, TreeRng, generateTree, type TreeMesh } from './generator';
+import { buildSkeleton, DEFAULT_PARAMS, TreeRng, generateTree, generateTreeParts, type TreeMesh } from './generator';
+import { treeMeasures, treeParts } from './parts';
 import { presetLods, presetParams, species } from './species';
 
 const PARK: FootParams = { lobes: 5, heightDbh: 0.9, amount: 0.5, swell: 0.12, toe: 0.35, uneven: 1, ribs: 0.04, sinkM: 0.3 };
@@ -204,6 +205,53 @@ test('the rings: from under the ground to the top of the foot, closest at the gr
     for (let i = 1; i < rings.length; i++) expect(rings[i]!).toBeGreaterThan(rings[i - 1]!);
     const above = rings.filter(z => z >= 0);
     for (let i = 2; i < above.length; i++) expect(above[i]! - above[i - 1]!).toBeGreaterThanOrEqual(above[i - 1]! - above[i - 2]! - 1e-9);
+});
+
+test('the full pine has a short, uneven foot scaled to breast height diameter, with bark down into the soil', () => {
+    const pine = species('pine'), params = presetParams('pine', 'full');
+    for (const seed of [1, 7]) {
+        const { tree, skeleton, spans } = generateTreeParts(params, pine.materials, seed, presetLods(pine, 'full'));
+        const m = tree.lods[0]!, s = spans[0]!;
+        const dbh = treeMeasures(m, s, treeParts(skeleton)).trunk[0]!.diameterM;
+        const foot = skeleton.foot!;
+        expect(foot).toBeDefined();
+        expect(foot.topM / dbh).toBeGreaterThanOrEqual(0.3);
+        expect(foot.topM / dbh).toBeLessThanOrEqual(0.5);
+        expect(foot.lobes.length).toBeGreaterThanOrEqual(4);
+        expect(foot.lobes.length).toBeLessThanOrEqual(7);
+        const ground = [...new Set(m.bark.slice(0, s.wood[1]))].filter(i => m.positions[3 * i + 2] === 0 && m.uv[2 * i]! < 2);
+        const radii = ground.sort((a, b) => a - b).map(i => Math.hypot(m.positions[3 * i]!, m.positions[3 * i + 1]!));
+        expect(radii.length).toBeGreaterThanOrEqual(6 * foot.lobes.length);
+        const bay = Math.min(...radii);
+        const peaks = radii.filter((r, i) => r > bay + 0.05 * dbh && r > radii.at(i - 1)! && r > radii[(i + 1) % radii.length]!);
+        expect(peaks.length).toBe(foot.lobes.length);
+        expect(Math.max(...radii) - bay).toBeGreaterThan(0.15 * dbh);
+        expect(Math.max(...radii)).toBeLessThan(dbh);
+        expect(m.positions[2]!).toBeLessThan(0);
+        // Mid-depth parallax must not sample the orange top of the trunk picture at the soil.
+        for (const i of ground) expect(m.uv[2 * i + 1]!).toBeGreaterThanOrEqual(params.bark.parallax / 2);
+        for (let j = 0; j < s.wood[1]!; j += 3) {
+            const a = m.bark[j]!, b = m.bark[j + 1]!, c = m.bark[j + 2]!;
+            const du = (i: number) => m.uv[2 * i]! - m.uv[2 * a]!;
+            const dv = (i: number) => m.uv[2 * i + 1]! - m.uv[2 * a + 1]!;
+            expect(du(b) * dv(c) - du(c) * dv(b)).toBeGreaterThan(0);
+        }
+    }
+});
+
+test('the full pine keeps the original stem above the foot and the entire crown at every level', () => {
+    const pine = species('pine'), params = presetParams('pine', 'full'), lods = presetLods(pine, 'full');
+    const before = generateTree({ ...params, foot: DEFAULT_PARAMS.foot, flare: DEFAULT_PARAMS.flare }, pine.materials, 1, lods);
+    const tree = generateTree(params, pine.materials, 1, lods);
+    for (const [i, mesh] of tree.lods.entries()) {
+        const old = before.lods[i]!;
+        // The first original ring above the soil and all vertices after it.
+        const above = (m: TreeMesh) => Math.floor(m.positions.findIndex((z, j) => j % 3 === 2 && z > 0.5) / 3);
+        for (const key of ['positions', 'normals', 'uv', 'uv3'] as const) {
+            const stride = key === 'positions' || key === 'normals' ? 3 : 2;
+            expect(mesh[key].slice(above(mesh) * stride)).toEqual(old[key].slice(above(old) * stride));
+        }
+    }
 });
 
 test('in the tree: off by default; switched on, the park tree stands on a lobed foot within its triangles', () => {

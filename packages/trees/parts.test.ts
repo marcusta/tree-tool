@@ -57,8 +57,9 @@ test('a pine: limbs off the stem, side branches off limbs, twigs off side branch
     const pine = treeParts(generateTreeParts(presetParams('pine', 'full'), species('pine').materials, 1).skeleton);
     const parentKinds = (kind: string) => [...new Set(pine.filter(p => p.kind === kind).map(p => pine[p.parent]!.kind))];
     expect(parentKinds('limb')).toEqual(['trunk']);
-    expect(parentKinds('side')).toEqual(['limb']);
-    expect(parentKinds('twig')).toEqual(['side']);
+    // side branches and twigs fork again: each hangs on thicker wood or its own kind, never on the stem
+    expect(parentKinds('side').sort()).toEqual(['limb', 'side']);
+    expect(parentKinds('twig').sort()).toEqual(['limb', 'side', 'twig']);
     for (const p of pine.slice(1)) expect(p.gapM).toBeLessThan(0.01);
 });
 

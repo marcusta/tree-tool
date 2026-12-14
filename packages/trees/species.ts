@@ -38,9 +38,20 @@ export interface TreeSpecies {
     /** The share of the sky's glancing reflection the leaves keep, 0..1 (the leaf shader's Sky Reflection; default 1,
      *  HDRP's own). Lower, and a dark crown's shaded side loses the sky's grey film and follows its picture. */
     leafSkyReflection?: number;
+    /** A leaf card's back is lit with its front's normal, not the turned one (Unity 6, HDRP: Double Sided Normal Mode
+     *  None). The normals are the crown's, not the card's: turned, half the cards face into the crown and go black. */
+    leafOneNormal?: boolean;
     /** The bark in the engine export (Godot, Unity 6): tint multiplies the bark colour, ao shades the
      *  fissures and stemOcclusion shades the hollows. The preset's bark controls set the relief. */
     barkLook?: { tint?: [number, number, number]; ao?: number; stemOcclusion?: number };
+    /** For a bark that is one picture of the whole stem: the stem's lower part is drawn with a tiling bark set of its
+     *  own (`<id>-bark-<set>*`, a tile tileM metres wide) at its true size, giving way between the heights `from` and
+     *  `to` of the picture along an uneven border. Unity 6 only, in the bark shader: the mesh and its texture
+     *  coordinates are the same. A preset with tiling bark (bark.tileM) does not use it. */
+    lowerBark?: { set: string; tileM: number; from: number; to: number };
+    /** Likewise the wood above the lower bark, the branches with it, in place of the trunk picture: darkest where it
+     *  takes over (`shade`: the share of its colour left there) and its own colour shadeM metres further up. */
+    upperBark?: { set: string; tileM: number; shade: number; shadeM: number };
     defaults: DeepPartial<TreeParams>;
     /** The species' own detail levels, nearest first, in place of the generator's: a bush whose branches hide in
      *  its needles needs thinner tubes than a tree. */

@@ -8,6 +8,8 @@ import { buildSkeleton, DEFAULT_PARAMS, generateTree, triangles, type TreeMesh, 
 
 const materials = species('pine').materials;
 const full = presetParams('pine', 'full');
+/** A pine with the tiered crown (no TreeParams.whorled), which the controls under limbs, sides and twigs shape. */
+const tiered: TreeParams = { ...structuredClone(DEFAULT_PARAMS), stubs: 2 };
 
 const vertex = (m: TreeMesh, i: number): [number, number, number] => [m.positions[i * 3]!, m.positions[i * 3 + 1]!, m.positions[i * 3 + 2]!];
 
@@ -25,10 +27,10 @@ test('the same seed builds the same tree, another seed another one', () => {
     expect(a.lods[0]!.positions).not.toEqual(c.lods[0]!.positions);
 });
 
-test('a full pine: few limbs, many twigs, lighter LODs, about its set height', () => {
+test('a full pine: tens of limbs, many twigs, lighter LODs, about its set height', () => {
     const tree = generateTree(full, materials, 1);
-    expect(tree.counts.limbs).toBeGreaterThanOrEqual(8);
-    expect(tree.counts.limbs).toBeLessThanOrEqual(16);
+    expect(tree.counts.limbs).toBeGreaterThanOrEqual(24);
+    expect(tree.counts.limbs).toBeLessThanOrEqual(45);
     expect(tree.counts.twigs).toBeGreaterThan(tree.counts.sides);
     const tris = tree.lods.map(triangles);
     expect(tris[0]!).toBeGreaterThan(tris[1]!);
@@ -128,8 +130,8 @@ test('mesquite fork colliders start new chains and the leaning stems sit flat on
     }
 });
 
-test('the stem stands on the origin and its faces point outwards', () => {
-    const mesh = generateTree(full, materials, 1).lods[0]!;
+test('the plain stem stands on the origin and its faces point outwards', () => {
+    const mesh = generateTree(DEFAULT_PARAMS, materials, 1).lods[0]!;
     // the first tube is the stem: its first triangle is at the foot
     const [a, b, c] = [mesh.bark[0]!, mesh.bark[1]!, mesh.bark[2]!].map((i) => vertex(mesh, i));
     expect(Math.abs(a![2])).toBeLessThan(0.01);   // the foot ring tilts a hair with the stem
@@ -139,16 +141,18 @@ test('the stem stands on the origin and its faces point outwards', () => {
 });
 
 test('skipWhorls takes the lowest limbs away and keeps the rest as they were', () => {
-    const whole = generateTree(full, materials, 3).lods[0]!;
-    const high = generateTree({ ...full, skipWhorls: 2, stubs: full.stubs }, materials, 3).lods[0]!;
-    expect(high.positions.length).toBeLessThan(whole.positions.length);
-    // the last vertices are the crown's top cards, the same in both
-    const tail = (m: TreeMesh) => m.positions.slice(-300);
-    expect(tail(high)).toEqual(tail(whole));
+    for (const params of [tiered, full]) {
+        const whole = generateTree(params, materials, 3).lods[0]!;
+        const high = generateTree({ ...params, skipWhorls: 2 }, materials, 3).lods[0]!;
+        expect(high.positions.length).toBeLessThan(whole.positions.length);
+        // the last vertices are the crown's top cards, the same in both
+        const tail = (m: TreeMesh) => m.positions.slice(-300);
+        expect(tail(high)).toEqual(tail(whole));
+    }
 });
 
-test('root exposure changes the foot alone, with extra wood only at close range', () => {
-    for (const [id, preset] of [['park-broadleaf', 'park'], ['pine', 'full']] as const) {
+test('root exposure changes the foot alone, with extra wood only for separate roots at close range', () => {
+    for (const [id, preset] of [['park-broadleaf', 'park'], ['pine', 'full-high'], ['pine', 'full']] as const) {
         const sp = species(id), params = presetParams(id, preset);
         const build = (exposure: number) => {
             writeParam(params, 'flare.rootExposure', exposure);
@@ -161,7 +165,7 @@ test('root exposure changes the foot alone, with extra wood only at close range'
         for (const [i, mesh] of exposed.lods.entries()) {
             const base = buried.lods[i]!;
             const extra = triangles(mesh) - triangles(base);
-            if (i === 0) {
+            if (i === 0 && !params.foot.lobes) {
                 expect(extra).toBeGreaterThan(0);
                 expect(extra).toBeLessThanOrEqual(params.flare.count * (7 * 7 * 2 + 4 * 5 * 2));
             } else expect(extra).toBe(0);
@@ -349,8 +353,8 @@ test('wind data: the stem is still, leaves flutter from their stem out, and carr
 });
 
 test('limbs.thickness thins the limbs and what grows on them, and moves nothing', () => {
-    const was = buildSkeleton(full, materials.sprites, 3);
-    const thin = buildSkeleton({ ...full, limbs: { ...full.limbs, thickness: 0.25 } }, materials.sprites, 3);
+    const was = buildSkeleton(tiered, materials.sprites, 3);
+    const thin = buildSkeleton({ ...tiered, limbs: { ...tiered.limbs, thickness: 0.25 } }, materials.sprites, 3);
     expect(DEFAULT_PARAMS.limbs.thickness).toBe(1);
     expect(thin.limbs.map(l => l.pts)).toEqual(was.limbs.map(l => l.pts));
     expect(thin.cards).toEqual(was.cards);
@@ -366,8 +370,8 @@ test('limbs.thickness thins the limbs and what grows on them, and moves nothing'
 test('needles.crossed stands the cards of a shoot end in sets of three on one axis, 60 degrees apart, each lit as a ball of its own', () => {
     expect(DEFAULT_PARAMS.needles.crossed).toBe(0);
     expect(DEFAULT_PARAMS.needles.tuftRound).toBe(0);
-    const p: TreeParams = { ...full, needles: { ...full.needles, crossed: 1, tuftRound: 0.6, twigMid: 2 } };
-    const was = buildSkeleton(full, materials.sprites, 2), sk = buildSkeleton(p, materials.sprites, 2);
+    const p: TreeParams = { ...tiered, needles: { ...tiered.needles, crossed: 1, tuftRound: 0.6, twigMid: 2 } };
+    const was = buildSkeleton(tiered, materials.sprites, 2), sk = buildSkeleton(p, materials.sprites, 2);
     // the same whorls (what grows on a limb draws its own numbers after the limb's cards, so it differs)
     expect(sk.limbs.length).toBe(was.limbs.length);
     expect(sk.cards.length).toBeGreaterThan(0.7 * was.cards.length);
@@ -405,7 +409,7 @@ test('needles.crossed stands the cards of a shoot end in sets of three on one ax
 });
 
 test('limbs.bottomLength shortens the lowest limbs alone, stemTipRadiusM thins the stem\'s top alone', () => {
-    const p = presetParams('pine', 'full');
+    const p = tiered;
     const a = buildSkeleton(p, materials.sprites, 1);
     const b = buildSkeleton({ ...p, limbs: { ...p.limbs, bottomLength: 0.4, bottomOver: 0.3 }, stemTipRadiusM: 0.01 }, materials.sprites, 1);
     expect(b.limbs.length).toBe(a.limbs.length);
@@ -421,7 +425,9 @@ test('limbs.bottomLength shortens the lowest limbs alone, stemTipRadiusM thins t
 });
 
 test('the young pine\'s stem: 6.5 to 8.5 m, 20 to 25 cm at breast height, a foot of 4 to 7 roots, a sweep, a round stem close up, bark at its own size', () => {
-    const p = presetParams('pine', 'young'), lods = presetLods(species('pine'), 'young')!;
+    // the stem alone, without the crown (whorled.test.ts has that), in a tiling bark
+    const young = presetParams('pine', 'young'), lods = presetLods(species('pine'), 'young')!;
+    const p: TreeParams = { ...young, bark: { ...young.bark, tileM: 0.7 }, whorled: { ...young.whorled, years: 0 }, limbs: { ...young.limbs, perNode: [0] } };
     for (const seed of [1, 2, 3]) {
         const sk = buildSkeleton(p, materials.sprites, seed), tree = generateTree(p, materials, seed, lods);
         const pts = sk.trunk.pts, top = pts[pts.length - 1]!;

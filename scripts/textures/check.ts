@@ -385,10 +385,10 @@ export function colourChecks(measured: AtlasColour, target?: FoliageColour): Che
     ];
 }
 
-export function atlasChecks(sprites: { id: string; leaves: number; cover: number }[], provenance: Provenance, colour?: { measured: AtlasColour; target?: FoliageColour }): CheckReport {
+export function atlasChecks(sprites: { id: string; leaves: number; cover: number; dry?: boolean }[], provenance: Provenance, colour?: { measured: AtlasColour; target?: FoliageColour }): CheckReport {
     const c: Check[] = [];
     for (const s of sprites) {
-        c.push(over(`cover-${s.id}`, `${s.id}: share of its rectangle the leaves cover`, s.cover, 0.15, 0.08, 'a card that is mostly empty costs overdraw for little leaf: the rules give a thin spray (spacing, shoots)'));
+        c.push(over(`cover-${s.id}`, `${s.id}: share of its rectangle the leaves cover`, s.cover, s.dry ? 0.05 : 0.15, s.dry ? 0.03 : 0.08, 'a card that is mostly empty costs overdraw for little leaf: the rules give a thin spray (spacing, shoots)'));
     }
     if (colour) c.push(...colourChecks(colour.measured, colour.target));
     c.push(provenanceCheck(provenance));

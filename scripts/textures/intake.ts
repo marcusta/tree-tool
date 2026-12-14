@@ -305,7 +305,7 @@ function spray(a: Args): boolean {
     console.log(atlas.report.join('\n'));
     const grey = (pl: Plane): Picture => ({ w: pl.w, h: pl.h, ch: [pl] });
     writePng(join(dir, 'sheet.png'), contactSheet([atlas.albedo, atlas.normal, grey(atlas.depth), grey(atlas.thickness), grey(atlas.ao), ...atlas.parts.map(previewSprite)], 320, 5));
-    const r = atlasChecks(atlas.sprites, p, { measured: atlasColour(atlas.albedo, target?.albedo), target });
+    const r = atlasChecks(atlas.sprites, p, { measured: atlasColour(atlas.albedo, target?.albedo, dryParts(atlas.sprites)), target });
     r.sheet = { file: 'sheet.png', cells: ['albedo', 'normal', 'depth', 'thickness', 'ao', ...atlas.sprites.map((s) => `${s.id}: lit from the front, lit from behind`)] };
     return report(dir, r, 'atlas');
 }
@@ -379,6 +379,9 @@ function installSet(a: Args): void {
     console.log(`wrote ${files.length} files to ${join(resolve(a.flags.out), id)}: ${files.join(', ')}`);
 }
 
+/** The rectangles of an atlas' dead sprites: they have their own colour, not the species' leaf colour. */
+const dryParts = (sprites?: { rect: number[]; dry?: boolean }[]): number[][] => (sprites ?? []).filter((s) => s.dry).map((s) => s.rect);
+
 /** The pictures the tree lab draws a species from, written out of an atlas and one or two bark sets (install.ts). */
 function install(a: Args): void {
     const id = a._[1];
@@ -387,7 +390,8 @@ function install(a: Args): void {
     const lower = readBarkSet(resolve(a.flags.bark));
     // the gate: an atlas off the species' colour target is not installed; a species without a target is, with a warning
     const { target, tint } = atlasTarget(id);
-    const measured = atlasColour(readPicture(join(resolve(a.flags.atlas), 'albedo.png')), target?.albedo);
+    const { sprites } = JSON.parse(readFileSync(join(resolve(a.flags.atlas), 'atlas.json'), 'utf8')) as { sprites?: { rect: number[]; dry?: boolean }[] };
+    const measured = atlasColour(readPicture(join(resolve(a.flags.atlas), 'albedo.png')), target?.albedo, dryParts(sprites));
     const colour = colourChecks(measured, target);
     for (const k of colour) console.log(`${k.verdict.toUpperCase().padEnd(4)} ${k.what}: ${k.value} (${k.limit})${k.note ? `\n     ${k.note}` : ''}`);
     if (colour.some((k) => k.verdict === 'fail')) throw new Error(`${id} is not installed: its atlas' colour (${words(measured.mean)}) is off the species' target (${words(target!.albedo)}). Build the atlas again with the species given (--request ${id}/... or --species ${id})`);

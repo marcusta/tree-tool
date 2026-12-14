@@ -12,7 +12,10 @@
           {"id": "spire", "rect": [0.22, 0.315, 0.385, 0.575], "base": [0.3, 0.32], "weight": 4},
           {"id": "twig-a", "rect": [0.085, 0.72, 0.245, 0.995], "base": [0.098, 0.727], "weight": 2},
           {"id": "twig-b", "rect": [0.245, 0.725, 0.415, 0.995], "base": [0.308, 0.73], "weight": 2},
-          {"id": "spray", "rect": [0.59, 0.21, 0.745, 0.42], "base": [0.74, 0.21], "weight": 2}
+          {"id": "spray", "rect": [0.59, 0.21, 0.745, 0.42], "base": [0.74, 0.21], "weight": 2},
+          {"id": "dry-a", "rect": [0.63, 0.73, 0.76, 0.87], "base": [0.72, 0.735], "weight": 1, "dry": true},
+          {"id": "dry-b", "rect": [0.56, 0.66, 0.67, 0.76], "base": [0.619, 0.661], "weight": 1, "dry": true},
+          {"id": "dry-c", "rect": [0.75, 0.605, 0.955, 0.87], "base": [0.912, 0.612], "weight": 1, "dry": true}
         ]
       },
       "unity": {
@@ -21,27 +24,44 @@
       },
       "web": {"bark": "NatureManufacture Assets/Mountain Environment/Pine_trees/Textures/T_Pine_trunk_03_BC.tga", "barkNormal": "NatureManufacture Assets/Mountain Environment/Pine_trees/Textures/T_Pine_trunk_03_N.tga", "leaves": "NatureManufacture Assets/Mountain Environment/Pine_trees/Textures/T_Pine_atlas_01_BC.tga"},
       "barkLook": {"tint": [1, 1, 1]},
+      "lowerBark": {"set": "lower", "tileM": 0.7, "from": 0.3, "to": 0.45},
+      "upperBark": {"set": "upper", "tileM": 0.7, "shade": 0.5, "shadeM": 3.5},
       "leafSkyReflection": 0,
+      "leafOneNormal": true,
       "defaults": {},
       "presetLods": [{
         "presets": ["young"],
         "levels": [
-          {"trunk":24,"limb":7,"side":4,"twig":3,"cards":0.95,"cardScale":1,"cardRows":1,"segStep":2,"sideMinM":0},
+          {"trunk":24,"limb":7,"side":4,"twig":3,"cards":0.95,"cardScale":1,"cardRows":1,"segStep":2,"sideMinM":0,"collarMinM":0.006,"shoulder":1,"smallFoot":1.5,"collarBark":1,"collarWide":2.1},
           {"trunk":10,"limb":5,"side":3,"twig":0,"cards":0.48,"cardScale":1.22,"cardRows":1,"segStep":4,"sideMinM":0.3},
           {"trunk":6,"limb":4,"side":0,"twig":0,"cards":0.2,"cardScale":1.5,"cardRows":1,"segStep":5,"sideMinM":0.9}
+        ]
+      }, {
+        "presets": ["full"],
+        "levels": [
+          {"trunk":12,"limb":8,"side":6,"twig":3,"cards":1,"cardScale":1,"cardRows":1,"cardCols":2,"segStep":1,"smooth":1,"sideMinM":0,"collarMinM":0.013,"shoulder":1,"smallFoot":1.5,"collarBark":1,"collarWide":2.1},
+          {"trunk":8,"limb":5,"side":3,"twig":0,"cards":0.39,"cardScale":1.55,"cardRows":1,"segStep":3,"sideMinM":0.5},
+          {"trunk":6,"limb":4,"side":0,"twig":0,"cards":0.2,"cardScale":2.1,"cardRows":1,"segStep":4,"sideMinM":0}
         ]
       }],
       "presets": {
         "young": {
-          "heightM": 7, "trunkRadiusM": 0.155, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.12, "stubs": 0, "stemTipRadiusM": 0.012,
-          "bark": {"tileM": 0.7, "set": "young"},
+          "heightM": 7, "trunkRadiusM": 0.155, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.22, "stubs": 0, "stemTipRadiusM": 0.012,
           "foot": {"lobes": 5, "heightDbh": 0.6, "amount": 0.55, "swell": 0.08, "toe": 0.5, "roots": 0.8, "uneven": 0.8, "ribs": 0.06, "variation": 0.5, "sinkM": 0.2},
           "flare": {"irregular": 0.06, "fluting": 0.4},
           "stemTaper": {"amount": 0.95, "power": 0.9, "butt": 0.12},
           "stemRelief": {"amountM": 0.005, "sizeM": 0.12, "toM": 2.5},
-          "limbs": {"perNode": [0]}
+          "crownRadiusM": 1.9,
+          "whorled": {"years": 24, "whorlGapM": 1.05, "whorlMin": 4, "whorlMax": 6, "leaveDeg": 56, "openDeg": 92, "setDeg": 64, "lossPerYear": 0.006, "lightNeed": 0, "deadLimbs": 1, "deadStubs": 3, "boxy": 1, "lopsided": 0.2, "limbPace": 1.3, "slowing": 2, "shootM": 0.65, "airM": 0.95, "crooked": 0.3, "tipRadiusM": 0.004},
+          "needles": {"sizeM": 1.7, "upward": 0.15, "scatter": 0.5, "shootM": 1.4, "shootStepM": 0.14, "shootPart": 0.45, "foldDeg": 40, "upLit": 0.5, "dry": 0.4}
         },
-        "full": {"stubs": 2},
+        "full": {
+          "stubs": 0, "crownRadiusM": 5.2,
+          "whorled": {"years": 70},
+          "needles": {"sizeM": 1.25, "upward": 0.12, "scatter": 0.5, "shootM": 3, "shootStepM": 0.07, "shootPart": 1, "foldDeg": 40, "upLit": 0.5, "dry": 0.5},
+          "foot": {"lobes": 4, "heightDbh": 0.45, "amount": 0.33, "swell": 0.02, "toe": 0.2, "ribs": 0, "variation": 0.3, "sinkM": 0.12},
+          "flare": {"rootExposure": 0.15}
+        },
         "veteran-slope": {
           "heightM": 19, "trunkRadiusM": 0.55, "leanDeg": 1, "wobbleM": 0.19, "crownRadiusM": 9.5,
           "crownBase": 0.49, "stemEndsAt": 0.625, "stubs": 1, "barkTopV": 0.42,

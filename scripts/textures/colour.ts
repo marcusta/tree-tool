@@ -98,8 +98,11 @@ export interface AtlasColour {
     redder?: number;
 }
 
-/** The colour of an atlas' drawn pixels; `target` adds how many of them lie off its hue. */
-export function atlasColour(albedo: Picture, target?: RGB): AtlasColour {
+/**
+ * The colour of an atlas' drawn pixels; `target` adds how many of them lie off its hue. `without` are rectangles of
+ * the atlas (u0, v0, u1, v1, origin bottom left) to leave out: the sprites of dead foliage, which has its own colour.
+ */
+export function atlasColour(albedo: Picture, target?: RGB, without: readonly (readonly number[])[] = []): AtlasColour {
     const a = albedo.ch[3]?.d;
     const [r, g, b] = [albedo.ch[0]!.d, albedo.ch[1]!.d, albedo.ch[2]!.d];
     const want = target ? hue(target).hue : 0;
@@ -110,6 +113,10 @@ export function atlasColour(albedo: Picture, target?: RGB): AtlasColour {
     const sum = [0, 0, 0];
     for (let i = 0; i < r.length; i++) {
         if (a && a[i]! < 0.5) continue;
+        if (without.length) {
+            const u = ((i % albedo.w) + 0.5) / albedo.w, v = 1 - (Math.floor(i / albedo.w) + 0.5) / albedo.h;
+            if (without.some((k) => u > k[0]! && u < k[2]! && v > k[1]! && v < k[3]!)) continue;
+        }
         n++;
         sum[0]! += toLinear(r[i]!);
         sum[1]! += toLinear(g[i]!);

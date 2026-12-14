@@ -34,6 +34,10 @@ own picture in any texture slot, and it goes into the package. You can also load
   controls how much ambient light the fluted hollows lose (0 to 1, default 0).
 - **Root flare** appears on presets with `foot.lobes` above zero. Try `park-broadleaf/park-rooted` next
   to `park-broadleaf/park` with the same seed. The former uses the lobed base in `packages/trees/foot.ts`.
+  The adult Scots pine (`pine/full`) has four unevenly spaced lobes in the stem mesh. The tallest starts
+  at about 0.45 times the stem diameter at 1.3 m, within the [report's estimates for pine](docs/tree-architecture.md).
+  At LOD0 the stem has 40 sides at the soil and 10 above the foot. The mesh extends 12 cm below ground.
+  The base leaves room for parallax in the bark picture so the orange upper bark does not wrap onto the soil line.
   **Root ridges** sets the relief above the ground (`foot.ribs`), **Base width** sets the common swell
   (`foot.swell`) and **Tree variation** varies the height and spread between seeds (`foot.variation`).
   Under **Stem and crown**, **Stem fluting** deepens the hollows between neighbours and **Root exposure**
