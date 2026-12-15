@@ -2,7 +2,7 @@
 // its cards hold the grown tree's needle area, every card sits on drawn wood, no needles are further than the level's
 // reach from drawn wood, and a finer level draws every branch a coarser one draws.
 import { beforeAll, expect, test } from 'bun:test';
-import { generateTreeParts, triangles, type TreeLodSpec, type TreeMesh } from './generator';
+import { generateTreeParts, skeletonBranches, triangles, type TreeLodSpec, type TreeMesh } from './generator';
 import { LINE_SPAN_M, LINE_TOLERANCE_M, Reduction, simplify, type ReduceLevel, type ReduceSprite } from './reduce';
 import { grow, type GrownTree } from './simulator/grow';
 import { profile } from './simulator/profiles';
@@ -132,4 +132,17 @@ test('normals are of unit length and the bark of the stem faces outward', () => 
     }
     expect(all).toBeGreaterThan(50);
     expect(out / all).toBeGreaterThan(0.98);
+});
+
+test('each drawn LOD0 branch of collar girth has room for a rim, shoulder and neck before its next ring', () => {
+    const { wood, rings } = built.spans[0]!, mesh = built.tree.lods[0]!;
+    expect(mesh.missedCollars ?? 0).toBe(0);
+    let checked = 0;
+    skeletonBranches(built.skeleton).forEach((b, i) => {
+        if (!i || b.radii[0]! < levels[0]!.collarMinM || wood[2 * i] === wood[2 * i + 1]) return;
+        const start = rings[4 * i]!, count = rings[4 * i + 1]!, last = rings[4 * i + 2]!;
+        expect(last - start).toBeGreaterThanOrEqual(3 * count);
+        checked++;
+    });
+    expect(checked).toBeGreaterThan(0);
 });

@@ -50,6 +50,8 @@ export interface TreeSprite {
     sizeM?: number;
     /** The one-sided leaf area the picture shows at sizeM, square metres. A card drawn s times as high holds s² times it. */
     leafAreaM2?: number;
+    /** Signed angle from picture up towards the alpha centroid, measured at the twig base. */
+    aimRad?: number;
     /** Where the picture's alpha lies across the rectangle: u0, u1 in the atlas for equal bands from v0 to v1. A
      *  card's outer vertices follow it, so a fan of leaves gets a narrow card at its stem (less overdraw). */
     profile?: [number, number][];
@@ -1886,7 +1888,10 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
                 const on = pc.support < 0 ? trunk : wood[pc.support]!;
                 let k = 0, best = Infinity;
                 on.pts.forEach((q, j) => { const d = dot(sub(q, pc.p), sub(q, pc.p)); if (d < best) { best = d; k = j; } });
-                const card: Card = { p: pc.p, a: pc.a, w: pc.w, len: pc.len, sprite: pc.sprite, keep: 0, bend: 0.04 + 0.1 * hash01(n + 0.37 * level),
+                // Centre the foliage on the shoot direction even when the sprite's stem starts in a corner.
+                const turn = sprites[pc.sprite]!.aimRad ?? 0, co = Math.cos(turn), si = Math.sin(turn);
+                const a = sub(mul(pc.a, co), mul(pc.w, si)), w = add(mul(pc.w, co), mul(pc.a, si));
+                const card: Card = { p: pc.p, a, w, len: pc.len, sprite: pc.sprite, keep: 0, bend: 0.04 + 0.1 * hash01(n + 0.37 * level),
                     fold, upLit: N.upLit ?? 0, sway: on.sway?.[k] ?? 0, phase: on.phase ?? 0 };
                 if (N.innerShade > 0) card.shade = N.innerShade;
                 return card;
@@ -2223,6 +2228,9 @@ function relaxBark(m: TreeMesh, rings: number[][], start: number, tile: number, 
 }
 
 interface CollarParent {
+    /** A simulated fork can have its next attachment inside a full collar. */
+    compact?: boolean;
+    terminal?: boolean;
     axis: V3; radius: number; from: number; to: number;
     /** How many times the parent's tiling bark goes round it (unset: its bark does not tile), and whether the bark is
      *  led over the collar (TreeLodSpec.collarBark). */
@@ -2299,11 +2307,41 @@ function branchCollar(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3,
     uvAt: (i: number, l: number, k: number) => [number, number], windAt: (i: number) => V3, shift?: [number, number]): number[][] {
     // as wide as asked where there is room, else half as much, else the plain collar (nothing is drawn before it fits)
     const wide = Math.max(1, parent.wide ?? 1);
-    for (const w of wide > 1 ? [wide, (1 + wide) / 2, 1] : [1]) {
+    if (!parent.terminal) for (const w of wide > 1 ? [wide, (1 + wide) / 2, 1] : [1]) {
         const rings = collarOf(mb, parent, base, next, r, tipR, sides, seam, wraps, detailM, uvAt, windAt, shift, w);
         if (rings.length) return rings;
     }
-    return [];
+    if (!parent.compact) return [];
+
+    // Where the parent tapers away at a fork, projecting a wide rim onto its
+    // last triangles can leave a hole. Round the child's heel into the fork.
+    // Keep a full section through the joint and end the swell before the next bud.
+    const delta = sub(next, base), span = length(delta);
+    if (span < 1e-8) return [];
+    const axis = unit(delta), side = cross(axis, seam), neck = Math.min(2.4 * r, 0.78 * span);
+    const heel = Math.min(r, parent.radius), rings: number[][] = [];
+    const bands = [
+        { l: -0.75 * heel, radius: 0.52 * heel, slope: -1.6 },
+        { l: 0, radius: r + 0.12 * heel, slope: 0 },
+        { l: neck, radius: mix(r, tipR, neck / span), slope: (r - tipR) / span },
+    ];
+    const wind0 = windAt(0), wind1 = windAt(1);
+    for (const { l, radius, slope } of bands) {
+        const ring: number[] = [];
+        for (let k = 0; k <= sides; k++) {
+            const u = k / sides, angle = 2 * Math.PI * u;
+            const radial = add(mul(seam, Math.cos(angle)), mul(side, Math.sin(angle)));
+            const p = add(add(base, mul(axis, l)), mul(radial, radius));
+            const n = unit(add(radial, mul(axis, slope)));
+            const [a, b] = uvAt(0, l, u);
+            ring.push(mb.vert(p, n, a, b, 0, wraps * u, l / (12 * detailM), mix3(wind0, wind1, Math.max(0, l / span))));
+        }
+        rings.push(ring);
+    }
+    // Close the heel where the parent is narrower than its nominal radius.
+    const rim = rings[0]!;
+    for (let k = 1; k < sides - 1; k++) mb.mesh.bark.push(rim[0]!, rim[k + 1]!, rim[k]!);
+    return rings;
 }
 
 function collarOf(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3, r: number, tipR: number,
@@ -2466,8 +2504,8 @@ function upAndDown(x: number, lo: number, hi: number): number {
 
 /** v along a line of wood for bark that follows the girth (TreeParams.bark.byGirth), at any length l from its first
  *  point: u goes `round` times round it, and v grows by the metres passed over the metres one u covers there. */
-function girthV(pts: V3[], radii: number[], round: number): (l: number) => number {
-    const at = [0], v = [0], per = radii.map(r => round / (2 * Math.PI * Math.max(1e-4, r)));
+function girthV(pts: V3[], radii: number[], round: number, maxTileM = Infinity): (l: number) => number {
+    const at = [0], v = [0], per = radii.map(r => Math.max(1 / maxTileM, round / (2 * Math.PI * Math.max(1e-4, r))));
     for (let i = 1; i < pts.length; i++) {
         const d = length(sub(pts[i]!, pts[i - 1]!));
         at.push(at[i - 1]! + d); v.push(v[i - 1]! + d * (per[i - 1]! + per[i]!) / 2);
@@ -3087,6 +3125,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
             const wraps = b.stemFoot ? Math.max(own, Math.min(2, stemWraps)) : own;
             const mount = lod.collarMinM && b.radii[0]! >= lod.collarMinM && b.support?.length === 1 ? mounts.get(b.pts[0]!) : undefined;
             const collar = mount && (nearestBud.get(b.pts[0]!) ?? Infinity) > 2 * mount.radius ? mount : undefined;
+            if (collar && sk.simulated) collar.compact = true;
             let swell: ReturnType<typeof shoulderSwell> | undefined;
             if (shoulders.size && sideCount >= 6) {
                 const at = new Map<number, Shoulder[]>();
@@ -3094,15 +3133,24 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
                 if (at.size) swell = shoulderSwell(line.pts, line.radii, at, lod.shoulder!);
             }
             const woodFrom = mb.mesh.bark.length, vertexFrom = mb.mesh.positions.length / 3;
+            // On a thin simulated branch one whole repeat already fills the circumference.
+            // Shorten the repeat along the wood by the same factor as the branch tapers.
+            const tiledV = tile && sk.simulated ? girthV(line.pts, line.radii, wraps, tile) : null;
             const along = byGirth ? girthV(line.pts, line.radii, 1) : null, start = b.phase ?? 0;
-            const ends = tube(mb, line.pts, line.radii, sideCount, tile ? (_i, l, k) => [k * wraps, (v0 + l) / tile] : along ? (_i, l, k) => [k, start + along(l)] : (_i, l, k) => [k, barkTopV * (b.barkAt ? upAndDown(b.barkAt.from + l * b.barkAt.perM, 0.5, 0.95) : Math.min(0.8 + l * 0.02, 0.97))], tile ?? 0.5,
+            const ends = tube(mb, line.pts, line.radii, sideCount, tile ? (_i, l, k) => [k * wraps, tiledV ? v0 / tile + tiledV(l) : (v0 + l) / tile] : along ? (_i, l, k) => [k, start + along(l)] : (_i, l, k) => [k, barkTopV * (b.barkAt ? upAndDown(b.barkAt.from + l * b.barkAt.perM, 0.5, 0.95) : Math.min(0.8 + l * 0.02, 0.97))], tile ?? 0.5,
                 false, (j) => [0, line.sway[j]!, b.phase ?? 0], undefined, false, undefined, undefined, collar, swell,
                 b.support?.length === 1 && !b.leafTwig ? seats.get(b.pts[0]!) : undefined);
             // The ring itself supplies the parent's tangent and thickness. A triangular
             // parent is too coarse to seat the plain collar; the wide one's rim lies on whatever faces it has.
             // Leave guide welds and leaf twigs alone.
             if (lod.collarMinM && sideCount >= ((lod.collarWide ?? 1) > 1 ? 3 : 6)) {
-                for (let i = 1; i < line.pts.length - 1; i++) {
+                // A child at the very end has no cylinder beyond it for a projected collar.
+                const last = line.pts.length - 1;
+                if (sk.simulated && anchors.has(line.pts[last]!)) {
+                    mounts.set(line.pts[last]!, { axis: unit(sub(line.pts[last]!, line.pts[last - 1]!)), radius: line.radii[last]!,
+                        from: woodFrom, to: mb.mesh.bark.length, compact: true, terminal: true });
+                }
+                for (let i = 1; i < last; i++) {
                     const point = line.pts[i]!;
                     if (anchors.has(point)) mounts.set(point, { axis: unit(sub(line.pts[i + 1]!, line.pts[i - 1]!)), radius: line.radii[i]!, from: woodFrom, to: mb.mesh.bark.length, wraps: tile ? wraps : byGirth ? 1 : undefined, led: (lod.collarBark ?? 0) > 0, wide: lod.collarWide });
                 }

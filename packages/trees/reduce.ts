@@ -183,10 +183,10 @@ export class Reduction {
                 const Ac = part.reduce((s, x) => s + x.areaM2, 0), cc = part.reduce<V3>((s, x) => addS(s, x.c, x.areaM2 / Ac), [0, 0, 0]);
                 const a = unitOr(sub(cc, p), D), sprite = pick(), sp = sprites[sprite]!;
                 const len = Math.sqrt(Ac / sp.leafAreaM2) * sp.sizeM;
-                // its face up, turned a little round its own axis
+                // Keep the aim at the shoots. Turn the face far enough to show horizontal sprays in side views.
                 let w = cross(a, [0, 0, 1]);
                 if (Math.hypot(...w) < 0.2) w = cross(a, [1, 0, 0]);
-                const roll = rng.uniform(-0.5, 0.5);
+                const roll = rng.uniform(-1.25, 1.25);
                 w = unitOr(addS(mulS(unitOr(w, [1, 0, 0]), Math.cos(roll)), cross(a, unitOr(w, [1, 0, 0])), Math.sin(roll)), [1, 0, 0]);
                 out.push({ support: g.support, along, p, a, w, len, sprite, areaM2: Ac });
             }

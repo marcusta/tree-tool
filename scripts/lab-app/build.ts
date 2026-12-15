@@ -151,6 +151,8 @@ function beside(dir: string) {
     }
     writeFileSync(path.join(dir, 'treegen.json'), stampText);
     let n = 0, gone = 0;
+    // The grown pine has its own needle counts. Keep its atlas separate from the library pine.
+    cpSync(path.join(repo, 'packages/trees/atlas/pine-grown'), path.join(dir, 'atlas/pine-grown'), { recursive: true });
     const lib = pictureFiles(models), here = pictureFiles(path.join(dir, 'models'));
     for (const [species, files] of lib) for (const f of files) {
         const from = path.join(models, species, f), into = path.join(dir, 'models', species, f);

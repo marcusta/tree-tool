@@ -180,9 +180,9 @@ function requireDrawable(speciesId: string) {
 /** The pictures by role, with a preset's bark set (bark.set, '' = the species' own): <id>-bark-<set>.jpg, -normal.jpg,
  *  -rough.png and the optional -ao.jpg, -height.png in place of <id>-bark*. A set whose required files are missing stops
  *  the request with their names; nothing falls back to the species' own bark. */
-function pictures(speciesId: string, barkSet = ''): Record<keyof typeof REQUIRED, string> & Partial<Record<keyof typeof OPTIONAL, string>> {
+function pictures(speciesId: string, barkSet = '', presetDir?: string): Record<keyof typeof REQUIRED, string> & Partial<Record<keyof typeof OPTIONAL, string>> {
     requireDrawable(speciesId);
-    const dir = path.join(modelsDir(), speciesId), out: Record<string, string> = {};
+    const dir = presetDir ?? path.join(modelsDir(), speciesId), out: Record<string, string> = {};
     const tailOf = (key: string, tail: string) => barkSet && key.startsWith('bark') ? tail.replace('-bark', `-bark-${barkSet}`) : tail;
     const missing: string[] = [];
     for (const [key, tail] of Object.entries({ ...REQUIRED, ...OPTIONAL })) {
@@ -198,7 +198,9 @@ function pictures(speciesId: string, barkSet = ''): Record<keyof typeof REQUIRED
 function materialConfig(tree: LinkTree) {
     const sp = species(tree.recipe.species);
     const params = presetParams(tree.recipe.species, tree.recipe.preset);
-    const f = pictures(tree.recipe.species, (params.bark as { set?: string }).set ?? '');
+    const grown = tree.recipe.species === 'pine' && tree.recipe.preset === 'grown';
+    const atlas = isTreegen(process.execPath) ? path.join(path.dirname(process.execPath), 'atlas') : path.resolve(import.meta.dir, '../../packages/trees/atlas');
+    const f = pictures(tree.recipe.species, params.bark.set, grown ? path.join(atlas, 'pine-grown') : undefined);
     for (const [key, v] of Object.entries(tree.recipe.set)) { const keys = key.split('.'), last = keys.pop()!; (keys.reduce<any>((o, k) => o[k], params))[last] = v; }
     const { normalScale, parallax } = params.bark;
     // the species' lower and upper bark, when the preset draws with the trunk picture and the models folder holds the set
