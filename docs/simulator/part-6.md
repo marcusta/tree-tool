@@ -1,6 +1,6 @@
 # Part 6: the reduction
 
-Branch `simulator/part-6`, from part 5 as Marcus approved it (`6826b15`). Simulator version 7, profile hash
+Commit `cecd5c8` on branch `simulator/part-6`, from part 5 as Marcus approved it (`6826b15`). Simulator version 7, profile hash
 `218ff03479af881b`: part 6 changes no growth rule.
 
 The new preset `pine/grown` draws the pine the simulator grows: `pinus-sylvestris`, 70 years, Hägglund 1974 pine curve,
