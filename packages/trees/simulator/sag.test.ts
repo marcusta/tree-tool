@@ -4,8 +4,9 @@ import { expect, test } from 'bun:test';
 import { startBranches, type Branches, type LeafNumbers } from './branches';
 import { grow, growAges, startTree, withoutBranches, withoutSag, type GrownTree } from './grow';
 import { profile } from './profiles';
-import { sagYear, type SagNumbers } from './sag';
+import { moments, sagYear, type SagNumbers } from './sag';
 import { stream } from './settings';
+import { treeFaults } from './sound';
 import type { StemNode } from './stem';
 
 type V3 = [number, number, number];
@@ -13,11 +14,11 @@ type V3 = [number, number, number];
 const NO_NEEDLES: LeafNumbers = { yearsKept: 3, areaPerM: 0, areaPerShoot: 0 };
 const WOOD: SagNumbers = { stiffnessGPa: 8, woodKgM3: 900, needleKgM2: 0, creep: 1, rightPart: 0, rightYears: 2, leastRadiusM: 0 };
 
-/** A level beam of `count` shoots out along x from a stem, 1 m up, and its radii. */
-function beam(count: number, lengthM: number, radiusM: number, year = 0, growing = false): { branches: Branches; radii: Float64Array[] } {
+/** A level beam of `count` shoots out along x from a stem, `heightM` up, and its radii. */
+function beam(count: number, lengthM: number, radiusM: number, year = 0, growing = false, heightM = 1): { branches: Branches; radii: Float64Array[] } {
     const stem: StemNode[] = [{ year: 0, p: [0, 0, 0], along: 0 }, { year: 0, p: [0, 0, 2], along: 2 }];
     const branches = startBranches(stem, 1);
-    const nodes: StemNode[] = Array.from({ length: count + 1 }, (_, k) => ({ year, p: [k * lengthM / count, 0, 1], along: k * lengthM / count }));
+    const nodes: StemNode[] = Array.from({ length: count + 1 }, (_, k) => ({ year, p: [k * lengthM / count, 0, heightM], along: k * lengthM / count }));
     branches.axes.push({ id: '1.1', parent: 0, from: { node: 1, along: 1 }, order: 1, nodes, share: 1, growing, idle: 0, short: 0, lead: 1, scars: new Map(), dir: [1, 0, 0], buds: [], chance: stream(1, 'beam') });
     return { branches, radii: [Float64Array.of(0.1, 0.1), new Float64Array(count + 1).fill(radiusM)] };
 }
@@ -55,10 +56,10 @@ test('a load that falls lets the wood spring back', () => {
 });
 
 test('a soft beam hangs, no shoot bends past straight down, and a hanging beam stays as it hangs', () => {
-    const { branches, radii } = beam(40, 2, 0.002), soft = { ...WOOD, stiffnessGPa: 0.01 };
+    const { branches, radii } = beam(40, 2, 0.002, 0, false, 3), soft = { ...WOOD, stiffnessGPa: 0.01 };
     sagYear(branches, soft, NO_NEEDLES, radii, 70, 1);
     const hung = structuredClone(branches.axes[1]!.nodes.map(n => n.p));
-    expect(hung.at(-1)![2]).toBeLessThan(1 - 1.9);
+    expect(hung.at(-1)![2]).toBeLessThan(3 - 1.9);
     for (let k = 1; k < hung.length; k++) expect(hung[k]![0] - hung[k - 1]![0]).toBeGreaterThanOrEqual(-1e-9);
     for (let year = 2; year <= 10; year++) sagYear(branches, soft, NO_NEEDLES, radii, 70, year);
     branches.axes[1]!.nodes.forEach((n, k) => n.p.forEach((c, j) => expect(c).toBeCloseTo(hung[k]![j]!, 9)));
@@ -88,12 +89,49 @@ test('young wood turns part of the way back to its set angle; older wood keeps i
     expect(tip(old.branches)).toEqual([1, 0, 1]);
 });
 
+test('a limb that hangs to the ground lies on it: no wood below its radius, and the part on the ground stays level', () => {
+    const { branches, radii } = beam(40, 3, 0.01, 0, false, 0.5), soft = { ...WOOD, stiffnessGPa: 0.01 };
+    for (let year = 1; year <= 3; year++) {
+        sagYear(branches, soft, NO_NEEDLES, radii, 70, year);
+        const ps = branches.axes[1]!.nodes.map(n => n.p);
+        for (const p of ps) expect(p[2]).toBeGreaterThanOrEqual(0.01 - 1e-9);
+        // it reaches the ground near the foot and runs on along it, still away from the stem
+        expect(ps.at(-1)![2]).toBeCloseTo(0.01, 9);
+        expect(ps.at(-1)![0]).toBeGreaterThan(2);
+    }
+});
+
+test('the ground carries what lies on it: a beam on the ground holds no moment, the same beam in the air does', () => {
+    const high = beam(10, 1, 0.01, 0, false, 1), low = beam(10, 1, 0.01, 0, false, 0.01);
+    const at = (b: Branches, r: Float64Array[]): number => Math.hypot(...moments(b.axes, WOOD, NO_NEEDLES, r, 1).slice(4, 6));
+    const w = WOOD.woodKgM3 * 9.81 * Math.PI * 0.01 ** 2;
+    expect(at(high.branches, high.radii)).toBeCloseTo(w / 2, 6);
+    expect(at(low.branches, low.radii)).toBe(0);
+});
+
+test('dead wood that its parent carries down is lifted by the ground too', () => {
+    const { branches, radii } = beam(20, 2, 0.002, 0, false, 0.3);
+    const nodes: StemNode[] = Array.from({ length: 11 }, (_, k) => ({ year: 0, p: [2, k * 0.05, 0.3], along: k * 0.05 }));
+    branches.axes.push({ id: '1.1/1.1', parent: 1, from: { node: 20, along: 2 }, order: 2, nodes, share: 1, growing: false, idle: 0, short: 0, lead: 1, scars: new Map(), dir: [0, 1, 0], buds: [], chance: stream(1, 'twig'), died: 0 });
+    radii.push(new Float64Array(11).fill(0.001));
+    sagYear(branches, { ...WOOD, stiffnessGPa: 0.01 }, NO_NEEDLES, radii, 70, 1);
+    for (const n of branches.axes[2]!.nodes) expect(n.p[2]).toBeGreaterThanOrEqual(0.001 - 1e-9);
+});
+
 const { growth } = profile('pinus-sylvestris');
 const site = { curve: 'hagglund-1974-pine', index: 24 } as const;
 
 test('a run that stops at 30 is the first 30 years of a longer run', () => {
     const [alone] = growAges(growth, { seed: 3, site }, [30]), [early] = growAges(growth, { seed: 3, site }, [30, 45]);
     expect(alone).toEqual(early!);
+}, 60_000);
+
+test('a branch below the ground is a fault of the tree', () => {
+    const t = grow(growth, { seed: 1, site, age: 20 });
+    expect(treeFaults(t)).toEqual([]);
+    const b = t.branches.find(x => x.nodes.length > 1)!, n = b.nodes.at(-1)!;
+    b.nodes[b.nodes.length - 1] = { ...n, p: [n.p[0], n.p[1], n.radiusM / 2] };
+    expect(treeFaults(t)).toEqual(['1 branches reach below the ground']);
 }, 60_000);
 
 test('sag needs branches', () => {

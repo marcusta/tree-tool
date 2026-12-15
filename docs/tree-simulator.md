@@ -133,8 +133,9 @@ to the section of the report it follows.
    the wood holds the moment of the shape it has bent to. The same load twice bends once, a load that falls lets the
    shoot spring back, and a limb does not spring back because its own bend has brought its load closer. A shoot never
    bends past straight down or up. Shoots younger than `sag.rightYears` on a growing axis turn `sag.rightPart` of the way
-   back to the axis' set angle. Dead wood keeps its shape and moves with the wood it hangs on. Next year's light grid
-   reads the bent positions.
+   back to the axis' set angle. Dead wood keeps its shape and moves with the wood it hangs on. The ground is level at the
+   stem's foot: a shoot whose end would pass below its own radius turns up until it rests there, and the ground carries
+   all that lies beyond a node resting on it. Next year's light grid reads the bent positions.
 
 One-sided needle area is `leaves.areaPerM` for each metre of shoot with needles, plus `leaves.areaPerShoot` for each
 shoot (E), independently of sprites. Short shoots hold their needles closer. No

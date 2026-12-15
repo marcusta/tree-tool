@@ -25,6 +25,11 @@ category `rauh-1`. The report's section "Set-point angles plus sag make the droo
    the axis' set angle, `shoots.setDeg`. Older wood keeps the shape it has.
 6. **Dead wood** keeps its own shape and moves with the shoot it hangs on.
 7. **The stem does not bend.**
+8. **Ground.** The ground is level at the stem's foot. No shoot's end goes below its own radius: a shoot that would pass
+   below it turns up in the plane it hangs in until its end rests there, whether its own bend, the wood it grows on or
+   growth took it down. A shoot that hangs straight down turns up the way it pointed before the year's moves. The ground
+   carries what lies on it: a node that rests on the ground holds no moment, and the wood nearer the stem carries nothing
+   beyond it. Dead wood lies on the ground like living wood.
 
 Next year's light grid, vigour and shedding read the bent positions.
 
@@ -33,6 +38,10 @@ Next year's light grid, vigour and shedding read the bent positions.
 with sag on and no branches is refused.
 
 The fields `bentDeg` and `sagDeg` are gone: the nodes' positions hold the bend.
+
+`check` reports a new fault, "branches reach below the ground", for any branch node after the foot that lies lower than
+its radius. A branch's foot is left out: it sits in the wood it grows on, and a limb 7 cm up the stem can be thicker than
+that.
 
 `check` has a new measure, `oldLimbDeg`. It is the median angle from straight up of living first-order limbs 20 years
 old or older, read from the limb's foot to the point 1 m out. Its range is 70 to 90 degrees in the open, the stand and
@@ -54,6 +63,8 @@ All seven are Astra's to move within their ranges.
 
 ### Trials that did not work
 
+The first build had no ground. Seven of ten open pines at 70 years had branch points 0.22 to 2.68 m below it.
+
 The first build held the moment of the start of the year. A limb that bent until it hung carried a smaller moment the
 next year and sprang back by the difference. A soft beam turned straight up in year 2, and some of its shoots passed
 straight down. The held moment now comes from a second pass over the bent tree, at about 15 % of the time.
@@ -67,26 +78,30 @@ foot to its lowest point.
 
 | Context | Years | Width, m | All limbs, ° | Old limbs, ° | Chord, ° | Drop, m | Living branches |
 |---|---|---|---|---|---|---|---|
-| Open | 20 | 5.0 / 5.6 | 53 / 70 | | | 0 / 0.45 | 2,099 / 2,542 |
-| Open | 70 | 12.0 / 12.8 | 55 / 68 | 54 / 87 | 60 / 88 | 0 / 3.19 | 6,089 / 11,067 |
-| Open | 140 | 13.3 / 15.2 | 57 / 66 | 55 / 75 | 58 / 77 | 0 / 2.12 | 5,755 / 10,258 |
+| Open | 20 | 5.0 / 5.6 | 53 / 70 | | | 0 / 0.39 | 2,099 / 2,542 |
+| Open | 70 | 12.0 / 12.9 | 55 / 68 | 54 / 87 | 60 / 88 | 0 / 3.03 | 6,089 / 11,343 |
+| Open | 140 | 13.3 / 16.6 | 57 / 65 | 55 / 74 | 58 / 74 | 0 / 2.12 | 5,755 / 8,350 |
 | Stand | 20 | 2.2 / 2.1 | 50 / 68 | | | 0 / 0 | 632 / 659 |
 | Stand | 70 | 6.7 / 8.2 | 56 / 67 | 54 / 79 | 59 / 77 | 0 / 0.25 | 2,354 / 3,361 |
 | Stand | 140 | 9.4 / 10.3 | 58 / 64 | 56 / 70 | 58 / 69 | 0 / 0 | 4,423 / 5,417 |
 
-Old limbs now lie at 70 to 88 degrees, inside Mäkelä's range. Without sag they stay at their angle at birth.
+Old limbs now lie at 70 to 88 degrees, inside Mäkelä's range. Without sag they stay at their angle at birth. The drop
+is measured to the lowest point, which now rests on the ground in the open.
+
+The ground changed only the open trees: at 140 years the crown grew from 15.2 to 16.6 m wide, and the living branches
+fell from 10,258 to 8,350. The stand is the same, since none of its limbs reach the ground.
 
 `bun run grow -- check pine`, seeds 2001 to 2020. Medians at 40 / 70 / 120 years, part 4 / part 5:
 
 | Measure | Open | Stand | Edge | Released |
 |---|---|---|---|---|
-| `liveCrownRatio` | 0.91 / 0.86 / 0.84 → 0.80 / 0.81 / 0.82 | 0.37 / 0.24 / 0.15 → 0.33 / 0.25 / 0.14 | 0.80 / 0.50 / 0.27 → 0.78 / 0.63 / 0.29 | 0.37 / 0.56 / 0.57 → 0.33 / 0.48 / 0.56 |
-| `crownToStand` | 1.27 / 1.03 / 0.99 → 1.27 / 1.10 / 1.05 | 0.97 / 0.92 / 0.85 → 0.95 / 1.00 / 0.92 | 1.19 / 0.93 / 0.88 → 1.26 / 1.04 / 0.96 | 0.97 / 1.10 / 1.08 → 0.95 / 1.24 / 1.09 |
-| `limbPart` | 0.40 / 0.32 / 0.36 → 0.45 / 0.34 / 0.37 | 0.54 / 0.71 / 0.94 → 0.49 / 0.79 / 1.00 | 0.47 / 0.42 / 0.79 → 0.46 / 0.41 / 0.53 | 0.54 / 0.57 / 0.48 → 0.49 / 0.67 / 0.47 |
-| `sapwoodPart` | 0.45 / 0.19 / 0.10 → 0.56 / 0.25 / 0.11 | 1.25 / 1.23 / 1.41 → 1.39 / 1.40 / 1.75 | 0.56 / 0.36 / 0.47 → 0.59 / 0.30 / 0.56 | 1.25 / 0.61 / 0.23 → 1.39 / 0.81 / 0.25 |
-| `oldLimbDeg` | 90.1 / 85.5 / 77.1 | 73.4 / 78.9 / 73.0 | 84.3 / 82.5 / 74.3 | 73.4 / 83.1 / 75.8 |
+| `liveCrownRatio` | 0.91 / 0.86 / 0.84 → 0.80 / 0.77 / 0.80 | 0.37 / 0.24 / 0.15 → 0.33 / 0.25 / 0.14 | 0.80 / 0.50 / 0.27 → 0.80 / 0.65 / 0.30 | 0.37 / 0.56 / 0.57 → 0.33 / 0.48 / 0.56 |
+| `crownToStand` | 1.27 / 1.03 / 0.99 → 1.19 / 1.05 / 1.05 | 0.97 / 0.92 / 0.85 → 0.95 / 1.00 / 0.92 | 1.19 / 0.93 / 0.88 → 1.29 / 1.02 / 0.96 | 0.97 / 1.10 / 1.08 → 0.95 / 1.24 / 1.09 |
+| `limbPart` | 0.40 / 0.32 / 0.36 → 0.45 / 0.34 / 0.37 | 0.54 / 0.71 / 0.94 → 0.49 / 0.79 / 1.00 | 0.47 / 0.42 / 0.79 → 0.43 / 0.50 / 0.50 | 0.54 / 0.57 / 0.48 → 0.49 / 0.67 / 0.47 |
+| `sapwoodPart` | 0.45 / 0.19 / 0.10 → 0.60 / 0.22 / 0.11 | 1.25 / 1.23 / 1.41 → 1.39 / 1.40 / 1.75 | 0.56 / 0.36 / 0.47 → 0.58 / 0.34 / 0.42 | 1.25 / 0.61 / 0.23 → 1.39 / 0.81 / 0.25 |
+| `oldLimbDeg` | 90.3 / 85.9 / 76.5 | 73.4 / 78.9 / 73.0 | 84.3 / 82.6 / 74.9 | 73.4 / 83.1 / 75.8 |
 
-Outside their ranges: open `oldLimbDeg` at 40 (90.1, above 90), stand `crownToStand` at 70 (1.00, above), stand
+Outside their ranges: open `oldLimbDeg` at 40 (90.3, above 90), stand `crownToStand` at 70 (1.00, above), stand
 `liveCrownRatio` at 120 (0.14, below, as in part 4), `limbPart` everywhere (as in part 4) and stand `sapwoodPart` (as in
 part 4, now higher). `footWidth`, the only approved range, holds at 1.29. No faults. Nothing blocks a commit.
 
@@ -94,11 +109,12 @@ Branches of whorls 10 to 19 years old that are alive, against the curve of Mäke
 
 | Context | 40 | 70 | 120 |
 |---|---|---|---|
-| Open | 0.26 → 0.35 | 0.21 → 0.30 | 0.09 → 0.16 |
+| Open | 0.26 → 0.36 | 0.21 → 0.30 | 0.09 → 0.16 |
 | Stand | 0.17 → 0.21 | 0.21 → 0.30 | 0.10 → 0.18 |
 
-`bun run grow -- recipe pine/edge-south`, trial seeds 1 to 100: 42 trees have 0.75 of their limb wood to the south, 56
-have the thickest limb pointing south, 100 have a thick enough limb, and 6 have the thickest limb's tip at least 0.5 m below its foot. One
+`bun run grow -- recipe pine/edge-south`, trial seeds 1 to 100: 41 trees have 0.75 of their limb wood to the south, 58
+have the thickest limb pointing south, 100 have a thick enough limb, and 3 have the thickest limb's tip at least 0.5 m
+below its foot. One
 tree, seed 84, keeps all four promises, where the recipe asks for 30. Part 4 had no tree with a tip below its foot.
 
 Young pines at 8 years, Ku88: height, shoot length and whorls hold. The median width is 2.33 m against 1.7 ± 0.17 m
@@ -116,7 +132,10 @@ One open tree to 70 years, alone on an Apple M5 Pro with Bun 1.4.5, seeds 1 to 2
 The proposed limit is 1 s. Living branches at 70 years rose from 6,089 to 11,067 (seeds 1 to 10, above). The second
 pass over the bent tree costs about 15 % of the time.
 
-`check`, 14 trees at a time, to 120 years: open 8,253 ms (slowest 15,164), stand 2,045, edge 3,374, released 3,963.
+The ground costs no time that can be measured. Its build and the build without it, run in turn on a busier machine,
+gave medians of 1,471 and 1,473 ms against 1,421 and 1,489 ms.
+
+`check` before the ground, 14 trees at a time, to 120 years: open 8,253 ms (slowest 15,164), stand 2,045, edge 3,374, released 3,963.
 
 ## Pictures
 
@@ -153,8 +172,10 @@ The pictures for part 4 came from the same commands in a worktree at `ae66bf4`.
 
 - **Open.** Flat layers of limbs in place of part 4's steep rising limbs. Some low limbs dip and then turn up at the tip.
   The crowns are wider and fuller.
-- **Low limbs reach the ground.** On seeds 1, 2 and 4 at 70 years, limbs from the lowest 2 to 6 m bend down to the
-  ground, both living ones with needles and dead grey ones. Many dead limbs hang in the middle of the open crown.
+- **Low limbs lie on the ground.** On open seed 1 at 70 years, living limbs from the lowest 2 m run along the ground and
+  their tips turn up as small green tufts. Seed 4's low limbs end on the ground beside the stem. On seed 2 a dead limb
+  hangs straight down beside the stem to the ground. Many dead limbs hang in the middle of the open crown.
+- **Edge seed 4** has one living limb at about 0.5 m lying on the ground on its open side.
 - **Stand.** Part 4's limbs rose at 30 to 45 degrees, living and dead. Now the living limbs form level plates of
   needles in the top 4 to 6 m, and the dead limbs below them lie level or droop at the tip.
 - **Edge.** Still close to even on its two sides.
@@ -169,9 +190,9 @@ The pictures for part 4 came from the same commands in a worktree at `ae66bf4`.
    for wider open crowns, so this goes in the right direction. Branches of 10 to 19-year whorls live at 0.30 to 0.35
    against the curve's 0.80.
 4. **Time.** 1.35 s for the median open tree, against 1 s.
-5. **Low limbs pass below the ground.** The simulator has no ground. Of open pines at 70 years, seeds 1 to 10, seven
-   have a branch point below it: 0.22 to 2.68 m down. `check` does not look for it. It needs a growth rule in
-   which the ground holds a limb. Claude builds it before Astra's turn.
+5. **Limbs on the ground.** The ground now holds them and `check` finds none below it. A limb that lies on the ground
+   keeps growing and lighting along it. Whether low limbs of open pines lie on the ground and turn up at the tip, and
+   whether they stay alive there, is for the photographs.
 6. **The edge is still close to even.** The edge-south recipe keeps its promises on 1 tree in 100.
 7. **Open `oldLimbDeg` at 40 years is 90.1,** just above the range.
 8. **Stand `crownToStand` at 70 is 1.00,** above its range, and stand `sapwoodPart` rose from 1.23 to 1.40 at 70 years.
@@ -181,7 +202,7 @@ The pictures for part 4 came from the same commands in a worktree at `ae66bf4`.
 ### Questions for Astra
 
 1. Do the open pines of 70 and 140 years hang their limbs as the photographs show, at the foot and at the tip?
-2. Do low limbs that reach the ground occur in photographs of open pines, and are they living or dead?
+2. Do low limbs of open pines lie on the ground in photographs, as on open seed 1, and are they living or dead?
 3. Which of the seven `sag.*` numbers would bring the young pines' width to Ku88's without flattening the old limbs?
 4. Does the edge pine need sag on its open side, or a growth rule that gives that side more?
 
@@ -190,7 +211,7 @@ seed and a picture.
 
 ## Checks
 
-`bun run typecheck`, `bun run test` (213 tests) and `bun run build` passed, as did `bun test scripts --timeout 60000` and
+`bun run typecheck`, `bun run test` (217 tests) and `bun run build` passed, as did `bun test scripts --timeout 60000` and
 `bun test packages/trees/simulator`. `scripts/grow.test.ts` draws dead wood between 5 and 11 m in place of 2 and 6 m:
 with sag the stand pine of 40 years, seed 1, has shed all its dead wood below 6 m.
 

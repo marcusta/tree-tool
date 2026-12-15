@@ -7,6 +7,10 @@
 // has bent to, so the same load twice bends once, and a limb that has bent until it hangs does not spring back because
 // its load now hangs closer. A load that falls lets the wood spring back by as much. The nodes are where the wood hangs
 // after the year, and the next year's light reads them there. The stem does not bend.
+//
+// The ground is level at the stem's foot. Wood lies on it and never below: a shoot whose end would pass below its own
+// radius turns up until it rests there, whatever moved it (its own bend, the wood it grows on, or growth). The ground
+// carries a shoot that rests on it and all that grows beyond that point, so the wood nearer the stem holds none of it.
 import { needlePart, type Axis, type Branches, type LeafNumbers } from './branches';
 
 type V3 = [number, number, number];
@@ -74,9 +78,13 @@ export function firsts(axes: readonly Axis[]): Int32Array {
     return first;
 }
 
+/** Whether wood of this radius at this point rests on the ground. */
+const resting = (p: readonly number[], radiusM: number): boolean => p[2]! <= radiusM + 1e-6;
+
 /** The moment that each side axis' wood carries about each of its nodes, as the tree stands: (x, y) of the horizontal
  *  moment vector in newton metres, two numbers a node, at 2 · (first[i] + k). The wood beyond a node is the rest of the
- *  axis and all that grows on it beyond that node. Dead wood carries no needles. The stem's nodes get none. */
+ *  axis and all that grows on it beyond that node. Dead wood carries no needles. The stem's nodes get none. A node that
+ *  rests on the ground carries nothing: the ground holds what lies beyond it. */
 export function moments(axes: readonly Axis[], n: SagNumbers, leaves: LeafNumbers, radii: readonly Float64Array[], year: number, first = firsts(axes)): Float64Array {
     // weight and first moment of weight (kg and kg·m) carried at each node, from the axes that begin on its shoot
     const carried = new Float64Array(4 * first[axes.length]!), out = new Float64Array(2 * first[axes.length]!);
@@ -84,17 +92,18 @@ export function moments(axes: readonly Axis[], n: SagNumbers, leaves: LeafNumber
         const a = axes[i]!, { nodes } = a, r = radii[i]!, base = first[i]!, live = a.died === undefined;
         let w = 0, sx = 0, sy = 0, sz = 0;
         for (let k = nodes.length - 1; k >= 0; k--) {
-            const p = nodes[k]!.p, at = base + k;
+            const p = nodes[k]!.p, at = base + k, grounded = resting(p, r[k]!);
+            if (grounded) { w = 0; sx = 0; sy = 0; sz = 0; }
             out[2 * at] = -G * (sy - w * p[1]);
             out[2 * at + 1] = G * (sx - w * p[0]);
             if (k === 0) break;
             const q = nodes[k - 1]!.p, lengthM = nodes[k]!.along - nodes[k - 1]!.along, rm = (r[k]! + r[k - 1]!) / 2;
             const needles = live ? needlePart(year - nodes[k]!.year, leaves.yearsKept) * (leaves.areaPerShoot + leaves.areaPerM * lengthM) : 0;
-            const kg = n.woodKgM3 * Math.PI * rm * rm * lengthM + n.needleKgM2 * needles;
-            w += kg + carried[4 * at]!;
-            sx += kg * (p[0] + q[0]) / 2 + carried[4 * at + 1]!;
-            sy += kg * (p[1] + q[1]) / 2 + carried[4 * at + 2]!;
-            sz += kg * (p[2] + q[2]) / 2 + carried[4 * at + 3]!;
+            const kg = n.woodKgM3 * Math.PI * rm * rm * lengthM + n.needleKgM2 * needles, on = grounded ? 0 : 1;
+            w += kg + on * carried[4 * at]!;
+            sx += kg * (p[0] + q[0]) / 2 + on * carried[4 * at + 1]!;
+            sy += kg * (p[1] + q[1]) / 2 + on * carried[4 * at + 2]!;
+            sz += kg * (p[2] + q[2]) / 2 + on * carried[4 * at + 3]!;
         }
         if (a.parent < 0) continue;
         const to = 4 * (first[a.parent]! + a.from.node);
@@ -149,6 +158,28 @@ export function sagYear(branches: Branches, n: SagNumbers, leaves: LeafNumbers, 
                     rotation(r, dy / flat, -dx / flat, 0, angle);
                     then(moves, o, r, fx, fy, fz);
                     going = true;
+                }
+            }
+            // the ground: the shoot's end rests at its radius, its foot already lies on or above it. It turns up in the
+            // plane it hangs in; a shoot that hangs straight down turns up the way it pointed before this year's moves.
+            const floor = ri[k]!;
+            if (moves[o + 6]! * p[0]! + moves[o + 7]! * p[1]! + moves[o + 8]! * p[2]! + moves[o + 11]! < floor - 1e-9) {
+                const [fx, fy, fz] = place(moves, o, q), [tx, ty, tz] = place(moves, o, p);
+                {
+                    const dx = tx - fx, dy = ty - fy, dz = tz - fz, len = Math.hypot(dx, dy, dz);
+                    let [hx, hy] = Math.hypot(dx, dy) > 0.01 * len ? [dx, dy] : [p[0]! - q[0]!, p[1]! - q[1]!];
+                    const h = Math.hypot(hx, hy) || 1;
+                    hx /= h; hy /= h;
+                    const up = Math.max(-1, Math.min(1, (floor - fz) / len)), across = Math.sqrt(1 - up * up);
+                    const [ex, ey, ez] = [hx * across * len, hy * across * len, up * len];
+                    let [x, y, z] = [dy * ez - dz * ey, dz * ex - dx * ez, dx * ey - dy * ex];
+                    const size = Math.hypot(x, y, z);
+                    if (size > 1e-12) {
+                        x /= size; y /= size; z /= size;
+                        rotation(r, x, y, z, Math.acos(Math.max(-1, Math.min(1, (dx * ex + dy * ey + dz * ez) / (len * len)))));
+                        then(moves, o, r, fx, fy, fz);
+                        going = true;
+                    }
                 }
             }
             q = p;
