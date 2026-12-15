@@ -260,7 +260,8 @@ distinguishes published values from the proposed acceptance ranges.
 | Same ratio | open ground, DBH 60 to 100 cm | 0.47 to 0.85 | S, De: mean 0.64, 8 trees of 60 to 80 cm |
 | Same ratio | stand | 0.20 to 0.50 | S, 0.30 to 0.48 as means of stands of 42 to 129 years, single trees down to 0.26, sources in [part 4](simulator/part-4.md#live-crown-length). The lower limit is below both |
 | Survival of first-order branches by whorl age | stand | compare pooled survival curves | S, Mä97 models survival as `exp(-0.015 × age)` |
-| Diameter of the thickest living limb divided by stem diameter just below its whorl, excluding collar and flare | all | 0.10 to 0.15, report individual values above 1/3 | E, sheet B |
+| Diameter of the thickest living limb divided by stem diameter just below its whorl, excluding collar and flare | stand | 0.10 to 0.15, report individual values above 1/3 | E, sheet B |
+| Same ratio | open ground, edge, after release | no limit, report individual values above 1/3 | E. The thickest low limbs of the [Bålsta](https://commons.wikimedia.org/wiki/File:Beach_pine.jpg) shore pine are about half the stem's diameter in the photograph. No measurement of limb diameters in old open pines was found |
 | Angle of old limbs to the local stem at insertion | all | 70 to 90 degrees | E, sheet B |
 | One-sided needle area divided by 0.34 m² per cm² | all | compare required sapwood area with total stem section at crown base | S, [Hölttä et al. 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3851740/table/T3) use the ratio as a model input |
 

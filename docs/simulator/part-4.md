@@ -331,8 +331,12 @@ bun run grow -- sheet pine --context open --ages 29,31,50,90 --count 2 --wide 18
    found no measured curve for solitary pines.
 3. **The stand crown is too short at 120 years in `check`.** The median is 0.15, under the proposed 0.20 and under every
    stand measurement.
-4. **Limbs are too thick against the stem.** The thickest living limb is over a third of the stem in 199 of 240 cases in
-   `check`, up to 1.00. The proposed limit is 0.10 to 0.15. Which whorls count as mature is still not settled.
+4. **Limbs in a stand may be too thick against the stem.** The thickest living limb is over a third of the stem in 199
+   of 240 cases in `check`, up to 1.00, counted over all four contexts. The proposed limit of 0.10 to 0.15 (E) now
+   applies to stand pines only. Old open pines carry far thicker limbs. On the [Bålsta](https://commons.wikimedia.org/wiki/File:Beach_pine.jpg) shore pine
+   the thickest low limbs are about half the stem's diameter, read off the photograph without a scale. Open, edge and
+   released pines have no limit until measurements of old limbs are found. `check` still reports every limb above a
+   third in all four contexts. Which whorls count as mature is still not settled.
 5. **Branches die too early in life.** Of whorls 10 to 19 years old, 21 % of the branches live at 70 years and 9 to 10 %
    at 120. The curve from
    Mäkelä et al. 1997 in `check` gives 80 to 81 %. The curve covers death without shade only.
