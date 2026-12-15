@@ -1,7 +1,7 @@
 # Laid-out trees
 
-Status: a first build, for Marcus to review. It adds one preset, `pine/balsta`; every other preset gives the same
-tree as before.
+Status: a first build, for Marcus to review. It adds two presets, `pine/balsta` and `pine/park`; every other preset
+gives the same tree as before.
 
 A laid-out tree has its big wood written down as data: the stem, the main limbs and their forks. A person or an agent
 writes it from a photograph. The generator grows the rest by rule: side shoots, needles, girth, shedding in shade,
@@ -100,6 +100,36 @@ bun run lab:refresh
 treelab/Builds/TreeLab/treegen show pine/balsta --seed 1 --views form-front,form-side
 ```
 
+## The second tree: the park pine
+
+`pine/park` (`layouts/pine-park.json`) is an old open-grown pine in a park, laid out by eye from a winter photograph
+Marcus sent. The photograph has no licence that lets it into the repo. Its crown is dense and rounded from about 5.7 m
+to 15 m, over a bare stem with a diameter of about 70 cm. It reaches about 5.7 m out on the photograph's right side
+(azimuth 180) and 3.8 m on its left.
+
+The crown's edge was read from the photograph at seven heights on each side, at 50 pixels per metre. Each limb's
+length puts its tip 0.5 m inside that edge, where its side shoots take over. The limbs follow each other at 0.27 to
+0.33 m, turning by 137.5 degrees. Low limbs leave at 76 degrees from straight up and droop at the tip; the top ones rise
+at 46 degrees. Limbs longer than 5.2 m get one fork. It has 33 living limbs, 2 dead stubs and 1 fork.
+
+Seed 1, against `pine/full` seed 1:
+
+| | `pine/park` | `pine/full` |
+|---|---|---|
+| Limbs | 35 | 35 |
+| Side branches | 47 | 67 |
+| Twigs | 571 | 746 |
+| Needle cards | 3902 | 3496 |
+| Triangles, LOD0 / LOD1 / LOD2 | 43,668 / 6,124 / 3,400 | 39,164 / 5,456 / 2,680 |
+
+Its checks give no faults and no notes for seeds 1 to 3.
+
+In the lab, `form-side` shows azimuth 0 on the left and 180 on the right.
+
+```sh
+treelab/Builds/TreeLab/treegen show pine/park --seed 1 --views form-side,form-front
+```
+
 ## Open
 
 - The heavy limbs in the photograph sink and rise again along their length. A limb here gets one smooth curve through
@@ -107,4 +137,6 @@ treelab/Builds/TreeLab/treegen show pine/balsta --seed 1 --views form-front,form
 - The side-shoot density, the dead stubs and the share of stubs in shedding are estimates (E), not taken from a source.
 - There is no editor. The format and the ids are made for one: a drag changes `atM` and `azimuthDeg`, a turn changes
   the three angles.
-- LOD0 is over the pine's budget of 33,000 triangles, as `pine/full` is.
+- LOD0 is over the pine's budget of 33,000 triangles, as `pine/full` is. `pine/park` is 32% over it.
+- The photograph of the park pine shows green below 5.7 m on both sides. It is read as trees behind it; if it is the
+  pine's own lowest limbs, the layout lacks them.

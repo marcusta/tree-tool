@@ -88,6 +88,18 @@ describe('a laid-out tree', () => {
         expect(grow(P.layout).notes.filter(n => n.fault)).toEqual([]);
     });
 
+    test('every layout in the catalogue builds without faults, for several seeds', () => {
+        for (const [name, file] of Object.entries(LAYOUTS)) {
+            const { presets } = species(file.species);
+            const preset = Object.keys(presets).find(k => presets[k]!.layoutFile === name);
+            expect(preset, `no preset names ${name}`).toBeDefined();
+            for (const seed of [1, 2, 3]) {
+                const sk = buildSkeleton(presetParams(file.species, preset!), species(file.species).materials.sprites, seed);
+                expect(sk.notes!.filter(n => n.fault).map(n => `${name} ${seed} ${n.id}: ${n.text}`)).toEqual([]);
+            }
+        }
+    });
+
     test('notes limbs that run through each other', () => {
         // a level limb, and one below it that rises through it
         const notes = grow({ leanAzimuthDeg: 0, limbs: [limb({ id: 'level', atM: 5, leaveDeg: 90, midDeg: 90, tipDeg: 90 }), limb({ id: 'rising', atM: 3, leaveDeg: 55, midDeg: 45, tipDeg: 35, lengthM: 6 })] }).notes;

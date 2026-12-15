@@ -39,7 +39,7 @@
           {"trunk":6,"limb":4,"side":0,"twig":0,"cards":0.2,"cardScale":1.5,"cardRows":1,"segStep":5,"sideMinM":0.9}
         ]
       }, {
-        "presets": ["full", "balsta"],
+        "presets": ["full", "balsta", "park"],
         "levels": [
           {"trunk":12,"limb":8,"side":6,"twig":3,"cards":1,"cardScale":1,"cardRows":1,"cardCols":2,"segStep":1,"smooth":1,"sideMinM":0,"collarMinM":0.013,"shoulder":1,"smallFoot":1.5,"collarBark":1,"collarWide":2.1},
           {"trunk":8,"limb":5,"side":3,"twig":0,"cards":0.39,"cardScale":1.55,"cardRows":1,"segStep":3,"sideMinM":0.5},
@@ -104,6 +104,7 @@
         },
         "full-high": {"skipWhorls": 2},
         "balsta": {"layoutFile": "pine-balsta"},
+        "park": {"layoutFile": "pine-park"},
         "windswept": {
           "heightM": 13, "trunkRadiusM": 0.22, "leanDeg": 7, "wobbleM": 0.18, "crownBase": 0.64, "stemEndsAt": 0.72, "crownRadiusM": 3.65,
           "crownForm": "spreading", "crownSlopeDeg": 16,
