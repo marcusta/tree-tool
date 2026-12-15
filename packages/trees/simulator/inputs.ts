@@ -16,6 +16,12 @@ const UNITS = {
     perMetre: { min: 0, max: 1000, whole: false },
     /** The power a curve is raised to. */
     power: { min: 0, max: 5, whole: false },
+    /** Young's modulus. */
+    gigapascals: { min: 0.1, max: 50, whole: false },
+    /** Mass by volume: kilograms a cubic metre. */
+    density: { min: 1, max: 2000, whole: false },
+    /** Mass by area: kilograms a square metre. */
+    areaMass: { min: 0, max: 10, whole: false },
 } as const;
 
 export type Unit = keyof typeof UNITS;
@@ -24,7 +30,7 @@ export const unitLimits = (unit: Unit): Limits => UNITS[unit];
 
 /** Mechanism -> input -> unit. An input's name is `<mechanism>.<name>`; a name that ends in M is in metres, in Dbh in
  *  stem diameters, in Deg in degrees. What each number does: FootParams in foot.ts, StemNumbers in stem.ts, the rest in
- *  branches.ts, girth.ts, light.ts, vigour.ts and shedding.ts. */
+ *  branches.ts, girth.ts, light.ts, vigour.ts, shedding.ts and sag.ts. */
 export const MECHANISMS = {
     foot: {
         'foot.lobes': 'count',
@@ -110,6 +116,15 @@ export const MECHANISMS = {
         'shedding.deadYears': 'number',
         'shedding.deadSpread': 'part',
         'shedding.stubM': 'metres',
+    },
+    sag: {
+        'sag.stiffnessGPa': 'gigapascals',
+        'sag.woodKgM3': 'density',
+        'sag.needleKgM2': 'areaMass',
+        'sag.creep': 'number',
+        'sag.rightPart': 'part',
+        'sag.rightYears': 'count',
+        'sag.leastRadiusM': 'metres',
     },
 } as const satisfies Record<string, Record<string, Unit>>;
 

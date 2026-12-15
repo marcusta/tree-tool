@@ -68,7 +68,14 @@
     "shedding.yearsToDeath": { "value": 5, "range": [4, 10], "src": "s:Mä99" },
     "shedding.deadYears": { "value": 8, "range": [5, 15], "src": "E" },
     "shedding.deadSpread": { "value": 0.3, "range": [0, 0.5], "src": "E" },
-    "shedding.stubM":    { "value": 0.07, "range": [0.02, 0.15], "sd": 0.03, "src": "E" }
+    "shedding.stubM":    { "value": 0.07, "range": [0.02, 0.15], "sd": 0.03, "src": "E" },
+    "sag.stiffnessGPa":  { "value": 8, "range": [6, 10], "src": "E" },
+    "sag.woodKgM3":      { "value": 900, "range": [800, 1000], "src": "E" },
+    "sag.needleKgM2":    { "value": 0.36, "range": [0.25, 0.5], "src": "E" },
+    "sag.creep":         { "value": 2, "range": [1, 3], "src": "E" },
+    "sag.rightPart":     { "value": 0.3, "range": [0, 0.5], "src": "E" },
+    "sag.rightYears":    { "value": 2, "range": [1, 3], "src": "E" },
+    "sag.leastRadiusM":  { "value": 0.003, "range": [0.002, 0.005], "src": "E" }
   },
   "targets": {
     "footWidth": [

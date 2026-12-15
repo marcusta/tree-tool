@@ -5,7 +5,7 @@
 // grows one shoot a year from its end. A shoot's length is the leader's that year times the axis' share and its vigour
 // (vigour.ts), which follows the light (light.ts). An end that gets too little rests, and dies after some years of it. An
 // axis dies with all that grows on it when together they cost more than they bring in, for as many years. What falls
-// is in shedding.ts. Wood that has grown does not move until part 5.
+// is in shedding.ts. How wood bends under its load is in sag.ts.
 import type { TreeRng } from '../rng';
 import { Light, type Canopy, type Leaves, type LightNumbers } from './light';
 import { stream } from './settings';
@@ -110,6 +110,10 @@ export interface Axis {
     falls?: number;
     /** It rises to replace a broken top. */
     rises?: boolean;
+    /** The angle from straight up that its last shoot turned towards. */
+    setDeg?: number;
+    /** For each node, the moment its shoot's wood holds bent in (sag.ts): two numbers a node. */
+    held?: number[];
     /** What fallen branches needed, by the node that carried them: radius raised to `girth.fork`. */
     scars: Map<number, number>;
     dir: V3;
@@ -270,7 +274,8 @@ export function branchYear(branches: Branches, n: BranchNumbers, vigour: CrownVi
             if (endLost) axis.growing = false;
             else if (shootM >= n.shoots.leastM && shootM > 0) {
                 axis.idle = 0;
-                axis.dir = turned(axis.dir, axis.rises ? { ...n.shoots, ...RISING } : { ...n.shoots, setDeg: n.shoots.setDeg - lift * Math.min(1, vigour.tips[i]!) }, axis.chance);
+                axis.setDeg = axis.rises ? RISING.setDeg : n.shoots.setDeg - lift * Math.min(1, vigour.tips[i]!);
+                axis.dir = turned(axis.dir, { ...n.shoots, ...axis.rises ? RISING : {}, setDeg: axis.setDeg }, axis.chance);
                 addShoot(branches, axis, year, shootM);
             } else axis.growing = ++axis.idle < yearsToDeath;
         }
