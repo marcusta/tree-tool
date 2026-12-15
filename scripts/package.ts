@@ -11,7 +11,7 @@
 // The catalogue also gets an index.ts that imports every profile, for the app and the package's users.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { generateTree } from '../packages/trees/generator';
+import { generateTree, triangles } from '../packages/trees/generator';
 import { presetLods, presetParams, SPECIES, species } from '../packages/trees/species';
 import type { AssetRef, MaterialRecipe, ShaderProfile } from '../packages/trees/export/profiles';
 import { treePackage } from '../packages/trees/export/unity-package';
@@ -162,5 +162,9 @@ async function build() {
         id, package: path.join(out, pkg.filename), packageKB: Math.round(pkg.bytes.length / 1024), assets: pkg.paths,
         ms: { generate: Math.round(t1 - t0), fbx: Math.round(pkg.timings.fbxMs!), materialsPrefabTarGzip: Math.round(pkg.timings.packageMs!) },
         needs: profile.needs ?? [],
+        ...(tree.reduced ? { reduced: tree.reduced.map((r, i) => ({ lod: i, triangles: triangles(tree.lods[i]!), reachM: +r.reachM.toFixed(2),
+            branches: r.branches, woodM: Math.round(r.woodM), omittedWoodM: Math.round(r.omittedWoodM), cards: r.cards,
+            leafAreaM2: +r.leafAreaM2.toFixed(1), grownLeafAreaM2: +r.grownLeafAreaM2.toFixed(1) })) } : {}),
+        ...(tree.notes?.length ? { notes: tree.notes } : {}),
     }, null, 1));
 }

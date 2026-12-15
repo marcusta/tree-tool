@@ -302,12 +302,18 @@ triangles per tree, including wood, collars and cards. For comparison, `pine/ful
 What `reduce` decides:
 
 1. **Girth.** A drawn limb keeps the girth it has in the whole tree when the twigs on it are not drawn.
-2. **Which wood is drawn.** Remove the thinnest branches first. Keep every retained branch's ancestors.
-   Finer levels keep all branches in coarser levels with the same attachment points.
-3. **Where the cards sit.** Group nearby shoots on the same supporting branch. Place the base of each card on its
+2. **Which wood is drawn.** A branch's reach is how far from its foot the needles it and its descendants carry
+   stand; a dead branch counts with half its wood's length. A level draws every branch whose reach is longer than the
+   level's reach, and the level's reach is the shortest one whose wood fits the budget left after the cards. Every
+   drawn branch's ancestors are drawn. A longer reach draws a subset, so finer levels keep all branches in coarser
+   levels with the same attachment points. Choosing by girth instead drew thick bare limbs and left the needles on
+   thin wood a metre or more from anything drawn.
+3. **Line.** A grown branch has a node every 4 to 10 cm. Before meshing, each drawn line keeps only the nodes needed to
+   stay within 2 cm of the grown one, with no span longer than 0.8 m.
+4. **Where the cards sit.** Group nearby shoots on the same supporting branch. Place the base of each card on its
    support and aim it towards the group's centre. If a level omits the support, regroup on a retained ancestor or
    keep the support at that level and every finer level. Do not bridge a gap between unrelated branches.
-4. **How many cards.** Each sprite states its real size and the one-sided leaf area it represents at that size.
+5. **How many cards.** Each sprite states its real size and the one-sided leaf area it represents at that size.
    Scaling both dimensions by a factor of two represents four times the area. Sum the scaled areas across cards.
    At coarser levels keep fewer cards and scale them to represent the same total. A bare tree needs no cards.
 

@@ -22,6 +22,9 @@ import { footCorner, footLight, footRadius, footRingsM, growFoot, type Foot, typ
 import { mountNeedles, type Shoot } from './needles';
 import { TreeRng } from './rng';
 import { DEFAULT_WHORLED, growWhorled, type WhorledCrown, type WhorledParams } from './whorled';
+import { pointAt, Reduction, type ReduceLevel, type ReduceSprite } from './reduce';
+import { grow as growTree, radiusAt, type GrownTree } from './simulator/grow';
+import { profile as growthProfile } from './simulator/profiles';
 
 export { TreeRng };
 export type V3 = [number, number, number];
@@ -42,6 +45,11 @@ export interface TreeSprite {
     /** The card's width as a part of the picture's own (0.6 = leaves drawn narrower: a broad-leaved shoot as a
      *  narrow-leaved one). */
     width?: number;
+    /** The real size of what the rectangle shows: the metres its height stands for. With leafAreaM2, a simulated
+     *  tree's cards (TreeParams.simulated) are drawn so that their pictures hold the grown tree's needles. */
+    sizeM?: number;
+    /** The one-sided leaf area the picture shows at sizeM, square metres. A card drawn s times as high holds s² times it. */
+    leafAreaM2?: number;
     /** Where the picture's alpha lies across the rectangle: u0, u1 in the atlas for equal bands from v0 to v1. A
      *  card's outer vertices follow it, so a fan of leaves gets a narrow card at its stem (less overdraw). */
     profile?: [number, number][];
@@ -403,6 +411,12 @@ export interface TreeParams {
     /** A pine's crown grown year by year in whorls (whorled.ts). years 0 = off; on, it stands in for limbs, sides and
      *  twigs, whose numbers then do nothing. */
     whorled: WhorledParams;
+    /** A tree grown by the simulator (docs/tree-simulator.md) and reduced to what each level draws (reduce.ts):
+     *  profile '' = off. On, the stem, its wood and its needles are the grown tree's, at this age on a site of
+     *  Hägglund's curve, open-grown; heightM, the crown's numbers and every crown form above do nothing. The tree's
+     *  seed is the simulator's. Its levels need a triangle budget and a card size (TreeLodSpec.budget, cardM), and
+     *  its sprites their real size and leaf area (TreeSprite.sizeM, leafAreaM2). */
+    simulated: { profile: string; age: number; curve: 'hagglund-1974-pine'; index: number; regeneration: 'natural' | 'planted' };
 }
 
 export const DEFAULT_PARAMS: TreeParams = {
@@ -426,6 +440,7 @@ export const DEFAULT_PARAMS: TreeParams = {
     grown: { attractors: 0, base: 0.22, middle: 0.6, hollow: 0.4, reachM: 1.8, killM: 0.5, stepM: 0.22, up: 0.25, crooked: 0.1, leaveDeg: 0, tipLift: 0, bendRadiusM: 0, budM: 0.9, tipRadiusM: 0.005, pipe: 2.3, taperPerM: 0.006, sag: 0.15, sagMaxDeg: 0, loadSupport: 0,
         sideRadiusM: 0.035, twigRadiusM: 0.011, leafRadiusM: 0.012, leafTwigM: 0, leafTwigFromM: 0.0075, clusterTips: 10, clumps: 0, clumpM: 1 },
     whorled: DEFAULT_WHORLED,
+    simulated: { profile: '', age: 0, curve: 'hagglund-1974-pine', index: 24, regeneration: 'natural' },
 };
 
 /** A preset (any part of TreeParams) laid over `base` (the generator's defaults, or a species' own). */
@@ -498,6 +513,12 @@ export interface TreeLodSpec {
     smallFoot?: number;
     /** Side branches shorter than this are not drawn (their needles stay). */
     sideMinM: number;
+    /** A simulated tree (TreeParams.simulated): the most triangles this level may have, wood, collars and cards
+     *  together, and the height its cards are drawn at on average, metres. The reduction chooses the wood and groups
+     *  the needles to fit; a level that does not fit is reported (TreeBuild.notes), never cut short. A level
+     *  without a budget draws the wood and cards of the level before it with its own numbers. Other trees: unused. */
+    budget?: number;
+    cardM?: number;
     /** With twig 0: the share (0..1) of the grown crown's thinnest shoots drawn all the same, those carrying the most
      *  exposed sprays first (needles.skyShade's measure), as 3-sided tubes no thinner than TWIG_KEEP_MIN_R (about a
      *  pixel at 3 m); the small twigs a spray hangs on (grown.leafTwigM) stay out. 0 or unset = none (as before). */
@@ -536,6 +557,8 @@ export interface TreeMesh {
     bark: number[];
     leaves: number[];
     cardPivots?: V3[];
+    /** Branches of a collar's girth (TreeLodSpec.collarMinM) drawn without one: the collar found no room on the parent. */
+    missedCollars?: number;
 }
 
 export interface TreeBuild {
@@ -544,6 +567,11 @@ export interface TreeBuild {
     stem: { point: V3; radiusM: number; startsFork?: boolean }[];
     counts: { limbs: number; sides: number; twigs: number; cards: number };
     lods: TreeMesh[];
+    /** What did not come out as asked (a simulated tree's level over its budget, a collar that found no room). */
+    notes?: string[];
+    /** A simulated tree's levels as the reduction chose them: the reach (how far needles may be from drawn wood), the branches
+     *  and metres of wood drawn and left out, the cards, and the one-sided needle area they hold and the grown tree had. */
+    reduced?: { reachM: number; branches: number; woodM: number; omittedWoodM: number; cards: number; leafAreaM2: number; grownLeafAreaM2: number }[];
 }
 
 // ---- vectors and random numbers ---------------------------------------------------------------
@@ -589,7 +617,27 @@ export interface Skeleton { trunk: Branch; limbs: Branch[]; sides: Branch[]; twi
     /** The stem's foot by rule (TreeParams.foot), when it is on. */
     foot?: Foot;
     /** TreeParams.stemRelief, when it is on: its waves (n round the stem, m radians per metre up, phase, amplitude). */
-    relief?: StemRelief }
+    relief?: StemRelief;
+    /** A simulated tree (TreeParams.simulated): the wood of its finest level is in limbs, sides and twigs; its cards
+     *  are chosen level by level when it is meshed. */
+    simulated?: SimulatedSkeleton;
+    /** What did not come out as asked. */
+    notes?: string[] }
+/** A simulated tree's skeleton before its levels are chosen. */
+export interface SimulatedSkeleton {
+    tree: GrownTree;
+    reduction: Reduction;
+    /** Each grown branch's drawn branch: the finest level's wood, undefined for the rest. */
+    wood: (Branch | undefined)[];
+    /** The levels with a budget, as the reduction reads them (one per TreeLodSpec; null without a budget). */
+    levels: (ReduceLevel | null)[];
+    /** How far from drawn wood the needles of `wood` may be, metres (Reduction.reach). */
+    reach: number;
+    /** The sprites' sizes and needle areas as the reduction reads them (dry ones hold none). */
+    sprites: ReduceSprite[];
+    /** The cards of one level on the wood `drawn` (by grown branch). */
+    cardsOf(level: number, drawn: boolean[]): Card[];
+}
 export interface StemRelief { amountM: number; toM: number; fadeM: number; waves: { n: number; m: number; ph: number; a: number }[];
     /** The meshed stem's rings that are there for the relief alone: the far levels leave them out. */
     rings: number[] }
@@ -1237,7 +1285,7 @@ function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Bran
 }
 
 /** The tree before it is meshed: its wood and leaf cards (exported for tests of where things grow). */
-export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skeleton {
+export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number, lods?: TreeLodSpec[]): Skeleton {
     // a guided crown with a crown base other than the one it was drawn at: the stem ends, and every guide runs, where
     // the shift puts them, and so does the envelope a grown crown fills; the boughs' feet on the stem follow in
     // guidedCrown
@@ -1248,6 +1296,13 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         grown: { ...P.grown, base: shift(P.grown.base), middle: shift(P.grown.middle) },   // the grown crown's envelope with it
     };
     if (P.guideSpread > 0 || P.guideReachM > 0) P = { ...P, boughGuides: scaffoldGuides(P, seed) };
+    // a simulated tree: the grown tree's stem and size, every crown form off
+    const sim = P.simulated?.profile ? grownStem(P, seed) : undefined;
+    if (sim) P = {
+        ...P, heightM: sim.heightM, trunkRadiusM: sim.tree.dbhM / 2, crownBase: Math.min(0.95, (sim.tree.crownFromM ?? 0) / sim.heightM), crownRadiusM: sim.crownR,
+        stemEndsAt: 1, stemPath: [], leanDeg: 0, wobbleM: 0, stemTipRadiusM: sim.tree.stem[sim.tree.stem.length - 1]!.radiusM, boughGuides: [], guideSpread: 0, guideReachM: 0,
+        crownForm: 'tiered', whorled: { ...P.whorled, years: 0 }, grown: { ...P.grown, attractors: 0 },
+    };
     const rng = new TreeRng(seed);
     const H = P.heightM, R = P.trunkRadiusM, scale = H / 16;
     const segM = Math.max(0.4 * scale, 0.12);   // a branch's segment length; a bush does not get a tree's count of them
@@ -1255,6 +1310,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
     const leanDir: V3 = [Math.cos(leanAz), Math.sin(leanAz), 0];
     const ph = [0, 1, 2, 3].map(() => rng.uniform(0, 2 * Math.PI));
     const trunkPos = (z: number): V3 => {
+        if (sim) return [...pointAt(sim.tree.stem, sim.alongAt(z)).slice(0, 2), z] as V3;
         if (P.stemPath.length >= 2) {
             const f = Math.min(1, z / (P.stemEndsAt * H));
             const next = P.stemPath.findIndex(p => p[2] >= f);
@@ -1273,12 +1329,13 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         ];
     };
     const T = P.stemTaper;
-    const trunkR = (z0: number): number => { const z = Math.max(z0, 0); return Math.max(R * (1 - T.amount * Math.pow(z / H, T.power)) + R * T.butt * Math.exp(-z / 0.35), P.stemTipRadiusM); };
+    const trunkR = (z0: number): number => { const z = Math.max(z0, 0); if (sim) return radiusAt(sim.tree.stem, sim.alongAt(z)); return Math.max(R * (1 - T.amount * Math.pow(z / H, T.power)) + R * T.butt * Math.exp(-z / 0.35), P.stemTipRadiusM); };
     const stemH = H * P.stemEndsAt;
     // a foot's height on this stem -> the same part of the stem as drawn -> where the shift puts that
     const footAt = shift ? (z: number) => shift(Math.max(0, z) / stemH * drawnStemEnd) * H : undefined;
     let nt = Math.floor(stemH / (P.stemPath.length ? 0.28 : 0.7)) + 1;
     let zs = Array.from({ length: nt + 1 }, (_, i) => stemH * i / nt);
+    if (sim) { zs = sim.tree.stem.map(n => n.p[2]); zs[zs.length - 1] = stemH; nt = zs.length - 1; }
     let foot: Foot | undefined, footZs: number[] | undefined;
     if (P.foot.lobes > 0) {
         // the foot by rule: its own rings from under the ground to its top, the stem's from there up. Its own random
@@ -1349,6 +1406,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
     });
     let lobeCentre: V3 | null = null;
     let swayHere = 0, phaseHere = 0;   // the wood a clump sits on: its cards move with it
+    let simulated: SimulatedSkeleton | undefined;
     let bossAt: V3 | null = null;   // the middle of the small ball the last clump sits on: its cards are lit round it
     let roundHere: V3 | null = null;   // the middle of the cluster of leaves the next clump belongs to
     const intoBall = (q0: V3): V3 => {
@@ -1582,7 +1640,9 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         }
     };
 
-    if (P.whorled.years > 0) {
+    if (sim) {
+        simulatedCrown(sim);
+    } else if (P.whorled.years > 0) {
         whorledCrown();
     } else if (P.grown.attractors > 0) {
         // the guides are the big wood only; the crown grows from them
@@ -1755,6 +1815,85 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         clump(r, trunkPos(stemH), UP, P.needles.twigTip + 2, fullSize);
     }
 
+    /** A simulated tree's wood: the grown branches its finest level draws, each foot one of its parent's points. */
+    function simulatedCrown(sim: GrownStem): void {
+        const finest = lods?.[0];
+        if (!finest?.budget || !finest.cardM) throw Error("A simulated tree's first level needs a budget and a card size (TreeLodSpec.budget, cardM).");
+        const levels = (lods ?? []).map((l): ReduceLevel | null => l.budget && l.cardM ? { budget: l.budget, cardM: l.cardM, limb: l.limb, side: l.side, twig: l.twig, segStep: l.segStep,
+            smooth: l.smooth ?? 0, cardTriangles: 2 * l.cardRows * (l.cardCols ?? 1), collarMinM: l.collarMinM ?? 0 } : null);
+        const tree = sim.tree, red = new Reduction(tree), l0 = levels[0]!;
+        const shown = sprites.map(s => ({ sizeM: s.sizeM ?? 0, leafAreaM2: s.dry ? 0 : s.leafAreaM2 ?? 0, weight: s.weight }));
+        // the finest level's wood, the stem and cards not counted out: the level itself chooses again, from this wood,
+        // when it is meshed
+        const reach = red.reachFor(l0, l0.budget - red.cardTriangles(l0, shown)), drawn = red.drawn(l0, reach);
+        const rings = new Map<number, V3>();
+        const ringAt = (z: number): V3 => {
+            let at = rings.get(z);
+            if (at) return at;
+            rings.set(z, at = trunkPos(z));
+            for (const b of meshedTrunk === trunk ? [trunk] : [trunk, meshedTrunk]) {
+                const i = b.pts.findIndex(p => p[2] > z);
+                b.pts.splice(i, 0, at); b.radii.splice(i, 0, trunkR(z)); b.sway!.splice(i, 0, 0);
+                if (b === meshedTrunk && relief) relief.rings = relief.rings.map(k => k >= i ? k + 1 : k);
+            }
+            return at;
+        };
+        // a point of the parent's centre line at `along`, put in where it has none
+        const alongs = new Map<Branch, number[]>();
+        const footOn = (parent: Branch, along: number): V3 => {
+            const al = alongs.get(parent)!, i = al.findIndex(a => a >= along - 1e-4);
+            if (i < 0) return parent.pts[parent.pts.length - 1]!;
+            if (i === 0 || Math.abs(al[i]! - along) < 1e-4) return parent.pts[i]!;
+            const t = Math.max(0, (along - al[i - 1]!) / (al[i]! - al[i - 1]!));
+            const p = mix3(parent.pts[i - 1]!, parent.pts[i]!, t), r = mix(parent.radii[i - 1]!, parent.radii[i]!, t), sw = mix(parent.sway![i - 1]!, parent.sway![i]!, t);
+            parent.pts.splice(i, 0, p); parent.radii.splice(i, 0, r); parent.sway!.splice(i, 0, sw); al.splice(i, 0, along);
+            return p;
+        };
+        const wood: (Branch | undefined)[] = new Array(tree.branches.length).fill(undefined);
+        tree.branches.forEach((g, i) => {
+            if (!drawn[i]) return;
+            const parent = g.parent < 0 ? undefined : wood[g.parent]!;
+            const foot = parent ? footOn(parent, g.along) : ringAt(pointAt(tree.stem, g.along)[2]);
+            // the first span stands out of the parent's wood far enough to hold a collar (collarOf's neck): the points
+            // nearer the foot are left out
+            const on = parent ?? trunk, at = on.pts.indexOf(foot), R = on.radii[at]!, rf = g.nodes[0]!.radiusM;
+            const way = unit(sub(on.pts[Math.min(at + 1, on.pts.length - 1)]!, on.pts[Math.max(at - 1, 0)]!));
+            const nodes = red.kept[i]!.map(k => g.nodes[k]!);
+            while (nodes.length > 2) {
+                const d = sub(nodes[1]!.p, foot), span = length(d), cos = Math.abs(dot(d, way)) / Math.max(1e-9, span);
+                if (span >= ((R + cos * rf) / Math.max(0.4, Math.sqrt(1 - cos * cos)) + 2.1 * rf) / 0.9) break;
+                nodes.splice(1, 1);
+            }
+            const pts: V3[] = [foot, ...nodes.slice(1).map(n => [...n.p] as V3)], len = g.nodes[g.nodes.length - 1]!.along;
+            const branch: Branch = { pts, radii: nodes.map(n => n.radiusM), len, support: [foot], phase: parent ? phaseNear(parent.phase!, i + 0.3) : hash01(i + 0.5),
+                sway: swayAlong(pts.length, parent ? parent.sway![parent.pts.indexOf(foot)]! : 0, 0.12 * len) };
+            alongs.set(branch, nodes.map(n => n.along));
+            wood[i] = branch;
+            const r0 = branch.radii[0]!;
+            if (parent) {
+                branch.barkAt = { from: 0.5 + 0.45 * hash01(i + 0.7), perM: Math.min(0.8, trunkR(foot[2]) / (2 * r0 * stemH)) };
+                (red.kind[i] === 'side' ? sides : twigs).push(branch);
+            } else {
+                branch.onStem = true;
+                branch.barkAt = { from: Math.max(0.5, foot[2] / stemH), perM: Math.min(0.4, trunkR(foot[2]) / (2 * r0 * stemH)) };
+                limbs.push(branch);
+            }
+        });
+        const N = P.needles, fold = Math.tan(rad((N.foldDeg ?? 0) / 2));
+        simulated = {
+            tree, reduction: red, wood, levels, reach, sprites: shown,
+            cardsOf: (level, drawn) => red.cards(levels[level]!, drawn, shown, (seed ^ Math.imul(0x9e3779b1, level + 1)) >>> 0).map((pc, n): Card => {
+                const on = pc.support < 0 ? trunk : wood[pc.support]!;
+                let k = 0, best = Infinity;
+                on.pts.forEach((q, j) => { const d = dot(sub(q, pc.p), sub(q, pc.p)); if (d < best) { best = d; k = j; } });
+                const card: Card = { p: pc.p, a: pc.a, w: pc.w, len: pc.len, sprite: pc.sprite, keep: 0, bend: 0.04 + 0.1 * hash01(n + 0.37 * level),
+                    fold, upLit: N.upLit ?? 0, sway: on.sway?.[k] ?? 0, phase: on.phase ?? 0 };
+                if (N.innerShade > 0) card.shade = N.innerShade;
+                return card;
+            }),
+        };
+    }
+
     /** needles.shootM: cards along the outer shoots of every living branch, and round the stem's leader. */
     function needlesOnShoots(crown: WhorledCrown, made: Branch[], left: Set<Branch>, r: TreeRng): void {
         const N = P.needles, fold = Math.tan(rad((N.foldDeg ?? 0) / 2));
@@ -1789,7 +1928,28 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         const d = along(meshedTrunk) - along(trunk);
         for (const b of [...limbs, ...sides, ...twigs]) if (b.v0 !== undefined) b.v0 += d;
     }
-    return { trunk: meshedTrunk, limbs, sides, twigs, cards, centre, stemHeight: stemH, crownR: P.crownRadiusM, ridges, foot, relief };
+    return { trunk: meshedTrunk, limbs, sides, twigs, cards, centre, stemHeight: stemH, crownR: P.crownRadiusM, ridges, foot, relief, ...simulated ? { simulated } : {} };
+}
+
+/** A simulated tree's stem (TreeParams.simulated): the grown tree, its height, its crown's widest reach from the stem,
+ *  and the metres along the stem at a height. */
+interface GrownStem { tree: GrownTree; heightM: number; crownR: number; alongAt(z: number): number }
+function grownStem(P: TreeParams, seed: number): GrownStem {
+    const S = P.simulated;
+    const tree = growTree(growthProfile(S.profile).growth, { seed, site: { curve: S.curve, index: S.index, regeneration: S.regeneration }, age: S.age });
+    const st = tree.stem, heightM = st[st.length - 1]!.p[2];
+    const alongAt = (z: number): number => {
+        const i = st.findIndex(n => n.p[2] >= z);
+        if (i <= 0) return i < 0 ? st[st.length - 1]!.along : 0;
+        const a = st[i - 1]!, b = st[i]!;
+        return mix(a.along, b.along, (z - a.p[2]) / Math.max(1e-9, b.p[2] - a.p[2]));
+    };
+    let crownR = 0.5;
+    for (const b of tree.branches) for (const n of b.nodes) {
+        const s = pointAt(st, alongAt(n.p[2]));
+        crownR = Math.max(crownR, Math.hypot(n.p[0] - s[0], n.p[1] - s[1]));
+    }
+    return { tree, heightM, crownR, alongAt };
 }
 
 // ---- meshes ----------------------------------------------------------------------------------------
@@ -1798,6 +1958,8 @@ class MeshBuilder {
     readonly mesh: TreeMesh = { positions: [], normals: [], uv: [], uv3: [], alpha: [], wind: [], bark: [], leaves: [] };
     /** TreeMesh.lead as it is gathered (vertex -> u, v, weight); unset = not asked for. */
     lead?: Map<number, [number, number, number]>;
+    /** TreeMesh.missedCollars as it is counted. */
+    missedCollars = 0;
     private count = 0;
     vert(p: V3, n: V3, u: number, v: number, alpha: number, u3 = 0, v3 = 0, wind: V3 = [0, 0, 0]): number {
         const m = this.mesh;
@@ -2353,6 +2515,7 @@ function tube(mb: MeshBuilder, pts: V3[], radii: number[], sideCount: number, uv
             if (collar.led && collar.wraps) slid = [0, 0];
             rings.push(...branchCollar(mb, collar, pts[0]!, pts[1]!, radii[0]!, radii[1]!, sideCount, nrm, wraps, detailM, uvAt, windAt, slid));
             if (rings.length) continue;
+            mb.missedCollars++;
             slid = undefined;
         }
         // Halve the number of spans twice before the upper stem. On a plain stem
@@ -3028,6 +3191,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         const lead = mb.mesh.lead = new Array<number>(mb.mesh.positions.length).fill(0);
         for (const [v, [pu, pv, w]] of mb.lead) { lead[3 * v] = pu; lead[3 * v + 1] = pv; lead[3 * v + 2] = w; }
     }
+    if (mb.missedCollars) mb.mesh.missedCollars = mb.missedCollars;
     return mb.mesh;
 }
 
@@ -3296,8 +3460,11 @@ export function generateTreeParts(params: TreeParams, materials: TreeMaterials, 
 }
 
 function generate(params: TreeParams, materials: TreeMaterials, seed: number, lods: TreeLodSpec[], spans?: TreeSpans[]): { tree: TreeBuild; skeleton: Skeleton; scale: number } {
-    const sk = buildSkeleton(params, materials.sprites, seed);
-    const meshes = lods.map((lod, index) => buildLod(sk, materials, lod, params.barkTopV, params.stemPath.length > 0, params.flare, params.needles.cup, index === 0, params.bark ?? DEFAULT_PARAMS.bark, params.needles.skyShade ?? 0, params.needles.woodShade ?? 0, params.needles.shadeFloor ?? 0, spans?.[index]));
+    const sk = buildSkeleton(params, materials.sprites, seed, lods);
+    const level = (view: Skeleton, lod: TreeLodSpec, index: number, sp?: TreeSpans): TreeMesh => buildLod(view, materials, lod, params.barkTopV, params.stemPath.length > 0, params.flare, params.needles.cup, index === 0, params.bark ?? DEFAULT_PARAMS.bark, params.needles.skyShade ?? 0, params.needles.woodShade ?? 0, params.needles.shadeFloor ?? 0, sp);
+    const notes: string[] = [...sk.notes ?? []], reduced: NonNullable<TreeBuild['reduced']> = [];
+    const meshes = sk.simulated ? meshSimulated(sk, materials.sprites, lods, level, spans, notes, reduced) : lods.map((lod, index) => level(sk, lod, index, spans?.[index]));
+    meshes.forEach((m, i) => { if (m.missedCollars && sk.simulated) notes.push(`LOD${i}: ${m.missedCollars} branches of a collar's girth have none (no room on the parent).`); });
     let top = 0, scaled = 1;
     const z = meshes[0]!.positions;
     for (let i = 2; i < z.length; i += 3) top = Math.max(top, z[i]!);
@@ -3325,7 +3492,82 @@ function generate(params: TreeParams, materials: TreeMaterials, seed: number, lo
         top = params.heightM;
         scaled = scale;
     }
-    return { tree: { heightM: top, stem, counts: { limbs: sk.limbs.length, sides: sk.sides.length, twigs: sk.twigs.length, cards: sk.cards.length }, lods: meshes }, skeleton: sk, scale: scaled };
+    return { tree: { heightM: top, stem, counts: { limbs: sk.limbs.length, sides: sk.sides.length, twigs: sk.twigs.length, cards: sk.cards.length }, lods: meshes,
+        ...notes.length ? { notes } : {}, ...reduced.length ? { reduced } : {} }, skeleton: sk, scale: scaled };
+}
+
+/** One-sided needle area of a card of a sprite that stands `len` metres (TreeSprite.sizeM, leafAreaM2). */
+export function cardLeafArea(s: TreeSprite, len: number): number {
+    return s.dry || !s.sizeM ? 0 : (s.leafAreaM2 ?? 0) * (len / s.sizeM) ** 2;
+}
+
+/** A simulated tree's levels, finest first: each draws the wood whose needles reach furthest, as much as it has room
+ *  for, from the wood of the level before (so a coarser level's branches are all in every finer one), and its cards on
+ *  that wood. A level is meshed,
+ *  counted and chosen again with less wood while it is over its budget; one still over it is reported in `notes`.
+ *  sk.cards becomes every level's cards one after the other, and each level's spans refer to them and to sk's wood. */
+function meshSimulated(sk: Skeleton, sprites: TreeSprite[], lods: TreeLodSpec[], mesh: (view: Skeleton, lod: TreeLodSpec, index: number, sp?: TreeSpans) => TreeMesh,
+    spans: TreeSpans[] | undefined, notes: string[], reduced: NonNullable<TreeBuild['reduced']>): TreeMesh[] {
+    const S = sk.simulated!, red = S.reduction, all: Card[] = [], out: TreeMesh[] = [];
+    const grownWoodM = S.tree.branches.reduce((s, b) => s + b.nodes[b.nodes.length - 1]!.along, 0);
+    const own: { view: Skeleton; sp?: TreeSpans; from: number }[] = [];
+    const viewOf = (drawn: boolean[], cards: Card[]): Skeleton => {
+        const keep = new Set(S.wood.filter((b, i) => b && drawn[i]));
+        return { ...sk, limbs: sk.limbs.filter(b => keep.has(b)), sides: sk.sides.filter(b => keep.has(b)), twigs: sk.twigs.filter(b => keep.has(b)), cards };
+    };
+    let floor = S.reach, last: { drawn: boolean[]; cards: Card[]; from: number; reach: number } | undefined;
+    lods.forEach((lod, l) => {
+        const level = S.levels[l], flat: TreeLodSpec = { ...lod, cards: 1, cardScale: 1, sideMinM: 0, thinEven: 0, twigKeep: 0 };
+        const fresh = (): TreeSpans | undefined => spans ? { wood: [], cards: [], rings: [] } : undefined;
+        let sp = fresh(), drawn: boolean[], cards: Card[], from: number, reach: number, view: Skeleton, m: TreeMesh;
+        if (!level) {
+            // the level before's wood and cards, drawn with this level's numbers
+            if (!last) throw Error(`LOD${l} of a simulated tree has no budget and no level before it.`);
+            ({ drawn, cards, from, reach } = last);
+            view = viewOf(drawn, cards); m = mesh(view, flat, l, sp);
+        } else {
+            const stem = triangles(mesh({ ...sk, limbs: [], sides: [], twigs: [], cards: [] }, flat, l));
+            // the wood is chosen from an estimate, meshed and counted, and chosen again: with less wood while it is
+            // over the budget, with more while it leaves more than 2 % unused. The fullest that fits is kept.
+            let woodBudget = level.budget - stem - red.cardTriangles(level, S.sprites), best: typeof last & { view: Skeleton; m: TreeMesh; sp?: TreeSpans } | undefined;
+            for (let tries = 0; tries < 7; tries++) {
+                const r = Math.max(floor, red.reachFor(level, Math.max(0, woodBudget), floor));
+                if (tries && best && r === best.reach) break;
+                const d = red.drawn(level, r).map((x, i) => x && !!S.wood[i]), c = S.cardsOf(l, d), v = viewOf(d, c), s = fresh(), mm = mesh(v, flat, l, s);
+                const left = level.budget - triangles(mm);
+                if (left >= 0 && (!best || triangles(mm) > triangles(best.m))) best = { drawn: d, cards: c, from: 0, reach: r, view: v, m: mm, sp: s };
+                if (!best && (tries === 6 || r === Infinity)) best = { drawn: d, cards: c, from: 0, reach: r, view: v, m: mm, sp: s };
+                if (left >= 0 && (left < 0.02 * level.budget || r <= floor)) break;
+                // from the estimate of the wood drawn now (the estimate and the mesh differ), by what was over or left
+                woodBudget = red.woodTriangles(level, d) + (left < 0 ? 1.1 * left - 20 : 0.9 * left);
+            }
+            ({ drawn, cards, reach, view, m, sp } = best!);
+            if (triangles(m) > level.budget) notes.push(`LOD${l}: ${triangles(m)} triangles, over its budget of ${level.budget}.`);
+            from = all.length; all.push(...cards);
+            floor = reach;
+        }
+        last = { drawn, cards, from, reach };
+        const woodM = drawn.reduce((s, d, i) => d ? s + S.tree.branches[i]!.nodes[S.tree.branches[i]!.nodes.length - 1]!.along : s, 0);
+        reduced.push({ reachM: reach, branches: drawn.filter(Boolean).length, woodM, omittedWoodM: grownWoodM - woodM, cards: cards.length,
+            leafAreaM2: cards.reduce((s, c) => s + cardLeafArea(sprites[c.sprite]!, c.len), 0), grownLeafAreaM2: red.areaM2 });
+        own.push({ view, sp, from });
+        out.push(m);
+    });
+    sk.cards = all;
+    if (spans) {
+        const indexOf = new Map(skeletonBranches(sk).map((b, i) => [b, i])), n = indexOf.size;
+        own.forEach(({ view, sp, from }, l) => {
+            const full: TreeSpans = { wood: new Array(2 * n).fill(0), cards: new Array(2 * all.length).fill(0), rings: new Array(4 * n).fill(0) };
+            skeletonBranches(view).forEach((b, vi) => {
+                const fi = indexOf.get(b)!;
+                for (let k = 0; k < 2; k++) full.wood[2 * fi + k] = sp!.wood[2 * vi + k]!;
+                for (let k = 0; k < 4; k++) full.rings[4 * fi + k] = sp!.rings[4 * vi + k]!;
+            });
+            view.cards.forEach((_, ci) => { for (let k = 0; k < 2; k++) full.cards[2 * (from + ci) + k] = sp!.cards[2 * ci + k]!; });
+            Object.assign(spans[l]!, full);
+        });
+    }
+    return out;
 }
 
 export const triangles = (mesh: TreeMesh): number => (mesh.bark.length + mesh.leaves.length) / 3;
