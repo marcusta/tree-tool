@@ -1,5 +1,9 @@
 # Part 5: sag
 
+Marcus approved this part on 15 December 2026, with Astra's numbers (profile hash `218ff03479af881b`). Open item 1, the
+width of young pines, goes back to part 3: it comes from the shoots, not from sag. Items 6 (the edge) and 9 (the stem)
+stay open. Part 6 begins next.
+
 Branch `simulator/part-5`, from part 4 as Marcus approved it. Simulator version 7, profile hash `d755be0b020fb843`.
 
 No preset uses the simulator's stem or branches yet, only its root foot. Part 5 therefore changes no preset and none of
@@ -185,6 +189,11 @@ The pictures for part 4 came from the same commands in a worktree at `ae66bf4`.
 1. **Young pines are too wide.** At 8 years the median width is 2.33 m against Ku88's 1.7 ± 0.17 m. The whorl angles of
    2 to 6 years lie at 50, 63, 67, 69 and 69 degrees, steeper than Ku88's 57 to 94. The limbs therefore bend no further
    than Ku88's, and their length is what is off. The test is `test.failing` until the width holds.
+
+   Claude's review: Ku88's pines grew 1.5 × 0.75 m apart, and the test grows them open. With the neighbours of `check`'s
+   stand (shade 0.65), seeds 1 to 40 have a median width of 1.84 m, inside 1.53 to 1.87, but 70.6 m of shoots against
+   Ku88's 110.6 ± 36.2. Ku88's trees carry more shoot in a narrower crown. This goes back to part 3, whorls and buds:
+   the test grows the trees as a planting, and the side shoots are made to fit there.
 2. **Part 3's fit of `shoots.setDeg` and `shoots.turnPart`** was made without sag. It should be fitted again with it.
 3. **Open crowns are wider and hold more living shoots.** 12.8 m at 70 years and 15.2 m at 140. Part 4's item 2 asked
    for wider open crowns, so this goes in the right direction. Branches of 10 to 19-year whorls live at 0.30 to 0.35
