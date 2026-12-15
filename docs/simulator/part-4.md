@@ -1,7 +1,7 @@
 # Part 4: light and shedding
 
-Marcus has not approved this part. He rejected the trees of `6107057` on sight. This is the second build, and it waits
-for Astra's comparison with photographs. Part 5 has not begun.
+Marcus has not approved this part. He rejected the trees of `6107057` on sight. Astra reviewed the second build
+[against photographs](#astras-review-of-the-second-build). Part 5 has not begun.
 
 Branch `simulator/part-4`. Simulator version 6, profile hash `ff8cb945cf5c4610`. The sections down to
 [Open after the second build](#open-after-the-second-build) describe the second build. From
@@ -384,6 +384,110 @@ seed and a picture.
 `bun run grow -- check pine` ran all 240 observations on seeds 2001 to 2020 and found nothing that blocks a commit.
 
 Not done: a golf-map build, an import into Unity, and timing in a browser worker or in Node.
+
+## Astra's review of the second build
+
+Keep part 4 open. The stand has the clearest old pine silhouette. The released pine is convincing on some seeds.
+Neither holds up across the sample at 120 years. I kept the profile at `ff8cb945cf5c4610`.
+
+### Whole trees and age
+
+I reviewed all 16 `second-after-*.jpg` sheets at `03caae0`. The age series follows seeds 1 and 2 at 20, 40, 70,
+90 and 120 years. The 70-year rows show how much those two miss. The photos below are links only.
+Their ages and management histories are uncertain. The ages in this comparison belong to the simulator.
+[Millbuie](https://www.geograph.org.uk/photo/4298245) has a photographer's estimate of 60 to 70 years and shows
+the lower limbs. I used the measured stands in [Live crown length](#live-crown-length) for age comparisons.
+
+| History and references | At 20 and 40 | At 70, 90 and 120 |
+|---|---|---|
+| Open. [Beaulieu Heath](https://commons.wikimedia.org/wiki/File:Young_Scots_pine_by_a_track,_Beaulieu_Heath,_New_Forest_-_geograph.org.uk_-_457082.jpg), [Ardre](https://commons.wikimedia.org/wiki/File:Kiefer-Ardre-Gotland-2010_01.jpg), [Glen Quoich](https://commons.wikimedia.org/wiki/File:Pinus_sylvestris_GlenQuoich.jpg) | The young leader and distinct whorls look plausible. The young heath pine has more clear stem. At 40 seed 2 already has a sparse middle. | Low living arms fit Ardre and the snow-covered lawn reference. At 90 the middle empties. At 120 the straight stem separates the surviving groups into two crowns on several trees. |
+| Stand. [Plantation along a track](https://commons.wikimedia.org/wiki/File:Scots_pine_Plantation_-_geograph.org.uk_-_1606522.jpg), [Tuntorp](https://commons.wikimedia.org/wiki/File:Tall_pines_in_winter_in_Tuntorp.jpg) | The narrow young cone gives way to a high crown. The long clear stems at 40 fit the plantation. | The crown flattens and loses depth. By 120 the median crown spans only 18% of the stem on seeds 1 to 12. The Dutch stands at 103 and 111 years have 35% and 31%. Tuntorp shows more dead side branches than the [5 to 11 m view](part-4/second-after-dead.jpg). |
+| Edge. [Crookham Dean](https://commons.wikimedia.org/wiki/File:Scots_Pine_plantation_of_Crookham_Dean_-_geograph.org.uk_-_1933427.jpg), [Korseberg](https://commons.wikimedia.org/wiki/File:Tallar_p%C3%A5_Korseberg.jpg) | The young trees reach to the left, into the light. Seed 1 still has several levels of green on that side at 40. | The low groups thin out by 70. At 90 and 120 the upper crowns approach the stand outline. The pines facing the lawn carry broader, overlapping groups lower down. |
+| Released. [Swedish seed trees](https://commons.wikimedia.org/wiki/File:Fr%C3%B6tr%C3%A4dsst%C3%A4llning_i_tallskog.JPG) | Identical to the stand before release after year 50. | The stem stays clear as the crown widens. By 90 seed 2 has a separate lower group. At 120 its crown spans 60% of the stem, but much of that length has no green. Some seed trees also have detached lower groups. Their time since release is unknown. |
+
+### Answers to the five questions
+
+**1. Recognition without needles.** At 70 the long clean stem and short fan of upper branches suggest a stand pine.
+At 120 seed 1 still reads as an old pine. Seeds 2 and 7 have so little crown depth that the upper branches
+look like a single whorl from a distance. In the released row seed 1 has a broad, branching crown above a clear stem.
+Seed 7 has repeated upward forks. Seed 2 has a 5.71 m gap in the foliage and the same break in the bare outline.
+I would keep seed 1 as a reference for the next build.
+
+Seeds 1, 2 and 7 at 70, then 120. North is right throughout the new sheets.
+
+| Stand | Released |
+|---|---|
+| ![Stand without needles](part-4/review6-stand.jpg) | ![Released without needles](part-4/review6-released.jpg) |
+| ![Stand crowns at 120](part-4/review6-stand-joints.jpg) | ![Released crowns at 120](part-4/review6-released-joints.jpg) |
+
+**2. Gaps in the open.** I sorted the heights of all branch shoot ends with positive needle retention
+and took the largest difference between adjacent heights. This measures a gap across the entire tree.
+A single tuft can split a much larger visible opening. The measure omits the stem leader and ignores viewing angle.
+Ardre shows sky between overlapping sprays, with smaller green groups and forked wood crossing the gaps.
+Glen Quoich has a long low arm but still has foliage through the middle.
+
+| Age | Largest gaps in metres among seeds 1 to 12, in descending order |
+|---|---|
+| 70 | seed 11, 4.99 m • seed 2, 4.06 m • seed 9, 3.81 m • seed 12, 3.70 m |
+| 120 | seed 12, 9.92 m • seed 9, 8.71 m • seed 2, 7.57 m • seed 11, 6.19 m |
+
+![Open seeds 12, 9, 2 and 11 at 70 then 120](part-4/review6-gaps.jpg)
+
+On seed 12 the gap grows from 7.27 to 8.37 m as limb `63.4` dies in year 104. It grows from 8.30 to 9.95 m
+as `81.2` and `68.1` die in year 107. At 120 there are no green branch ends between 12.91 and 22.83 m,
+despite a live crown ratio of 0.85. Claude can trace the resting ends and the net balance of those three limbs
+before each loss. Check whether the loss of shaded twigs can precede the loss of an entire arm.
+
+![Open seed 12 at 70, 90, 103, 104, 106, 107 and 120 years](part-4/review6-loss.jpg)
+
+**3. Needle groups.** Upper groups have plausible lateral spread on stand seed 1. Their edges are too thin
+and level on seed 2. At Ardre several smaller sprays overlap at different heights on each arm. The simulated
+arms often end in a single shallow fan. The released seed 2 has a green lower fan with little above it until
+the top. Increasing the area of needles on those tips alone would leave the missing branches unresolved.
+
+**4. Low edge limbs.** Korseberg shows low live limbs. [Bålsta](https://commons.wikimedia.org/wiki/File:Beach_pine.jpg)
+shows several thick arms on the light side in close-up. Neither confirms a single nearly bare branch this far
+below the crown. On [edge seed 10 at 120](part-4/second-after-edge-old.jpg), limb `17.4` starts at 5.29 m
+and measures 9.05 cm across at its base. The last few green ends sit around 8 m. The **tip** looks thin.
+Only 24% of this tree's living limb wood lies to the south, against a median of 72% for the twelve edge trees.
+Check how long this isolated branch remains alive and how the upper crown responds to the northern neighbours.
+
+![Edge seed 10 at 120, heights 4 to 15 m](part-4/review6-edge.jpg)
+
+**5. Thick limbs.** Some look like a second leader at the joint. The effect is easy to miss at whole-tree scale.
+Stand seed 2 at 120 has a 14.6 cm branch (`76.7`) at 21.7 m on a 14.6 cm stem. Seed 1 has a 19.7 cm
+branch (`67.4`) at 18.6 m. Both exceed even the 9 cm example in the stand measurements above.
+Released seed 7 has a heavy lower arm (`31.5`, 27.1 cm at 9.7 m, 52% of local stem diameter).
+Large open limbs can look plausible, as at Bålsta. The photos do not justify a universal 15% ceiling.
+Claude should check the stem taper limit in `girth.ts` at these forks. Its lower bound is the thickest limb
+at or above the node. Compare the stem just below the joint with the continuing axis and each outgoing branch.
+
+### Profile trial and reproduction
+
+I tested `leaves.yearsKept=4` against the profile's draw of 3 to 5 years to check the density of the sprays.
+Each run used seeds 1 to 12 in all four histories at the five ages above. Medians here average the two middle trees.
+At 120 the median one-sided needle area changed from 126 to 127 m² in the open and stayed at 68 m² in the stand.
+It rose from 83 to 85 m² on the edge and fell from 110 to 95 m² after release. The edge gap grew from 4.64 to
+6.29 m. I kept the variation. I made no adjustment to mask the missing layers or thick joints.
+
+Run `bun run grow -- sheet pine --right 90 --px 1000` with each row below. Use the filename without `.jpg`
+as `--name`. The stand and released rows use their own context names.
+
+| Sheet | Context | Additional options |
+|---|---|---|
+| review6-stand, review6-released | stand, released | `--ages 70,120 --seeds 1,2,7 --wide 15 --no-needles` |
+| review6-stand-joints, review6-released-joints | stand, released | `--age 120 --seeds 1,2,7 --wide 13 --from 8 --to 28` |
+| review6-gaps | open | `--ages 70,120 --seeds 12,9,2,11 --wide 18` |
+| review6-loss | open | `--ages 70,90,103,104,106,107,120 --seeds 12 --wide 18` |
+| review6-edge | edge | `--age 120 --seeds 10 --wide 10 --from 4 --to 15` |
+
+### Review checks
+
+`bun run typecheck` and `bun run build` passed. `bun run test` passed 203 tests,
+`bun test scripts --timeout 60000` passed 81 and `bun test packages/trees/simulator` passed 96.
+`bun scripts/models.ts check ../tree-tool-models/models` passed all four folders.
+Only `bun run grow -- check pine` used seeds 2001 to 2020. All 240 observations passed the blocking checks.
+In 199 the thickest limb exceeded one third of the local stem diameter.
 
 ## Claude's baseline
 
