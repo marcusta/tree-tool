@@ -21,6 +21,7 @@
 import { footCorner, footLight, footRadius, footRingsM, growFoot, type Foot, type FootParams } from './foot';
 import { mountNeedles, type Shoot } from './needles';
 import { TreeRng } from './rng';
+import { DEFAULT_LAYOUT, growLayout, type LayoutNote, type TreeLayout } from './layout';
 import { DEFAULT_WHORLED, growWhorled, type WhorledCrown, type WhorledParams } from './whorled';
 
 export { TreeRng };
@@ -403,6 +404,9 @@ export interface TreeParams {
     /** A pine's crown grown year by year in whorls (whorled.ts). years 0 = off; on, it stands in for limbs, sides and
      *  twigs, whose numbers then do nothing. */
     whorled: WhorledParams;
+    /** The main limbs and their forks as given (layout.ts), the rest grown on them by the whorled rules. With limbs
+     *  it stands in for the whorled crown and for limbs, sides and twigs. */
+    layout: TreeLayout;
 }
 
 export const DEFAULT_PARAMS: TreeParams = {
@@ -426,6 +430,7 @@ export const DEFAULT_PARAMS: TreeParams = {
     grown: { attractors: 0, base: 0.22, middle: 0.6, hollow: 0.4, reachM: 1.8, killM: 0.5, stepM: 0.22, up: 0.25, crooked: 0.1, leaveDeg: 0, tipLift: 0, bendRadiusM: 0, budM: 0.9, tipRadiusM: 0.005, pipe: 2.3, taperPerM: 0.006, sag: 0.15, sagMaxDeg: 0, loadSupport: 0,
         sideRadiusM: 0.035, twigRadiusM: 0.011, leafRadiusM: 0.012, leafTwigM: 0, leafTwigFromM: 0.0075, clusterTips: 10, clumps: 0, clumpM: 1 },
     whorled: DEFAULT_WHORLED,
+    layout: DEFAULT_LAYOUT,
 };
 
 /** A preset (any part of TreeParams) laid over `base` (the generator's defaults, or a species' own). */
@@ -589,7 +594,9 @@ export interface Skeleton { trunk: Branch; limbs: Branch[]; sides: Branch[]; twi
     /** The stem's foot by rule (TreeParams.foot), when it is on. */
     foot?: Foot;
     /** TreeParams.stemRelief, when it is on: its waves (n round the stem, m radians per metre up, phase, amplitude). */
-    relief?: StemRelief }
+    relief?: StemRelief;
+    /** A laid-out tree (TreeParams.layout): what its check found. */
+    notes?: LayoutNote[] }
 export interface StemRelief { amountM: number; toM: number; fadeM: number; waves: { n: number; m: number; ph: number; a: number }[];
     /** The meshed stem's rings that are there for the relief alone: the far levels leave them out. */
     rings: number[] }
@@ -1237,6 +1244,12 @@ function grownCrown(P: TreeParams, rng: TreeRng, limbs: Branch[]): { limbs: Bran
 }
 
 /** The tree before it is meshed: its wood and leaf cards (exported for tests of where things grow). */
+/** The stem's radius at height z, metres, before the foot (TreeParams.foot) and the flare. */
+export function stemRadiusAt(P: TreeParams, z0: number): number {
+    const z = Math.max(z0, 0), R = P.trunkRadiusM, H = P.heightM, T = P.stemTaper;
+    return Math.max(R * (1 - T.amount * Math.pow(z / H, T.power)) + R * T.butt * Math.exp(-z / 0.35), P.stemTipRadiusM);
+}
+
 export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number): Skeleton {
     // a guided crown with a crown base other than the one it was drawn at: the stem ends, and every guide runs, where
     // the shift puts them, and so does the envelope a grown crown fills; the boughs' feet on the stem follow in
@@ -1249,9 +1262,10 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
     };
     if (P.guideSpread > 0 || P.guideReachM > 0) P = { ...P, boughGuides: scaffoldGuides(P, seed) };
     const rng = new TreeRng(seed);
-    const H = P.heightM, R = P.trunkRadiusM, scale = H / 16;
+    const H = P.heightM, scale = H / 16;
     const segM = Math.max(0.4 * scale, 0.12);   // a branch's segment length; a bush does not get a tree's count of them
-    const lean = rad(P.leanDeg), leanAz = rng.uniform(0, 2 * Math.PI);
+    const laidOut = P.layout.limbs.length > 0, drawnAz = rng.uniform(0, 2 * Math.PI);
+    const lean = rad(P.leanDeg), leanAz = laidOut ? rad(P.layout.leanAzimuthDeg) : drawnAz;
     const leanDir: V3 = [Math.cos(leanAz), Math.sin(leanAz), 0];
     const ph = [0, 1, 2, 3].map(() => rng.uniform(0, 2 * Math.PI));
     const trunkPos = (z: number): V3 => {
@@ -1272,8 +1286,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
             z,
         ];
     };
-    const T = P.stemTaper;
-    const trunkR = (z0: number): number => { const z = Math.max(z0, 0); return Math.max(R * (1 - T.amount * Math.pow(z / H, T.power)) + R * T.butt * Math.exp(-z / 0.35), P.stemTipRadiusM); };
+    const trunkR = (z: number): number => stemRadiusAt(P, z);
     const stemH = H * P.stemEndsAt;
     // a foot's height on this stem -> the same part of the stem as drawn -> where the shift puts that
     const footAt = shift ? (z: number) => shift(Math.max(0, z) / stemH * drawnStemEnd) * H : undefined;
@@ -1582,7 +1595,8 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         }
     };
 
-    if (P.whorled.years > 0) {
+    let notes: LayoutNote[] | undefined;
+    if (laidOut || P.whorled.years > 0) {
         whorledCrown();
     } else if (P.grown.attractors > 0) {
         // the guides are the big wood only; the crown grows from them
@@ -1706,7 +1720,12 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
     }
 
     function whorledCrown(): void {
-        const crown = growWhorled(P.whorled, { heightM: stemH, crownBaseM: cb, crownRadiusM: P.crownRadiusM, at: trunkPos, radius: trunkR }, new TreeRng(rng.seed()));
+        const stem = { heightM: stemH, crownBaseM: cb, crownRadiusM: P.crownRadiusM, at: trunkPos, radius: trunkR };
+        let crown: WhorledCrown;
+        if (laidOut) {
+            const laid = growLayout(P.layout, P.whorled, stem, rng.seed());
+            crown = laid; notes = laid.notes;
+        } else crown = growWhorled(P.whorled, stem, new TreeRng(rng.seed()));
         // a ring of the stem at each whorl, one point that the stem and the whorl's limbs share
         const rings = new Map<number, V3>();
         const ringAt = (z: number): V3 => {
@@ -1789,7 +1808,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         const d = along(meshedTrunk) - along(trunk);
         for (const b of [...limbs, ...sides, ...twigs]) if (b.v0 !== undefined) b.v0 += d;
     }
-    return { trunk: meshedTrunk, limbs, sides, twigs, cards, centre, stemHeight: stemH, crownR: P.crownRadiusM, ridges, foot, relief };
+    return { trunk: meshedTrunk, limbs, sides, twigs, cards, centre, stemHeight: stemH, crownR: P.crownRadiusM, ridges, foot, relief, ...(notes ? { notes } : {}) };
 }
 
 // ---- meshes ----------------------------------------------------------------------------------------

@@ -13,6 +13,11 @@
             "types": "./dist/generator.d.ts",
             "default": "./dist/generator.js"
         },
+        "./layout": {
+            "source": "./layout.ts",
+            "types": "./dist/layout.d.ts",
+            "default": "./dist/layout.js"
+        },
         "./species": {
             "source": "./species.ts",
             "types": "./dist/species.d.ts",
@@ -68,6 +73,7 @@
         "!*.test.ts",
         "!build.ts",
         "species.json",
+        "layouts",
         "profiles",
         "simulator",
         "!simulator/*.test.ts",

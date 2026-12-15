@@ -23,6 +23,9 @@ Procedural trees as `.unitypackage` files, built in the browser. Start with [REA
   `docs/tree-architecture-notes/`), is shown close up beside photographs of that part, and is approved by Marcus
   before the next part begins. Species are configuration on top of that code: a new kind of growth adds a mechanism to
   the simulator, a new species adds a profile.
+- A laid-out tree ([docs/tree-layout.md](docs/tree-layout.md)) has its stem and main limbs written down by hand from a
+  photograph, and grows the rest by rule. It is the configuration of that one tree. A shape that every tree of a species
+  needs is a growth rule in the simulator, not a layout. A layout's checks report and never correct.
 - Two agents build the simulator in turns on one branch per part, `simulator/part-<n>`. Whoever has the turn owns the
   code, and Marcus says when the turn passes. The order for each part:
   1. Claude builds the mechanism and its tests, runs fixed seeds, commits, and writes the handover

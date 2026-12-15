@@ -99,7 +99,7 @@ interface Node {
 interface Limb { z: number; born: number; axis: V3; reach: number; opens: number; root: Node | null; died: number }
 
 /** Shadow under the needles: each living tip darkens a widening pyramid of cells below it. */
-class Shadow {
+export class Shadow {
     private cells = new Map<number, number>();
     constructor(private cell: number) {}
     private key(x: number, y: number, z: number): number { return ((z + 200) * 1024 + (y + 512)) * 1024 + (x + 512); }

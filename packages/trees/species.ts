@@ -2,6 +2,7 @@
 // with, the pictures the web editor shows, and its presets. A preset lies over the species' defaults, which lie
 // over the generator's.
 import { resolveParams, type DeepPartial, type TreeLodSpec, type TreeMaterials, type TreeParams } from './generator';
+import { layoutFile, layoutParams } from './layouts';
 import { presetPart, type PresetMechanism } from './simulator/presets';
 import { profile } from './simulator/profiles';
 import file from './species.json';
@@ -67,6 +68,9 @@ export interface TreeSpecies {
     presets: Record<string, DeepPartial<TreeParams> & {
         /** Shared Forst materials relative to the active Unity course. One leaf material per LOD. */
         ctiMaterials?: { bark: string; leaves: string[] };
+        /** A laid-out tree (layouts/<layoutFile>.json): its stem and limbs over the preset the file names, and this
+         *  preset's own numbers over both. */
+        layoutFile?: string;
     }>;
 }
 
@@ -101,6 +105,12 @@ export function presetParams(speciesId: string, preset: string): TreeParams {
     const sp = species(speciesId);
     const over = sp.presets[preset];
     if (!over) throw Error(`${sp.name} has no preset '${preset}' (${Object.keys(sp.presets).join(', ')})`);
+    if (over.layoutFile) {
+        const file = layoutFile(over.layoutFile);
+        if (file.species !== speciesId) throw Error(`${speciesId}/${preset}: its layout '${file.name}' is a ${file.species}`);
+        if (file.preset === preset) throw Error(`${speciesId}/${preset}: its layout '${file.name}' names the preset itself`);
+        return withGuideBase(resolveParams(over, layoutParams(file, presetParams(speciesId, file.preset))));
+    }
     const base = profilePart(sp, preset).reduce<TreeParams>((params, part) => resolveParams(part, params), resolveParams(sp.defaults));
     return withGuideBase(resolveParams(over, base));
 }

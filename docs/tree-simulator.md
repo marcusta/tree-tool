@@ -496,6 +496,8 @@ part 5, when sag changes light. The example recipe cannot become a regression ch
 - Present presets may be improved along the way, the ones golf-map uses included. Part 1 changes the foot of the pine
   presets. The commit names the presets it changes and says what changes for golf-map.
 - A simulated tree gets a new preset name.
+- A laid-out tree ([tree-layout.md](tree-layout.md)) has its main limbs written down by hand and grows the rest with
+  `whorled.ts`'s shadow grid and shoot rules. It is outside the simulator and its build order.
 - An old preset is removed only when Marcus has approved its replacement, and the commit says what changes for golf-map.
 
 ## Risks

@@ -72,6 +72,7 @@ drawn with stand-in leaves or needles.
 | Path | What |
 |---|---|
 | `packages/trees` | `@tree-tool/trees`: the generator, the species and presets, the sliders, the FBX / prefab / `.unitypackage` writers, the shader catalogue, and the shared-model format and check (`models.ts`). TypeScript source, no dependencies; `bun run build:package` builds `dist/` (ES modules + declarations) for users outside the repo. The app reads the source (export condition `source`). |
+| `packages/trees/layouts` | Laid-out trees: a tree's stem and main limbs as JSON, written from a photograph, with the rest grown by rule (`layout.ts`, [docs/tree-layout.md](docs/tree-layout.md)). A preset names one with `layoutFile`. |
 | `app` | The web page (three.js for the preview). A static site: `bun run build` writes `app/dist`. |
 | `scripts/package.ts` | The same build from the command line, and the catalogue builder. |
 | `scripts/models.ts` | `check` and `index` for a models folder: what the models repo's workflow runs. |

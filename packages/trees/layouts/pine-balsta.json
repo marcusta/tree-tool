@@ -1,0 +1,32 @@
+{
+    "format": 1,
+    "name": "pine-balsta",
+    "species": "pine",
+    "preset": "full",
+    "about": "An old open-grown Scots pine on a shore: heavy low limbs reaching out level over the water (azimuth 0), a lighter crown above, few limbs on the land side. Numbers read by eye from the photograph; the upper crown is outside it and is a guess.",
+    "source": "https://commons.wikimedia.org/wiki/File:Beach_pine.jpg",
+    "stem": { "heightM": 17, "dbhCm": 85, "leanDeg": 3, "leanAzimuthDeg": 0 },
+    "limbs": [
+        { "id": "low-1", "atM": 2.4, "azimuthDeg": -8, "leaveDeg": 80, "midDeg": 88, "tipDeg": 102, "lengthM": 9.5, "baseCm": 38, "leafFrom": 0.5,
+          "forks": [{ "id": "low-1-a", "at": 0.55, "azimuthDeg": 35, "leaveDeg": 85, "tipDeg": 105, "lengthM": 3.2, "baseCm": 9 }] },
+        { "id": "low-2", "atM": 3.0, "azimuthDeg": 12, "leaveDeg": 74, "midDeg": 84, "tipDeg": 98, "lengthM": 9.0, "baseCm": 33, "leafFrom": 0.45,
+          "forks": [{ "id": "low-2-a", "at": 0.3, "azimuthDeg": 35, "leaveDeg": 55, "midDeg": 68, "tipDeg": 80, "lengthM": 6.0, "baseCm": 15, "leafFrom": 0.35 }] },
+        { "id": "low-3", "atM": 3.6, "azimuthDeg": 2, "leaveDeg": 68, "midDeg": 80, "tipDeg": 92, "lengthM": 8.5, "baseCm": 29, "leafFrom": 0.4 },
+        { "id": "mid-1", "atM": 4.5, "azimuthDeg": 25, "leaveDeg": 62, "midDeg": 74, "tipDeg": 88, "lengthM": 7.5, "baseCm": 21, "leafFrom": 0.4 },
+        { "id": "mid-2", "atM": 5.1, "azimuthDeg": 170, "leaveDeg": 72, "midDeg": 80, "tipDeg": 95, "lengthM": 3.5, "baseCm": 9, "leafFrom": 0.5 },
+        { "id": "mid-3", "atM": 5.6, "azimuthDeg": -30, "leaveDeg": 58, "midDeg": 70, "tipDeg": 84, "lengthM": 7.0, "baseCm": 17, "leafFrom": 0.4 },
+        { "id": "mid-4", "atM": 6.3, "azimuthDeg": 200, "leaveDeg": 60, "midDeg": 72, "tipDeg": 85, "lengthM": 4.0, "baseCm": 10, "leafFrom": 0.4 },
+        { "id": "mid-5", "atM": 6.8, "azimuthDeg": 60, "leaveDeg": 58, "midDeg": 68, "tipDeg": 80, "lengthM": 6.0, "baseCm": 15, "leafFrom": 0.35 },
+        { "id": "dead-1", "atM": 7.2, "azimuthDeg": 120, "leaveDeg": 75, "tipDeg": 85, "lengthM": 1.6, "baseCm": 7, "dead": true },
+        { "id": "up-1", "atM": 8.0, "azimuthDeg": -70, "leaveDeg": 55, "midDeg": 65, "tipDeg": 78, "lengthM": 5.5, "baseCm": 14, "leafFrom": 0.3 },
+        { "id": "up-2", "atM": 8.9, "azimuthDeg": 20, "leaveDeg": 52, "midDeg": 62, "tipDeg": 75, "lengthM": 5.5, "baseCm": 14, "leafFrom": 0.3 },
+        { "id": "up-3", "atM": 9.6, "azimuthDeg": 150, "leaveDeg": 55, "midDeg": 64, "tipDeg": 76, "lengthM": 4.2, "baseCm": 10, "leafFrom": 0.3 },
+        { "id": "up-4", "atM": 10.5, "azimuthDeg": -20, "leaveDeg": 50, "midDeg": 60, "tipDeg": 72, "lengthM": 4.8, "baseCm": 12, "leafFrom": 0.25 },
+        { "id": "up-5", "atM": 11.3, "azimuthDeg": 95, "leaveDeg": 50, "midDeg": 60, "tipDeg": 70, "lengthM": 4.0, "baseCm": 10, "leafFrom": 0.25 },
+        { "id": "up-6", "atM": 12.2, "azimuthDeg": 220, "leaveDeg": 50, "midDeg": 58, "tipDeg": 68, "lengthM": 3.4, "baseCm": 8, "leafFrom": 0.2 },
+        { "id": "top-1", "atM": 13.2, "azimuthDeg": 30, "leaveDeg": 45, "midDeg": 55, "tipDeg": 65, "lengthM": 3.2, "baseCm": 8, "leafFrom": 0.2 },
+        { "id": "top-2", "atM": 14.0, "azimuthDeg": -110, "leaveDeg": 45, "midDeg": 52, "tipDeg": 62, "lengthM": 2.6, "baseCm": 6, "leafFrom": 0.15 },
+        { "id": "top-3", "atM": 14.8, "azimuthDeg": 130, "leaveDeg": 42, "midDeg": 50, "tipDeg": 60, "lengthM": 2.2, "baseCm": 5, "leafFrom": 0.1 },
+        { "id": "top-4", "atM": 15.6, "azimuthDeg": -10, "leaveDeg": 40, "midDeg": 48, "tipDeg": 58, "lengthM": 1.6, "baseCm": 4, "leafFrom": 0 }
+    ]
+}
