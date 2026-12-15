@@ -1,7 +1,10 @@
 # Part 4: light and shedding
 
-Marcus has not approved this part. He rejected the trees of `6107057` on sight. Astra reviewed the second build
-[against photographs](#astras-review-of-the-second-build). Part 5 has not begun.
+Marcus approved this part on 15 December 2026. Open items 1 (gaps between limb layers in the open) and 2 (open crowns
+too narrow) move to part 5, which adds sag.
+
+He rejected the trees of `6107057` on sight. Astra reviewed the second build
+[against photographs](#astras-review-of-the-second-build).
 
 Branch `simulator/part-4`. Simulator version 6, profile hash `ff8cb945cf5c4610`. The sections down to
 [Open after the second build](#open-after-the-second-build) describe the second build. From
