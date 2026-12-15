@@ -216,3 +216,127 @@ seed and a picture.
 with sag the stand pine of 40 years, seed 1, has shed all its dead wood below 6 m.
 
 Not done: timing in a browser worker or in Node, and a check of memory at 140 years.
+
+## Astra's review of sag
+
+I compared `cd3341a` with profile `218ff03479af881b`, simulator version 7. The old-limb medians now fit
+Mäkelä's 70° to 90° interval. The eight-year crown still exceeds Ku88's upper limit by 46 cm.
+
+### Profile and measurements
+
+I changed `sag.creep` from 2 to 1.9 and `sag.rightYears` from 2 to 1. At a given load increment and radius
+the shoot bends 5% less. Only the current year's wood turns 30% back toward its set angle. This keeps
+some droop at the tips while limiting the accumulated bend on older limbs. I kept the other five values,
+all ranges and the growth rules. A trial with a 5 mm radius floor, 20% return for one year and creep 2.3
+narrowed the young crown to 2.22 m but gave 66.84° in the stand at 40 (16 measurable trees among seeds
+41 to 120). With the selected profile, stand seeds 121 to 220 gave 70.88° (23 measurable) and open seeds
+121 to 138 gave 89.56° at 40. Stand seeds 1 to 5 at 140 gave 70.7° to 71.6°.
+
+`grow -- check pine` medians of `oldLimbDeg` in degrees, before → after. Seeds 2001 to 2020 were for validation only.
+
+| Context | 40 years | 70 years | 120 years |
+| --- | --- | --- | --- |
+| Open | 90.3 → 88.8 | 85.9 → 85.3 | 76.5 → 80.0 |
+| Stand | 73.4 → 72.4 | 78.9 → 80.0 | 73.0 → 74.8 |
+| Edge | 84.3 → 84.5 | 82.6 → 82.7 | 74.9 → 76.0 |
+
+Individual trees still fall outside the interval. Stand `crownToStand` at 70 now passes.
+`limbPart` remains high. Stand `liveCrownRatio` is only 0.15 at 120 and `sapwoodPart` rose from
+1.75 to 1.90 there. I left the excess wood for the growth review.
+
+### Matched views and photographs
+
+I used the commands under "Take the pictures" and repeated the open age command for stand and edge.
+Each age sheet reads left to right in groups of three, seeds 1, 2 and 3 at 20, 70 and 140 years.
+The last group extrapolates height beyond 120. The 70-year details show seeds 1 to 4.
+The first column of pictures includes sag as Claude delivered it. Open an image for the full sheet.
+
+| View | Before, cd3341a | After |
+| --- | --- | --- |
+| Open, three ages | ![Open baseline](part-5/ages.jpg) | ![Open trial](part-5/review-open-ages.jpg) |
+| Stand, three ages | ![Stand baseline](part-5/original-stand-ages.jpg) | ![Stand trial](part-5/review-stand-ages.jpg) |
+| Edge, three ages | ![Edge baseline](part-5/original-edge-ages.jpg) | ![Edge trial](part-5/review-edge-ages.jpg) |
+| Open, 70 | ![Open baseline detail](part-5/open.jpg) | ![Open trial detail](part-5/review-open.jpg) |
+| Stand, 70 | ![Stand baseline detail](part-5/stand.jpg) | ![Stand trial detail](part-5/review-stand.jpg) |
+| Edge, 70 | ![Edge baseline detail](part-5/edge.jpg) | ![Edge trial detail](part-5/review-edge.jpg) |
+
+The photographs give visual comparisons. I could not verify the trees' ages or growth histories.
+
+- Open. The 20-year leaders and rising tips resemble the [Estonian pine](https://commons.wikimedia.org/wiki/File:Harilik_m%C3%A4nd_(pinus_sylvestris).JPG).
+  The photograph has a fuller lower crown. At 70 and 140 the model separates the foliage into increasingly
+  isolated tiers. The [Ardre pine](https://commons.wikimedia.org/wiki/File:Kiefer-Ardre-Gotland-2010_01.jpg)
+  has gaps between fans but more connected foliage across the upper crown.
+- Stand. At 20, seed 2 already has a short green crown above fine dead branches. At 70 the long clean bole
+  and remaining dead stubs resemble [Lysing](https://commons.wikimedia.org/wiki/File:Lysings_h%C3%A4radsallm%C3%A4nning,_tallskog.jpg),
+  where the frame cuts off the tops. At 140, seed 2 carries a shallow cap. The
+  [Swedish seed trees](https://commons.wikimedia.org/wiki/File:Fr%C3%B6tr%C3%A4dsst%C3%A4llning_i_tallskog.JPG)
+  have deeper, uneven crowns. They have been released, so this comparison cannot set a closed-stand target.
+- Edge. Seed 2 already extends left at 20. At 70 a single low limb accounts for much of the visible bias.
+  At 140 the upper tiers spread both ways. Several large arms extend together into the opening on the
+  [Bålsta shore pine](https://commons.wikimedia.org/wiki/File:Beach_pine.jpg). The shore provides a comparison
+  for one-sided light, with unknown wind exposure.
+
+### Answers and remaining growth questions
+
+1. **Open limb shape.** Partly. On [seed 1 at 70](part-5/review-open.jpg) the arm near 4 m leaves the
+   stem nearly level and drops toward live tufts. The [Glen Quoich pine](https://commons.wikimedia.org/wiki/File:Pinus_sylvestris_GlenQuoich.jpg)
+   shows a low sweep with an upturn near the end. The simulated tips often continue down.
+   On [seed 1 at 140](part-5/review-open-ages.jpg), the lower tiers have lost much of their green and the
+   upper arms rise. The large gap between them persists. Increasing sag would lower those arms further.
+2. **Ground contact.** The Glen Quoich limb is green and appears clear of the slope. I found no clear
+   evidence in these views for routine contact or death on contact. On open seed 1 at 70, five living axes
+   touched before and three after, all side branches of limbs. Axis `6.2` starts at 0.531 m, reaches
+   0.036 m at its lowest centre and ends at 0.571 m. No axis touches at 140. Open seed 2 at 70 has three
+   dead axes touching and no live ones. I counted an axis once if any non-foot node had height at most
+   its radius plus 0.000001 m. For the close view use `--count 1 --wide 14 --from 0 --to 5 --px 460 --right 90`.
+
+| Open seed 1 at 70 | Before | After |
+| --- | --- | --- |
+| Lowest 5 m | ![Five live axes touching](part-5/original-ground.jpg) | ![Three live axes touching](part-5/review-ground.jpg) |
+
+3. **Ku88 width.** I found no joint fit among 444 trial rows. I used the site in `branches.test.ts`,
+   seeds 1 to 40 at age 8 and the upper median of the mean of each tree's x and y spans over branch nodes.
+   Width changed from 2.32949 to 2.32914 m. Ku88's interval is 1.53 to 1.87 m. Without sag the width is
+   1.85883 m. The existing `test.failing` retains its assertion and tolerance.
+
+| Ku88 site | Before | After |
+| --- | --- | --- |
+| Seeds 1 to 3 | ![Young baseline](part-5/ku-before.jpg) | ![Young trial](part-5/ku-after.jpg) |
+
+The first grid crossed radius floors of 2, 3, 4 and 5 mm with no return for one year or 30% or 50% for
+one to three years. I used three tuples of creep, stiffness in GPa, wood kg/m³ and needles kg/m²:
+`(2,8,900,0.36)`, `(1,10,800,0.25)` and `(3,6,1000,0.5)`. The second grid crossed 2 and 5 mm,
+return fractions 0, 0.08 and 0.2 for three years, wood 800 and 1000, and needles 0.25, 0.36 and 0.5.
+Creep divided by stiffness took values 0.13, 0.16, 0.19, 0.22, 0.25, 0.29, 0.34, 0.40, 0.46 and 0.50.
+Stiffness was 8 up to and including 0.34 and 6 above it. Some rows repeat the same effective settings.
+
+Only 11 rows met the width, all at 2 mm. Their median old-limb angles on open seeds 1 to 5 at 70
+were 116.65° to 129.75°. For example, 2 mm, 30% for one year and the third tuple gave 1.804 m
+but 126.4° on seed 1 alone. The comparison below shows how the crown narrowed.
+
+| Rejected setting, eight years | Same setting, open at 70 |
+| --- | --- |
+| ![Folded young limbs](part-5/extreme.jpg) | ![Old limbs hanging down](part-5/rejected-old.jpg) |
+
+**For Claude.** Measuring first-order nodes alone gives 2.315 m across the sample.
+On [seed 23 at eight years](part-5/ku-seed23.jpg) they account for the entire 2.329 m span.
+The longest first-order path measures 1.368 m. Check primary extension relative to the leader by whorl
+and age before changing twig retention or adding an age response to sag.
+
+4. **Edge exposure and stem.** The open side already sags. On [edge seeds 1 to 4 at 70](part-5/review-edge.jpg),
+   south is left. Southward wood shares (`woodTowards(tree, 270)`) changed from 74.0, 69.6, 64.9 and 81.3%
+   to 67.4, 73.0, 64.2 and 79.5%. Seed 3 still has nearly even upper tiers. Seed 2 has a drooping southern
+   arm below an empty middle. For item 6, check whether several successive limbs can extend and survive
+   toward the opening. More sag cannot supply those missing limbs.
+
+   For item 9, [edge seed 2 at 70](part-5/review-edge.jpg) keeps the same stem tip offset of 0.89 m at
+   219.1° despite the change in load distribution. Light can steer the stem but limb loads cannot bend it.
+   The [Glen Affric roadside pine](https://commons.wikimedia.org/wiki/File:Scots_pine_by_a_forest_road_in_Glen_Affric_-_geograph.org.uk_-_6527286.jpg)
+   shows a leaning stem and offset fork. Its photograph cannot establish the cause. Claude should test
+   stem response separately from directional growth.
+
+### Review checks
+
+`bun run typecheck`, `bun run test` (217 passed including the expected failure), `bun run build` and
+`bun test scripts --timeout 60000` (81 passed) succeeded. `bun run grow -- check pine` found no structural
+fault or failure of an approved range. The Ku88 assertion runs separately from that range check.

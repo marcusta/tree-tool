@@ -202,9 +202,9 @@ test('against Ku88\'s 8-year pines: height, shoots and whorls lie within one sta
     near(eight.map(t => mean([...whorls(t).values()].map(w => w.length))), 9.4, 1.3);
 });
 
-// Sag lays the limbs flatter, and the crown is 2.33 m wide against 1.7. The limbs bend no further than Ku88's, whose
-// whorls lie at 57 to 94 degrees, so their length is what is off (docs/simulator/part-5.md, open item 1). When the
-// width holds again, this test fails: make it an ordinary test.
+// See the sag trials in docs/simulator/part-5.md. Settings that
+// meet the width by folding the limbs down miss the old-limb angle. Keep the Ku88 limits unchanged
+// and make this an ordinary test once the young crown fits.
 test.failing('against Ku88\'s 8-year pines: the median crown width lies within one standard deviation of 1.7 m', () => {
     const width = (t: GrownTree): number => { const xs = t.branches.flatMap(b => b.nodes.map(n => n.p[0])), ys = t.branches.flatMap(b => b.nodes.map(n => n.p[1])); return (Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys)) / 2; };
     expect(Math.abs(median(eight.map(width)) - 1.7)).toBeLessThanOrEqual(0.17);
