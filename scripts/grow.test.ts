@@ -151,7 +151,7 @@ test('check: medians against ranges; only faults and approved numbers block', ()
 test('a sheet draws dead wood and stubs grey', () => {
     const tree = growAges(pine.growth, { seed: 1, site: { curve: 'hagglund-1974-pine', index: 24 }, ...STANDS.stand }, [40])[0]!;
     const grey = (t: typeof tree): number => {
-        const pic = drawSheet(pine.growth, [{ seed: 1, tree: t }], { px: 500, fromM: 2, toM: 6, wideM: 4, needles: false }), [r, g, b] = pic.ch.map(c => c.d) as [Float32Array, Float32Array, Float32Array];
+        const pic = drawSheet(pine.growth, [{ seed: 1, tree: t }], { px: 500, fromM: 5, toM: 11, wideM: 4, needles: false }), [r, g, b] = pic.ch.map(c => c.d) as [Float32Array, Float32Array, Float32Array];
         return r.filter((x, i) => x < 0.6 && x > 0.15 && Math.abs(x - g[i]!) < 0.02 && Math.abs(x - b[i]!) < 0.04).length;
     };
     const none = grey({ ...tree, stubs: [], branches: tree.branches.filter(b => b.died === undefined) });

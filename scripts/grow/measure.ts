@@ -33,9 +33,14 @@ export function measure(tree: GrownTree): Measures {
 
 /** What a tree's branches add. A tree without branches has none of these columns. */
 export const BRANCH_MEASURES = [
-    'axes', 'perWhorl', 'shootsM', 'greenM', 'leaveDeg', 'crownWideM', 'crownM', 'crownFromM', 'liveCrownRatio', 'limbs', 'mainLimbs', 'limbCm', 'limbPart', 'lowLimbPart', 'forkPart', 'branchM3',
+    'axes', 'perWhorl', 'shootsM', 'greenM', 'leaveDeg', 'oldLimbDeg', 'crownWideM', 'crownM', 'crownFromM', 'liveCrownRatio', 'limbs', 'mainLimbs', 'limbCm', 'limbPart', 'lowLimbPart', 'forkPart', 'branchM3',
     'heavySide', 'heavyDeg', 'needleM2', 'sapwoodPart', 'deadLimbs', 'stubs', 'deadM3',
 ] as const;
+
+/** Limbs this many years old or more count as old (Mäkelä 1997's angle has passed 75 degrees). */
+const OLD_LIMB_YEARS = 20;
+/** How far out along a limb its angle is read, metres. */
+const LIMB_BASE_M = 1;
 
 /** One-sided needle area a square centimetre of sapwood feeds, m² (Hölttä et al. 2013, 3400 m²/m², a model's input). */
 const NEEDLE_M2_PER_CM2 = 0.34;
@@ -97,7 +102,7 @@ function heavyHalf(tree: GrownTree): { part: number; towardsDeg: number } {
 }
 
 function branchMeasures(tree: GrownTree): Record<typeof BRANCH_MEASURES[number], number> {
-    const { stem, branches } = tree, leave: number[] = [], sector = Array<number>(8).fill(0), low = [0, 0], high = [0, 0];
+    const { stem, branches } = tree, leave: number[] = [], old: number[] = [], sector = Array<number>(8).fill(0), low = [0, 0], high = [0, 0];
     let shootsM = tree.lengthM, greenM = 0, greenShoots = 0, branchM3 = 0, deadM3 = 0, limbM = 0, forkPart = 0, limbs = 0, deadLimbs = 0;
     stem.forEach((n, i) => { if (i) { greenM += tree.needles[i]! * (n.along - stem[i - 1]!.along); greenShoots += tree.needles[i]!; } });
     for (const b of branches) {
@@ -119,6 +124,11 @@ function branchMeasures(tree: GrownTree): Record<typeof BRANCH_MEASURES[number],
         const k = stem.findIndex(n => n.along >= b.along), from = stem[k - 1]!, to = stem[k]!, first = nodes[1]!;
         const along = [0, 1, 2].reduce((s, c) => s + (to.p[c]! - from.p[c]!) * (first.p[c]! - nodes[0]!.p[c]!), 0);
         leave.push(Math.acos(Math.max(-1, Math.min(1, along / (to.along - from.along) / first.along))) * 180 / Math.PI);
+        if (tree.age - nodes[0]!.year >= OLD_LIMB_YEARS) {
+            const out = nodes.find(n => n.along - nodes[0]!.along >= LIMB_BASE_M) ?? nodes[nodes.length - 1]!, d = [0, 1, 2].map(c => out.p[c]! - nodes[0]!.p[c]!);
+            const run = Math.hypot(d[0]!, d[1]!, d[2]!);
+            if (run > 0) old.push(Math.acos(Math.max(-1, Math.min(1, d[2]! / run))) * 180 / Math.PI);
+        }
         limbM = Math.max(limbM, 2 * nodes[0]!.radiusM);
         forkPart = Math.max(forkPart, nodes[0]!.radiusM / radiusAt(stem, b.along));
     }
@@ -131,6 +141,9 @@ function branchMeasures(tree: GrownTree): Record<typeof BRANCH_MEASURES[number],
         shootsM, greenM,
         /** The median angle between a living first-order branch and the stem at birth. */
         leaveDeg: leave.length ? quantile(leave, 0.5) : 0,
+        /** The median angle from straight up of the living first-order branches at least 20 years old, read over their
+         *  first metre (the whole branch if it is shorter). NaN when there are none. */
+        oldLimbDeg: old.length ? quantile(old, 0.5) : NaN,
         /** The living crown: the mean of its widths along the two compass axes, and the quadratic mean of its widest
          *  radius in each of eight directions from the stem's foot (P15). */
         crownWideM: (high[0]! - low[0]! + high[1]! - low[1]!) / 2,

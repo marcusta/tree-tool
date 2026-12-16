@@ -8,13 +8,14 @@ import { MECHANISMS, type Mechanism } from './inputs';
 import { canopies, openSide, type LightNumbers } from './light';
 import type { GrowthSettings } from './profile';
 import { stream, treeInputs, type TreeSettings } from './settings';
+import { sagYear, type SagNumbers } from './sag';
 import { breakWood, crownNode, fallDead, settleDead, type SheddingNumbers, type Stub } from './shedding';
 import { BREAST_M, siteHeight } from './site';
 import { startStem, stemForm, stemYear, type StemNode, type StemNumbers } from './stem';
 import type { VigourNumbers } from './vigour';
 
 /** Raise it when the same settings no longer grow the same tree. Saved with every trial. */
-export const SIMULATOR_VERSION = 6;
+export const SIMULATOR_VERSION = 7;
 
 export interface GrownNode extends StemNode { radiusM: number }
 /** A side axis: its wood from where it begins to its tip, a node at the end of each year. */
@@ -71,7 +72,9 @@ function numbersOf<T>(inputs: Record<string, number>, mechanism: Mechanism): T {
 const BRANCHED: readonly Mechanism[] = ['shoots', 'buds', 'leaves', 'girth', 'light', 'vigour', 'shedding'];
 export const hasBranches = (growth: GrowthSettings): boolean => BRANCHED.every(m => growth.mechanisms.includes(m));
 /** The same species grown as a bare stem, whose girth follows its height. */
-export const withoutBranches = (growth: GrowthSettings): GrowthSettings => ({ ...growth, mechanisms: growth.mechanisms.filter(m => !BRANCHED.includes(m)) });
+export const withoutBranches = (growth: GrowthSettings): GrowthSettings => ({ ...growth, mechanisms: growth.mechanisms.filter(m => !BRANCHED.includes(m) && m !== 'sag') });
+/** The same species with wood that does not bend. */
+export const withoutSag = (growth: GrowthSettings): GrowthSettings => ({ ...growth, mechanisms: growth.mechanisms.filter(m => m !== 'sag') });
 
 /** An axis' radius at a distance along it, straight between its nodes. */
 export function radiusAt(nodes: readonly GrownNode[], alongM: number): number {
@@ -91,9 +94,12 @@ export function startTree(growth: GrowthSettings, tree: TreeSettings): TreeGrowt
     const height = siteHeight(tree.site), weather = stream(tree.weather ?? tree.seed, 'weather'), chance = stream(tree.seed, 'leader');
     const stem = startStem(), some = BRANCHED.filter(m => growth.mechanisms.includes(m));
     if (some.length && !hasBranches(growth)) throw Error(`The profile has ${some.join(', ')} on. Branches need ${BRANCHED.join(', ')} together.`);
+    const sags = growth.mechanisms.includes('sag');
+    if (sags && !some.length) throw Error(`The profile has sag on without branches. Sag needs ${BRANCHED.join(', ')}.`);
     const branches = some.length ? startBranches(stem.nodes, tree.seed) : undefined, girth = numbersOf<GirthNumbers>(inputs, 'girth');
     const own: BranchNumbers = { shoots: numbersOf<ShootNumbers>(inputs, 'shoots'), buds: numbersOf<BudNumbers>(inputs, 'buds'), whorlRange: growth.inputs['buds.perWhorl']?.range ?? [0, 100] };
     const leaves = numbersOf<LeafNumbers>(inputs, 'leaves'), light = numbersOf<LightNumbers>(inputs, 'light'), vigour = numbersOf<VigourNumbers>(inputs, 'vigour'), shedding = numbersOf<SheddingNumbers>(inputs, 'shedding');
+    const sag = sags ? numbersOf<SagNumbers>(inputs, 'sag') : undefined;
     let age = 0, bestM = 0, trunkM = new Float64Array(1);
     /** The stem's radii after a year, from all the axes' sums: wood never gets thinner. */
     const thicken = (axes: readonly Axis[], sums: readonly Float64Array[]): void => {
@@ -129,6 +135,7 @@ export function startTree(growth: GrowthSettings, tree: TreeSettings): TreeGrowt
                 thicken(axes, wood);
             }
             branches.stubs = branches.stubs.filter(s => s.reachM > radiusAt(stem.nodes.map((n, i) => ({ ...n, radiusM: trunkM[i]! })), s.along));
+            if (sag) sagYear(branches, sag, leaves, radii(), own.shoots.setDeg, age);
         },
         now() {
             const tip = stem.nodes[stem.nodes.length - 1]!, form = stemForm(numbers, tip.along), radii = branches && forkRadii(branches.axes, girth, numbers.tipM);

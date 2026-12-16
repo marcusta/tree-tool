@@ -24,10 +24,9 @@ const MEASURE: Record<string, (s: Summary) => number | undefined> = {
     liveCrownRatio: s => s.measures.liveCrownRatio,
     limbPart: s => s.measures.limbs ? s.measures.limbPart : undefined,
     lowLimbPart: s => s.measures.lowLimbPart || undefined,
+    oldLimbDeg: s => s.measures.oldLimbDeg,
     sapwoodPart: s => s.measures.sapwoodPart,
 };
-/** Targets that nothing measures yet. */
-const LATER: Record<string, string> = { oldLimbDeg: 'limbs do not sag until part 5' };
 
 export interface Row {
     target: string; context: StandName; age: number; range?: Target['range']; approved?: string; trees: number;
@@ -67,7 +66,7 @@ export function report(p: Profile, grown: Partial<Record<StandName, Done[]>>, se
             for (const target of new Set([...Object.keys(p.targets), ...Object.keys(MEASURE)])) {
                 const t = p.targets[target]?.find(x => x.context === context && (!x.dbhCm || dbhCm >= x.dbhCm[0] && dbhCm < x.dbhCm[1])), base = { target, context, age, ...(t ? { range: t.range } : {}), ...(t?.approved ? { approved: t.approved } : {}) };
                 const get = MEASURE[target];
-                if (!get) { out.rows.push({ ...base, trees: 0, verdict: 'not measured', why: LATER[target] ?? 'check has no measure of this name' }); continue; }
+                if (!get) { out.rows.push({ ...base, trees: 0, verdict: 'not measured', why: 'check has no measure of this name' }); continue; }
                 const xs = at.flatMap((s, k) => { const x = get(s); return x === undefined || !Number.isFinite(x) ? [] : [{ x, seed: seeds[k]! }]; }).sort((m, n) => m.x - n.x);
                 // trees without the thing measured are a result, not a pass
                 if (!xs.length) { out.rows.push({ ...base, trees: 0, verdict: 'not measured', why: 'no tree has it' }); continue; }

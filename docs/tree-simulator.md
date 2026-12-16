@@ -78,9 +78,9 @@ to the section of the report it follows.
 | Light | a grid of shadow, light per bud, neighbours as shadow | The self-organising loop | built, `simulator/light.ts`; neighbours are an even canopy, not trees |
 | Vigour | the year's growth divided between the branches | The self-organising loop; Apical dominance and apical control | built, `simulator/vigour.ts`: the split at each whorl, rivalry between neighbouring limbs, and side shoots that rise when the leader slows |
 | Shedding | a shoot with too little light stops, and a limb sheds the parts that cost more than they bring in, the outermost first. Dead wood stays some years, leaves a stub and is grown over | Branch autonomy; Dead branches | built, `simulator/shedding.ts` |
-| Foliage | live needle cohorts, one-sided area and mass per shoot | How much leaf, and where; Needle cohorts | needle years and area per shoot, `simulator/branches.ts`; no mass |
+| Foliage | live needle cohorts, one-sided area and mass per shoot | How much leaf, and where; Needle cohorts | needle years and area per shoot, `simulator/branches.ts`; fresh mass per area for the load, `sag.needleKgM2` |
 | Girth | the radius that the shoots above need, lost branches included | Radii come from a tip-to-base pipe pass | built, `simulator/girth.ts`; a lost branch leaves its part as a scar, and the stem is at most its taper above breast height |
-| Sag | bending under the carried load, young wood turns back towards its set angle | Set-point angles plus sag | by age in `whorled.ts`, by load in `grownCrown` |
+| Sag | bending under the carried load, young wood turns back towards its set angle | Set-point angles plus sag | built, `simulator/sag.ts`; the stem does not bend |
 | Damage | a broken top or limb in a given year | Wind, snow and damage | built, `simulator/shedding.ts` |
 | New trunks in the crown | a dormant bud or a limb starts to grow as a tree of its own (reiteration) | Reiteration | missing |
 
@@ -128,14 +128,19 @@ to the section of the report it follows.
    most the report's reduced Kozak taper (E) drawn through the sum at breast height, and never thinner than the thickest
    limb at or above the place. The pine's exponents are fitted to Laasasenaho's volume function (E), since no Nordic
    taper coefficients are available. Use the sums alone until the tree reaches breast height.
-6. **Sag.** Sum the moments of attached wood and foliage about each joint. Compute elastic bending from the unloaded
-   shape. Applying the same load twice must not double the bend. Only the correction towards the set angle changes
-   the resting shape of young wood. Store the loaded positions for next year's light grid.
+6. **Sag.** Sum the moments of the wood and needles that each shoot carries, about both ends of the shoot. Each living
+   side shoot bends by the moment it gained this year, θ = creep · ΔM · ℓ / (E · π r⁴ / 4), on this year's radius. Then
+   the wood holds the moment of the shape it has bent to. The same load twice bends once, a load that falls lets the
+   shoot spring back, and a limb does not spring back because its own bend has brought its load closer. A shoot never
+   bends past straight down or up. Shoots younger than `sag.rightYears` on a growing axis turn `sag.rightPart` of the way
+   back to the axis' set angle. Dead wood keeps its shape and moves with the wood it hangs on. The ground is level at the
+   stem's foot: a shoot whose end would pass below its own radius turns up until it rests there, and the ground carries
+   all that lies beyond a node resting on it. Next year's light grid reads the bent positions.
 
 One-sided needle area is `leaves.areaPerM` for each metre of shoot with needles, plus `leaves.areaPerShoot` for each
 shoot (E), independently of sprites. Short shoots hold their needles closer. No
 source for it has been found. Since the area does not come from sapwood, the sapwood check below is independent.
-Part 5 needs fresh mass per unit area for the load.
+Sag reads the needles' fresh mass per square metre of that area, `sag.needleKgM2` (E).
 
 ## Species are configuration
 
@@ -297,12 +302,18 @@ triangles per tree, including wood, collars and cards. For comparison, `pine/ful
 What `reduce` decides:
 
 1. **Girth.** A drawn limb keeps the girth it has in the whole tree when the twigs on it are not drawn.
-2. **Which wood is drawn.** Remove the thinnest branches first. Keep every retained branch's ancestors.
-   Finer levels keep all branches in coarser levels with the same attachment points.
-3. **Where the cards sit.** Group nearby shoots on the same supporting branch. Place the base of each card on its
+2. **Which wood is drawn.** A branch's reach is how far from its foot the needles it and its descendants carry
+   stand; a dead branch counts with half its wood's length. A level draws every branch whose reach is longer than the
+   level's reach, and the level's reach is the shortest one whose wood fits the budget left after the cards. Every
+   drawn branch's ancestors are drawn. A longer reach draws a subset, so finer levels keep all branches in coarser
+   levels with the same attachment points. Choosing by girth instead drew thick bare limbs and left the needles on
+   thin wood a metre or more from anything drawn.
+3. **Line.** A grown branch has a node every 4 to 10 cm. Before meshing, each drawn line keeps only the nodes needed to
+   stay within 2 cm of the grown one, with no span longer than 0.8 m.
+4. **Where the cards sit.** Group nearby shoots on the same supporting branch. Place the base of each card on its
    support and aim it towards the group's centre. If a level omits the support, regroup on a retained ancestor or
    keep the support at that level and every finer level. Do not bridge a gap between unrelated branches.
-4. **How many cards.** Each sprite states its real size and the one-sided leaf area it represents at that size.
+5. **How many cards.** Each sprite states its real size and the one-sided leaf area it represents at that size.
    Scaling both dimensions by a factor of two represents four times the area. Sum the scaled areas across cards.
    At coarser levels keep fewer cards and scale them to represent the same total. A bare tree needs no cards.
 
@@ -485,7 +496,8 @@ Norway spruce follows, then oak. Each gets its own list of parts, with the mecha
 approve when the pine is finished.
 
 Save baselines only for measures the part can produce. Revisit stem girth after part 3 and crown measures after
-part 5, when sag changes light. The example recipe cannot become a regression check until part 5.
+part 5, when sag changes light. With sag the example recipe hits 1 of trial seeds 1 to 100, so it cannot yet become a
+regression check.
 
 ### What happens to the present code
 
