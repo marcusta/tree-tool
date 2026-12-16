@@ -675,6 +675,63 @@
           "flare": {"rootExposure":0.25}
         }
       }
+    },
+    "park-oak": {
+      "leafTint": [0.56, 0.63, 0.42],
+      "leafSheen": 0,
+      "leafOneNormal": true,
+      "barkLook": {"tint": [0.54, 0.5, 0.34], "ao": 1, "stemOcclusion": 0.65},
+      "name": "Park oak",
+      "comment": "The park broadleaf's wood with single oak leaves on shoots instead of leaf cards (materials.leafShoot, lods[n].leafCount), as the three.js park scene draws it. The pictures are in tree-tool-models/models/park-oak: six leaf scans in three columns and two rows (ambientCG LeafSet016, CC0, or the oak leaves cut by scripts/textures/park-oak.ts) and the park broadleaf's bark. LOD0 is a close-up level of about 1.3 million triangles.",
+      "lods": [
+        {"trunk":96,"limb":48,"side":12,"twig":5,"cards":1,"cardScale":1,"cardRows":1,"cardCols":1,"segStep":1,"curveShare":0.95,"smooth":3,"sideMinM":0,"collarMinM":0.024,"shoulder":1,"smallFoot":1.5,"collarBark":1,"collarWide":1.65,"seam":1,"barkBlend":1,"leafCount":9,"leafGrid":3,"leafStem":4},
+        {"trunk":20,"limb":8,"side":3,"twig":3,"cards":1,"cardScale":1,"cardRows":1,"cardCols":1,"segStep":2,"curveShare":0.95,"smooth":1,"sideMinM":0,"collarMinM":0.024,"shoulder":1,"smallFoot":1.5,"collarBark":1,"seam":0.6,"barkBlend":1,"leafCount":9,"leafGrid":2},
+        {"trunk":12,"limb":6,"side":3,"twig":0,"cards":0.3,"cardScale":1.6,"cardRows":1,"cardCols":1,"segStep":3,"curveShare":0.94,"sideMinM":0.9,"leafCount":5,"leafGrid":2},
+        {"trunk":7,"limb":4,"side":0,"twig":0,"cards":0.12,"cardScale":2.3,"cardRows":1,"cardCols":1,"segStep":5,"sideMinM":0,"leafCount":3,"leafGrid":2}
+      ],
+      "materials": {
+        "bark": "Park Oak Bark",
+        "leaves": "Park Oak Leaves",
+        "barkTileM": 1.25,
+        "sprites": [
+          {"id":"leaf-1","rect":[0.0,0.5,0.3333,1.0],"base":[0.1747,0.545],"weight":1},
+          {"id":"leaf-2","rect":[0.3333,0.5,0.6667,1.0],"base":[0.4677,0.5755],"weight":1},
+          {"id":"leaf-3","rect":[0.6667,0.5,1.0,1.0],"base":[0.7827,0.576],"weight":1},
+          {"id":"leaf-4","rect":[0.0,0.0,0.3333,0.5],"base":[0.203,0.057],"weight":1},
+          {"id":"leaf-5","rect":[0.3333,0.0,0.6667,0.5],"base":[0.5363,0.066],"weight":1},
+          {"id":"leaf-6","rect":[0.6667,0.0,1.0,0.5],"base":[0.8053,0.0565],"weight":1}
+        ],
+        "leafShoot": {"lengthM":0.31,"leaves":9,"firstM":0.04,"stepM":0.033,"turn":2.4,"turnJitter":0.45,"leafM":[0.125,0.195],"rise":[-0.25,1.1],"tilt":0.6,"width":0.34,"arch":0.105,"edge":0.09,"shadeMin":0.57,"ownNormal":0.5,"stemR":[0.0008,0.003]}
+      },
+      "unity": {"bark": {"from": "M_Pine_trunk_03"}, "leaves": {"from": "M_Pine_leaves"}},
+      "web": {},
+      "defaults": {
+        "bark": {"size": 0.8, "variation": 0.18, "normalScale": 2, "parallax": 0.012},
+        "heightM": 13, "trunkRadiusM": 0.42, "crownBase": 0.22, "crownRadiusM": 5.1, "wobbleM": 0.15, "stemEndsAt": 0.259,
+        "flare": {"count":5,"amount":0.5,"heightM":0.45,"sinkM":0.25,"rough":1,"irregular":0.07,"rootReach":1.25,"rootExposure":0.8,"fluting":0.30},
+        "stemPath": [[0,0,0],[0.004,-0.003,0.5],[-0.006,0.004,1]], "guideWanderM": 0.12, "guideSpread": 1, "guideReachM": 2.6, "boughWeld": 3,
+        "sides": {"startAt":0.2,"spacingMinM":0.4,"spacingMaxM":0.9,"perNode":[1,1,2],"angleMinDeg":30,"angleMaxDeg":70,"lengthMin":0.25,"lengthMax":0.42,"upDown":0.7,"crooked":0.35,"droop":0.04},
+        "twigs": {"perM":5.5,"angleMinDeg":25,"angleMaxDeg":80,"lengthMinM":0.4,"lengthMaxM":1.1},
+        "needles": {"limbTip":1,"sideTip":2,"twigTip":4,"twigMid":4,"sizeM":0.39,"upward":0.2,"scatter":0.8,"innerShade":0,"cup":0.12,"alongPerM":0,"spread":0.35,"nod":0.8,"sprayDeg":70,"sprayDrop":0.35,"skyShade":0.7,"woodShade":0.72},
+        "boughGuides": [
+          {"parent":-1,"at":0.77,"radius":0.8,"foliageFrom":0.5,"colliderTo":0.35,"points":[[0.05,0.02,0.379],[0.14,0.07,0.479],[0.24,0.11,0.599],[0.31,0.13,0.729]]},
+          {"parent":-1,"at":0.92,"radius":0.78,"foliageFrom":0.5,"colliderTo":0.35,"points":[[-0.05,0.04,0.379],[-0.13,0.11,0.479],[-0.21,0.18,0.599],[-0.26,0.24,0.719]]},
+          {"parent":-1,"at":1,"radius":0.75,"foliageFrom":0.5,"colliderTo":0.35,"points":[[0,-0.05,0.389],[-0.02,-0.15,0.499],[0.01,-0.24,0.619],[0,-0.3,0.739]]},
+          {"parent":0,"at":0.55,"radius":0.6,"foliageFrom":0.5,"points":[[0.46,0,0.599],[0.62,-0.12,0.679]]},
+          {"parent":1,"at":0.6,"radius":0.6,"foliageFrom":0.5,"points":[[-0.42,0.1,0.599],[-0.6,0.04,0.679]]},
+          {"parent":2,"at":0.55,"radius":0.6,"foliageFrom":0.5,"points":[[0.16,-0.42,0.609],[0.28,-0.58,0.699]]},
+          {"parent":0,"at":0.75,"radius":0.6,"foliageFrom":0.5,"points":[[0.3,0.3,0.699],[0.22,0.38,0.839]]},
+          {"parent":2,"at":0.8,"radius":0.6,"foliageFrom":0.5,"points":[[-0.14,-0.34,0.739],[-0.18,-0.26,0.879]]},
+          {"parent":-1,"at":0.86,"radius":0.48,"foliageFrom":0.6,"points":[[-0.12,-0.12,0.339],[-0.34,-0.27,0.419],[-0.53,-0.39,0.469],[-0.72,-0.42,0.519]]}
+        ],
+        "grown": {"attractors":3900,"base":0.179,"middle":0.479,"hollow":0.5,"reachM":2.2,"killM":0.4,"stepM":0.22,"up":0.1,"crooked":0.12,"leaveDeg":55,"tipLift":1,"bendRadiusM":1.2,"budM":0.9,"tipRadiusM":0.005,"pipe":2.3,"taperPerM":0.006,"sag":0.05,"sagMaxDeg":20,"loadSupport":0.15,"sideRadiusM":0.035,"twigRadiusM":0.011,"leafRadiusM":0.024,"leafTwigM":0.22,"clusterTips":40,"clumps":70,"clumpM":1.1}
+      },
+      "presets": {
+        "park": {
+          "foot": {"lobes":5,"heightDbh":1,"amount":0.72,"toe":0.46,"swell":0.14,"ribs":0.14,"variation":0.85},
+          "flare": {"rootExposure":0.25}
+        }
+      }
     }
   }
 }

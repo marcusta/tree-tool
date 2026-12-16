@@ -62,6 +62,35 @@ export interface TreeMaterials {
     atlasAspect?: number;
     /** Include each card's attachment point for the CTI wind vertex layout. */
     cti?: boolean;
+    /** Leaf shoots: at a level with leafCount set, each card is drawn as one shoot of single leaves instead of one
+     *  picture of a spray, each leaf one sprite of the atlas (a leaf picked by weight). Unset = cards as pictures. */
+    leafShoot?: TreeLeafShoot;
+}
+
+/** One leaf shoot, in the shoot's own metres: y runs along the shoot from its foot (the card's point), x and z across.
+ *  A card of length len draws the shoot scaled by len x cardScale / lengthM. A leaf's stem sits at its sprite's base. */
+export interface TreeLeafShoot {
+    lengthM: number;
+    /** Leaves on a whole shoot; the first sits firstM up the shoot, the next ones stepM apart. */
+    leaves: number; firstM: number; stepM: number;
+    /** Each leaf turns this far (radians) round the shoot from the one below, plus or minus turnJitter. */
+    turn: number; turnJitter: number;
+    /** A leaf's length in metres, from min to max. */
+    leafM: [number, number];
+    /** How far a leaf rises along the shoot per metre it reaches out, from min to max. */
+    rise: [number, number];
+    /** How far a leaf's width tilts along the shoot, plus or minus, per metre across. */
+    tilt: number;
+    /** A leaf's half width over its length: the atlas cell's width over its height, halved. */
+    width: number;
+    /** The leaf folded along its middle rib: the rib's arch and the edges' lift, in parts of its length. */
+    arch: number; edge: number;
+    /** Each leaf's brightness, from min to 1 (the vertex shade): leaves of one shoot are not all alike. */
+    shadeMin: number;
+    /** How much of a leaf's own normal it is lit with (0 = the crown's rounded light alone, as a card is). */
+    ownNormal: number;
+    /** A leaf shoot's own stem at a level with leafStem set: radius at its tip and at its foot, in metres. */
+    stemR: [number, number];
 }
 
 export interface TreeParams {
@@ -513,6 +542,13 @@ export interface TreeLodSpec {
      *  bunches thin out; 1 = that order alone, between 0 and 1 a mix with the random order. The same number of
      *  cards is kept. */
     thinEven?: number;
+    /** With materials.leafShoot: the leaves drawn on each card's shoot (all of them when above the shoot's own
+     *  count; fewer are spread along it). 0 or unset = the card is one picture, as before. */
+    leafCount?: number;
+    /** With leafCount: points along and across one leaf, 3 = folded along its rib (8 triangles), 2 = flat (2). */
+    leafGrid?: number;
+    /** With leafCount: sides of each shoot's own stem (in the bark), 0 or unset = none. */
+    leafStem?: number;
 }
 
 export const DEFAULT_LODS: TreeLodSpec[] = [
@@ -2981,11 +3017,100 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     const firstLeaf = mb.mesh.positions.length / 3;
     const sky = skyShade > 0 ? skyExposure(sk) : null, skyAt: number[] = [];
     const evenKept = (lod.thinEven ?? 0) > 0 && lod.cards < 1 ? thinEvenly(sk, lod.cards, lod.thinEven!) : null;
+    // lit like one rounded crown, never from below
+    const softNormal = (c: Card, n: V3, p: V3): V3 => {
+        let soft = c.roundK !== undefined
+            ? unit(add(add(add(mul(n, 0.3), mul(unit(sub(p, sk.centre)), 0.55 * (1 - c.roundK))), mul(unit(sub(p, c.round!)), 0.9 * c.roundK)), mul(UP, mix(0.45, 0.25, c.roundK))))
+            : unit(add(add(mul(n, 0.3), mul(unit(sub(p, c.round ?? sk.centre)), c.round ? 0.9 : 0.55)), mul(UP, c.round ? 0.25 : 0.45)));
+        if (c.upLit) soft = unit(add(mul(soft, 1 - c.upLit), mul(UP, c.upLit)));
+        if (c.shade) {   // inside the crown the leaves face the ground: lit by little
+            const k = c.shade * Math.max(0, 1 - Math.hypot(p[0] - sk.centre[0], p[1] - sk.centre[1]) / sk.crownR);
+            soft = unit(add(mul(soft, 1 - k), mul(UP, -k)));
+        }
+        return soft;
+    };
+    const shoot = lod.leafCount && materials.leafShoot ? materials.leafShoot : null;
+    const leafPicks = sprites.map((sp, i) => ({ i, w: sp.dry ? 0 : sp.weight })).filter(x => x.w > 0);
+    const leafWeight = leafPicks.reduce((t, x) => t + x.w, 0);
+    const dim: number[] = [];   // with shoot: each leaf vertex's brightness, from firstLeaf on
+    /** One card as a leaf shoot (materials.leafShoot): its leaves round the card's axis, each turned by the golden
+     *  angle from the one below, and at leafStem a thin stem in the bark. The card's own numbers seed it, so every
+     *  level draws the same leaves on the cards it keeps. */
+    function emitShoot(c: Card, ci: number, sh: TreeLeafShoot): void {
+        const rng = new TreeRng(((ci + 1) * 2654435761) ^ Math.floor(c.keep * 4294967296));
+        const a = unit(c.a), e1 = unit(cross(a, Math.abs(a[2]) < 0.9 ? UP : [1, 0, 0])), e2 = cross(e1, a);
+        const roll = rng.uniform(0, 2 * Math.PI), cr = Math.cos(roll), sr = Math.sin(roll);
+        const x = add(mul(e1, cr), mul(e2, -sr)), z = add(mul(e1, sr), mul(e2, cr));   // x, a, z: right-handed
+        const s = c.len * lod.cardScale / sh.lengthM;
+        const world = (q: V3): V3 => add(c.p, mul(add(add(mul(x, q[0]), mul(a, q[1])), mul(z, q[2])), s));
+        const skyOf = (y: number): number => mix(sky![2 * ci]!, sky![2 * ci + 1]!, Math.max(0, Math.min(1, y / sh.lengthM)));
+        const g = Math.max(2, Math.min(3, Math.round(lod.leafGrid ?? 3))), drawn = Math.min(sh.leaves, Math.max(1, Math.round(lod.leafCount!)));
+        for (let k = 0; k < drawn; k++) {
+            const li = drawn === sh.leaves ? k : Math.round(drawn === 1 ? (sh.leaves - 1) / 2 : k * (sh.leaves - 1) / (drawn - 1));
+            const ang = li * sh.turn + rng.uniform(-sh.turnJitter, sh.turnJitter);
+            const len = rng.uniform(sh.leafM[0], sh.leafM[1]);
+            const along = mul(unit([Math.cos(ang), rng.uniform(sh.rise[0], sh.rise[1]), Math.sin(ang)]), len);
+            const side = mul(unit([-Math.sin(ang), rng.uniform(-sh.tilt, sh.tilt), Math.cos(ang)]), len * sh.width);
+            let pick = rng.next() * leafWeight, si = leafPicks[leafPicks.length - 1]!.i;
+            for (const lp of leafPicks) { if ((pick -= lp.w) < 0) { si = lp.i; break; } }
+            const sp = sprites[si]!, [u0, v0, u1, v1] = sp.rect;
+            // within the cell: u from its left, v from its top (the leaf's tip at the top, its stem low down)
+            const stemU = (sp.base[0] - u0) / (u1 - u0), stemV = (v1 - sp.base[1]) / (v1 - v0);
+            const bright = mix(sh.shadeMin, 1, rng.next());
+            const base: V3 = [0, sh.firstM + li * sh.stepM, 0];
+            const pts: V3[][] = [], uvs: [number, number][][] = [];
+            for (let r = 0; r < g; r++) {
+                const rr = r * 2 / (g - 1), row: V3[] = [], rowUv: [number, number][] = [];
+                for (let q = 0; q < g; q++) {
+                    const cc = -1 + q * 2 / (g - 1), u = 0.5 + cc * 0.48, v = 0.98 - rr * 0.48;
+                    const pt = add(add(base, mul(along, stemV - v)), mul(side, 2 * (u - stemU)));
+                    pt[1] += len * ((rr === 1 ? sh.arch : 0) - (0.98 - stemV) * sh.arch / 0.48 + (Math.abs(cc) - Math.abs(stemU - 0.5) / 0.48) * sh.edge);
+                    row.push(pt); rowUv.push([u0 + u * (u1 - u0), v1 - v * (v1 - v0)]);
+                }
+                pts.push(row); uvs.push(rowUv);
+            }
+            // the leaf's own normal at each point: the sum of its quads' normals
+            const own: V3[][] = pts.map(row => row.map((): V3 => [0, 0, 0]));
+            for (let r = 0; r < g - 1; r++) for (let q = 0; q < g - 1; q++) {
+                const f = cross(sub(pts[r]![q + 1]!, pts[r]![q]!), sub(pts[r + 1]![q]!, pts[r]![q]!));
+                for (const [dr, dq] of [[0, 0], [0, 1], [1, 0], [1, 1]] as const) own[r + dr]![q + dq] = add(own[r + dr]![q + dq]!, f);
+            }
+            const ids = pts.map((row, r) => row.map((pt, q) => {
+                const p = world(pt), t = Math.max(0, Math.min(1, pt[1] / sh.lengthM));
+                let n = unit(add(add(mul(x, own[r]![q]![0]), mul(a, own[r]![q]![1])), mul(z, own[r]![q]![2])));
+                const soft = softNormal(c, n, p);
+                if (dot(n, soft) < 0) n = mul(n, -1);
+                if (sky) skyAt.push(skyOf(pt[1]));
+                dim.push(bright);
+                return mb.vert(p, unit(mix3(soft, n, sh.ownNormal)), uvs[r]![q]![0], uvs[r]![q]![1], 0.28 * t, 0, 0, [t, c.sway, c.phase]);
+            }));
+            for (let r = 0; r < g - 1; r++) for (let q = 0; q < g - 1; q++) mb.quad(ids[r]![q]!, ids[r]![q + 1]!, ids[r + 1]![q + 1]!, ids[r + 1]![q]!, mb.mesh.leaves);
+        }
+        const sides = Math.round(lod.leafStem ?? 0);
+        if (sides < 3) return;
+        const rings: number[][] = [];
+        for (const y of [0, sh.lengthM]) {
+            const r0 = y === 0 ? sh.stemR[1] : sh.stemR[0], t = y / sh.lengthM;
+            rings.push(Array.from({ length: sides + 1 }, (_, q) => {
+                const th = 2 * Math.PI * q / sides, out: V3 = [Math.cos(th), 0, Math.sin(th)];
+                const n = unit(add(mul(x, out[0]), mul(z, out[2])));
+                if (sky) skyAt.push(skyOf(y));
+                dim.push(1);
+                return mb.vert(world([out[0] * r0, y, out[2] * r0]), n, q / sides * 0.1, t * sh.lengthM * s, 0.28 * t, 0, 0, [t, c.sway, c.phase]);
+            }));
+        }
+        for (let q = 0; q < sides; q++) mb.quad(rings[0]![q]!, rings[0]![q + 1]!, rings[1]![q + 1]!, rings[1]![q]!, mb.mesh.bark);
+    }
     for (let ci = 0; ci < sk.cards.length; ci++) {
         const c = sk.cards[ci]!;
         if (evenKept ? !evenKept[ci] : c.keep >= lod.cards) continue;
         const leavesFrom = mb.mesh.leaves.length;
         mb.mesh.cardPivots?.push(c.p);
+        if (shoot) {
+            emitShoot(c, ci, shoot);
+            if (spans) { spans.cards[2 * ci] = leavesFrom; spans.cards[2 * ci + 1] = mb.mesh.leaves.length; }
+            continue;
+        }
         const sp = sprites[c.sprite]!;
         const [u0, v0, u1, v1] = sp.rect, [ub, vb] = sp.base;
         const size = c.len * lod.cardScale / (v1 - v0) * (sp.along ? -1 : 1);
@@ -3018,15 +3143,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
                     p = add(p, mul([Math.cos(leanAz), Math.sin(leanAz), 0], lean * c.len * t * t));
                     p = add(p, mul(c.w, 0.05 * c.len * Math.sin(phase + t * 5) * t));
                 }
-                // lit like one rounded crown, never from below
-                let soft = c.roundK !== undefined
-                    ? unit(add(add(add(mul(n, 0.3), mul(unit(sub(p, sk.centre)), 0.55 * (1 - c.roundK))), mul(unit(sub(p, c.round!)), 0.9 * c.roundK)), mul(UP, mix(0.45, 0.25, c.roundK))))
-                    : unit(add(add(mul(n, 0.3), mul(unit(sub(p, c.round ?? sk.centre)), c.round ? 0.9 : 0.55)), mul(UP, c.round ? 0.25 : 0.45)));
-                if (c.upLit) soft = unit(add(mul(soft, 1 - c.upLit), mul(UP, c.upLit)));
-                if (c.shade) {   // inside the crown the leaves face the ground: lit by little
-                    const k = c.shade * Math.max(0, 1 - Math.hypot(p[0] - sk.centre[0], p[1] - sk.centre[1]) / sk.crownR);
-                    soft = unit(add(mul(soft, 1 - k), mul(UP, -k)));
-                }
+                const soft = softNormal(c, n, p);
                 if (sky) skyAt.push(mix(sky[2 * ci]!, sky[2 * ci + 1]!, Math.min(1, t)));
                 return mb.vert(p, soft, u, v, 0.28 * t, 0, 0, [t, c.sway, c.phase]);
             }));
@@ -3041,6 +3158,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     if (sky) for (let i = 0; i < skyAt.length; i++) light[firstLeaf + i] = mix(light[firstLeaf + i]!, skyAt[i]!, skyShade);
     if (shadeFloor > 0) for (let i = firstLeaf; i < light.length; i++) light[i] = liftShade(light[i]!, shadeFloor);
     if (woodShade > 0 && sk.cards.length) woodSkyShade(sk, mb.mesh, light, firstLeaf, woodShade);
+    for (let i = 0; i < dim.length; i++) light[firstLeaf + i] = light[firstLeaf + i]! * dim[i]!;
     for (const group of seamGroups) if (group.length > 1) weldSeams(mb.mesh, light, group, lod.seam!, mb.lead);
     mb.mesh.shade = light;
     if (mb.lead) {

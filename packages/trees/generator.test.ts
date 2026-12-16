@@ -473,3 +473,42 @@ test('the young pine\'s stem: 6.5 to 8.5 m, 20 to 25 cm at breast height, a foot
         expect(triangles(m) - triangles(far.lods[0]!)).toBeLessThan(2000);
     }
 });
+
+test('leaf shoots: one shoot of leaves per card, the same leaves on the cards every level keeps', () => {
+    const sp = species('park-oak'), params = presetParams('park-oak', 'park');
+    params.heightM = 6;
+    const light = presetLods(sp, 'park')![1]!;
+    const lods = [
+        { ...light, leafGrid: 3, leafStem: 4 },
+        { ...light, leafGrid: 2 },
+        { ...light, leafGrid: 2, leafCount: 3 },
+        { ...light, leafGrid: 3 },
+        { ...light, leafGrid: 2, cards: 0.3 },
+    ];
+    const tree = generateTree(params, sp.materials, 5, lods);
+    const leafTris = tree.lods.map(m => m.leaves.length / 3), cards = tree.counts.cards;
+    expect(cards).toBeGreaterThan(50);
+    expect(leafTris[0]).toBe(cards * 9 * 8);   // nine folded leaves of 3 x 3 vertices
+    expect(leafTris[1]).toBe(cards * 9 * 2);   // nine flat quads
+    expect(leafTris[2]).toBe(cards * 3 * 2);
+    expect(leafTris[4]).toBeLessThan(leafTris[1]! * 0.45);
+    // the stems are bark: four sides a card, two triangles each (LOD0 has its own wood, so later levels are compared)
+    const stemmed = generateTree(params, sp.materials, 5, [lods[1]!, { ...lods[3]!, leafStem: 4 }]);
+    expect(stemmed.lods[1]!.bark.length / 3 - tree.lods[3]!.bark.length / 3).toBe(cards * 4 * 2);
+    // the reduced level's leaves are leaves of the full one: every corner of it is a corner there
+    const corners = (m: TreeMesh) => new Set(m.leaves.map(i => vertex(m, i).map(v => v.toFixed(5)).join()));
+    const all = corners(tree.lods[1]!);
+    expect([...corners(tree.lods[4]!)].every(c => all.has(c))).toBe(true);
+    // a leaf is opaque at its stem and its alpha says how far along the shoot it sits
+    const a = tree.lods[1]!.alpha;
+    expect(Math.min(...a)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...a)).toBeLessThanOrEqual(0.28 + 1e-9);
+});
+
+test('a species without leaf shoots builds the cards it always did', () => {
+    const sp = species('park-broadleaf'), params = presetParams('park-broadleaf', 'park');
+    const lod = presetLods(sp, 'park')![2]!;
+    const m = generateTree(params, sp.materials, 1, [lod]).lods[0]!;
+    const shooted = generateTree(params, sp.materials, 1, [{ ...lod, leafCount: 9 }]).lods[0]!;
+    expect(shooted.positions).toEqual(m.positions);   // leafCount alone does nothing without materials.leafShoot
+});
