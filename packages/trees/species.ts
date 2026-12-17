@@ -33,6 +33,11 @@ export interface TreeSpecies {
     atlas?: string;
     /** A tileable bark image authored in atlas/, in place of a pack texture. */
     barkAtlas?: string;
+    /** The leaf pictures the web editor, the tree lab app and scripts/engine.ts draw this species with:
+     *  atlas/<leafPictures>.png and its -normal, -rough, -ao and -trans maps (leafPictureFiles). Unset: the species
+     *  folder in tree-tool-models (models/<id>/<id>.png), whose check then refuses leaf pictures for this species.
+     *  The .unitypackage's leaves (unity, atlas) are separate. */
+    leafPictures?: string;
     /** The leaves' colour in the engine export (Godot, Unity 6): multiplies the leaf pictures. Default 1, 1, 1: the pictures as they are. */
     leafTint?: [number, number, number];
     /** How much of the engine shaders' own sheen the leaves keep (1 = all, 0 = matte). The cards are lit with the crown's
@@ -80,6 +85,14 @@ export function species(id: string): TreeSpecies {
     const found = SPECIES[id];
     if (!found) throw Error(`No tree species '${id}' (${Object.keys(SPECIES).join(', ')})`);
     return found;
+}
+
+/** The leaf pictures by role, as paths under packages/trees/atlas/ (species.leafPictures), or null when the species
+ *  takes them from its folder in tree-tool-models. ao and trans are optional: whoever reads them checks they exist. */
+export function leafPictureFiles(id: string): { leaf: string; leafNormal: string; leafRough: string; leafAo: string; leafTrans: string } | null {
+    const base = SPECIES[id]?.leafPictures;
+    if (!base) return null;
+    return { leaf: `${base}.png`, leafNormal: `${base}-normal.png`, leafRough: `${base}-rough.png`, leafAo: `${base}-ao.png`, leafTrans: `${base}-trans.png` };
 }
 
 /** A crown drawn from guides was drawn at the crown base it is read with: a crownBase set later is measured from

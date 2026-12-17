@@ -39,7 +39,7 @@ import builderText from '../unity/Editor/TreeToolBuilder.cs' with { type: 'text'
 import windText from '../unity/Runtime/TreeToolWind.cs' with { type: 'text' };
 import { checkRecipe, controlList, makeTree, packTree, recipeValues, useEngineText, type LinkTree, type Recipe } from '../lab-link/tree';
 import { setsFor, useLabSets, viewList } from '../lab-link/link';
-import { species } from '../../packages/trees/species';
+import { leafPictureFiles, species } from '../../packages/trees/species';
 import { presetParams } from '../../packages/trees/species';
 import { treeFbx, type ShaderChannels } from '../../packages/trees/export/fbx';
 import type { TreeMesh } from '../../packages/trees/generator';
@@ -159,12 +159,23 @@ function missingTilingBarks(): string[] {
 const REQUIRED = { leaf: '.png', leafNormal: '-normal.png', leafRough: '-rough.png', bark: '-bark.jpg', barkNormal: '-bark-normal.jpg', barkRough: '-bark-rough.png' };
 const OPTIONAL = { leafAo: '-ao.png', leafTrans: '-trans.png', barkAo: '-bark-ao.jpg', barkHeight: '-bark-height.png' };
 
+/** The drawn pictures in the repo (packages/trees/atlas), or `atlas` beside the program. */
+function atlasDir(): string {
+    return isTreegen(process.execPath) ? path.join(path.dirname(process.execPath), 'atlas') : path.resolve(import.meta.dir, '../../packages/trees/atlas');
+}
+
+/** Where a picture of a species is, by role: the leaves from atlasDir() when species.json gives leafPictures (never
+ *  from the models folder then), everything else from the species folder (`dir`, default modelsDir()/<id>). */
+function pictureFile(speciesId: string, key: string, tail: string, dir = path.join(modelsDir(), speciesId)): string {
+    const leaf = key.startsWith('leaf') ? leafPictureFiles(speciesId) : null;
+    return (leaf ? path.join(atlasDir(), leaf[key as keyof typeof leaf]) : path.join(dir, speciesId + tail)).replace(/\\/g, '/');
+}
+
 /** The pictures a species needs (bark and leaves: REQUIRED) that are not where this program looks for them, by full
  *  path; none missing: the species can be drawn. Read from the files each time, so a species whose pictures come in
  *  (scripts/textures/intake.ts, then the build copies them beside the program) is drawn without a change here. */
 function missingPictures(speciesId: string): string[] {
-    const dir = path.join(modelsDir(), speciesId);
-    return Object.values(REQUIRED).map(tail => path.join(dir, speciesId + tail).replace(/\\/g, '/')).filter(f => !existsSync(f));
+    return Object.entries(REQUIRED).map(([key, tail]) => pictureFile(speciesId, key, tail)).filter(f => !existsSync(f));
 }
 
 /** A species that cannot be drawn here stops a request with what is missing and where it was looked for. */
@@ -182,15 +193,15 @@ function requireDrawable(speciesId: string) {
  *  the request with their names; nothing falls back to the species' own bark. */
 function pictures(speciesId: string, barkSet = '', presetDir?: string): Record<keyof typeof REQUIRED, string> & Partial<Record<keyof typeof OPTIONAL, string>> {
     requireDrawable(speciesId);
-    const dir = presetDir ?? path.join(modelsDir(), speciesId), out: Record<string, string> = {};
+    const dir0 = presetDir ?? path.join(modelsDir(), speciesId), out: Record<string, string> = {};
     const tailOf = (key: string, tail: string) => barkSet && key.startsWith('bark') ? tail.replace('-bark', `-bark-${barkSet}`) : tail;
     const missing: string[] = [];
     for (const [key, tail] of Object.entries({ ...REQUIRED, ...OPTIONAL })) {
-        const file = path.join(dir, speciesId + tailOf(key, tail));
-        if (existsSync(file)) out[key] = file.replace(/\\/g, '/');
+        const file = pictureFile(speciesId, key, tailOf(key, tail), dir0);
+        if (existsSync(file)) out[key] = file;
         else if (key in REQUIRED) missing.push(path.basename(file));
     }
-    if (missing.length) throw Error(`The preset's bark set '${barkSet}' of ${speciesId} has no ${missing.join(', ')} in ${dir.replace(/\\/g, '/')}.`);
+    if (missing.length) throw Error(`The preset's bark set '${barkSet}' of ${speciesId} has no ${missing.join(', ')} in ${dir0.replace(/\\/g, '/')}.`);
     return out as ReturnType<typeof pictures>;
 }
 
@@ -198,9 +209,9 @@ function pictures(speciesId: string, barkSet = '', presetDir?: string): Record<k
 function materialConfig(tree: LinkTree) {
     const sp = species(tree.recipe.species);
     const params = presetParams(tree.recipe.species, tree.recipe.preset);
+    // the leaves from species.json's leafPictures (pictureFile); pine/grown takes its bark from atlas/pine-grown too
     const grown = tree.recipe.species === 'pine' && tree.recipe.preset === 'grown';
-    const atlas = isTreegen(process.execPath) ? path.join(path.dirname(process.execPath), 'atlas') : path.resolve(import.meta.dir, '../../packages/trees/atlas');
-    const f = pictures(tree.recipe.species, params.bark.set, grown ? path.join(atlas, 'pine-grown') : undefined);
+    const f = pictures(tree.recipe.species, params.bark.set, grown ? path.join(atlasDir(), 'pine-grown') : undefined);
     for (const [key, v] of Object.entries(tree.recipe.set)) { const keys = key.split('.'), last = keys.pop()!; (keys.reduce<any>((o, k) => o[k], params))[last] = v; }
     const { normalScale, parallax } = params.bark;
     // the species' lower and upper bark, when the preset draws with the trunk picture and the models folder holds the set
@@ -216,7 +227,7 @@ function materialConfig(tree: LinkTree) {
         name: tree.name, heightM: tree.heightM, trunkRadiusM: tree.trunkRadiusM, lodEndM: tree.lodEndM,
         leaves: { albedo: f.leaf, normal: f.leafNormal, rough: f.leafRough, ao: f.leafAo ?? '', trans: f.leafTrans ?? '',
             ...(sp.leafTint ? { tint: sp.leafTint } : {}), sheen: sp.leafSheen ?? -1, backFaceView: -1, crownShade: -1,
-            skyReflection: (sp as { leafSkyReflection?: number }).leafSkyReflection ?? -1, oneNormal: sp.leafOneNormal ?? false },
+            skyReflection: (sp as { leafSkyReflection?: number }).leafSkyReflection ?? -1, worldFaceView: tree.recipe.species === 'park-oak' ? 1 : 0, oneNormal: sp.leafOneNormal ?? false },
         bark: { albedo: f.bark, normal: f.barkNormal, rough: f.barkRough, ao: f.barkAo ?? '', height: f.barkHeight ?? '',
             look: { ...sp.barkLook, normalScale, parallax, overrideRelief: true }, ...(lower ? { lower } : {}), ...(upper ? { upper } : {}) },
     };

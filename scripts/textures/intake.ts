@@ -26,6 +26,7 @@ import { previewSprite, RULES, type SprayAtlas, type SprayRules, sprayAtlas, wri
 import { standInLeaf } from './standin';
 import { shootEnd, TUFTS, tuftAtlas, type TuftRules } from './tuft';
 import { installBarkSet, installLab, readBarkSet, trunkPicture, trunkProof } from './install';
+import { leafPictureFiles } from '../../packages/trees/species';
 
 interface Args {
     _: string[];
@@ -386,6 +387,8 @@ const dryParts = (sprites?: { rect: number[]; dry?: boolean }[]): number[][] => 
 function install(a: Args): void {
     const id = a._[1];
     if (a.flags['bark-set']) return installSet(a);
+    const own = id ? leafPictureFiles(id) : null;
+    if (own) throw new Error(`${id}'s leaves are packages/trees/atlas/${own.leaf} (species.json leafPictures)${id === 'pine' ? ', built by scripts/textures/grown-pine.ts' : ''}: install writes no leaves for it into the models folder. Bark: install ${id} --bark-set <name>.`);
     if (!id || !a.flags.atlas || !a.flags.bark || !a.flags.out) throw new Error('install <species id> --atlas <atlas folder> --bark <bark set> --out <models folder> [--trunk <across>x<up> [--bark-upper <bark set>]]');
     const lower = readBarkSet(resolve(a.flags.bark));
     // the gate: an atlas off the species' colour target is not installed; a species without a target is, with a warning

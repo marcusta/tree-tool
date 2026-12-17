@@ -3,6 +3,7 @@
   "species": {
     "pine": {
       "name": "Scots pine",
+      "leafPictures": "pine-grown/pine",
       "materials": {
         "bark": "M_Pine_trunk_03",
         "leaves": "M_Pine_leaves",

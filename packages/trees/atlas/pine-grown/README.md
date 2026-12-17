@@ -1,6 +1,7 @@
 # Pine grown
 
-TreeLab uses these pictures for the simulated Scots pine. Marcus Andersson made the
+Every Scots pine preset draws its needles with these pictures (species.json `leafPictures`): the web editor,
+the tree lab app and scripts/engine.ts. pine/grown also takes its bark from here. Marcus Andersson made the
 source images with Google Gemini and released them under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 See the [pine model and source prompts](https://github.com/marcusta/tree-tool-models/blob/d657def/models/pine/pine.json).
 

@@ -62,7 +62,9 @@ On a fresh clone, Mac or Windows, when Marcus asks for the lab app ("bygg treela
      (Windows); then a new shell.
    - **packages**: `bun install` in the repo.
    - **pictures**: clone `https://github.com/marcusta/tree-tool-models` beside this repo (`../tree-tool-models`); its
-     `models/pine` and `models/park-broadleaf` are the species' pictures the lab draws with.
+     `models/<species>/` folders hold the bark, and the leaves of species without `leafPictures`. The Scots pine's
+     needles are `packages/trees/atlas/pine-grown/pine*` (species.json `leafPictures`), for every pine preset and in
+     every way out: the web editor, the lab app and `scripts/engine.ts`. `models/pine` holds no needles.
    - **Unity**: Unity Hub first (macOS: `brew install --cask unity-hub`, or https://unity.com/download). Marcus signs in
      and activates a licence in the Hub himself: ask him, never enter his account. Then the Unity CLI (macOS:
      `brew install --cask unity-cli`; Unity Hub 4 no longer installs editors from the command line) and the install

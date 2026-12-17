@@ -10,6 +10,7 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { checkModel, imageSize, indexEntry, MODEL_LICENSES, MODEL_LIMITS, type ModelIndex } from '../packages/trees/models';
+import { leafPictureFiles } from '../packages/trees/species';
 
 const [command, dir, ...rest] = process.argv.slice(2);
 if ((command !== 'check' && command !== 'index') || !dir) {
@@ -19,8 +20,11 @@ if ((command !== 'check' && command !== 'index') || !dir) {
 const out = rest.indexOf('--out') >= 0 ? rest[rest.indexOf('--out') + 1] : undefined;
 if (command === 'index' && !out) { console.error('index needs --out <file>'); process.exit(2); }
 
-/** The pictures a species must have to be drawn (as scripts/lab-app/treegen.ts asks for them). */
-const SPECIES_REQUIRED = (id: string) => [`${id}.png`, `${id}-normal.png`, `${id}-rough.png`, `${id}-bark.jpg`, `${id}-bark-normal.jpg`, `${id}-bark-rough.png`];
+/** The leaf pictures of a species folder. */
+const SPECIES_LEAVES = (id: string) => [`${id}.png`, `${id}-normal.png`, `${id}-rough.png`, `${id}-ao.png`, `${id}-trans.png`];
+/** The pictures a species must have to be drawn (as scripts/lab-app/treegen.ts asks for them). A species whose
+ *  species.json gives leafPictures takes its leaves from tree-tool's packages/trees/atlas: its folder has bark only. */
+const SPECIES_REQUIRED = (id: string) => [...(leafPictureFiles(id) ? [] : SPECIES_LEAVES(id).slice(0, 3)), `${id}-bark.jpg`, `${id}-bark-normal.jpg`, `${id}-bark-rough.png`];
 const SPECIES_PX = 4096;
 /** A licence as written ('CC0 1.0', 'CC0-1.0') as the id MODEL_LICENSES uses. */
 const licenceId = (l: unknown) => typeof l === 'string' ? l.trim().replace(/\s+/g, '-') : '';
@@ -35,6 +39,8 @@ function checkSpecies(id: string, files: Record<string, Uint8Array>): string[] {
     if (!(licenceId(meta.license) in MODEL_LICENSES)) errors.push(`${id}.json: license is ${JSON.stringify(meta.license ?? null)}, not one of ${allowed}`);
     for (const [set, s] of Object.entries(meta.barkSets ?? {})) if (!(licenceId(s?.license) in MODEL_LICENSES)) errors.push(`${id}.json: bark set ${set}'s license is ${JSON.stringify(s?.license ?? null)}, not one of ${allowed}`);
     for (const f of SPECIES_REQUIRED(id)) if (!files[f]) errors.push(`${f} is missing`);
+    const atlas = leafPictureFiles(id);
+    if (atlas) for (const f of SPECIES_LEAVES(id)) if (files[f]) errors.push(`${f}: ${id}'s leaves are tree-tool's packages/trees/atlas/${atlas.leaf.replace(/\.png$/, '')}* (species.json leafPictures); remove it`);
     for (const [name, bytes] of Object.entries(files)) {
         if (!name.startsWith(id)) { errors.push(`${name}: a species folder holds only its own ${id}* files`); continue; }
         if (bytes.length > MODEL_LIMITS.fileBytes) errors.push(`${name}: ${(bytes.length / 1048576).toFixed(1)} MB, at most ${MODEL_LIMITS.fileBytes / 1048576}`);

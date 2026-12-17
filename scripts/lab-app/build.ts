@@ -36,6 +36,7 @@
 // `build`, its panel, and treegen's own command say when a build is behind).
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { leafPictureFiles, SPECIES } from '../../packages/trees/species';
 import { canBuild, defaultProject, hostTarget, isMac, isWindows, lacksRosetta, playerIn, playerName, projectUnity, repo, TREEGEN, unityBuildTarget, unityCliHint, unityEditor, unityInstallCommand, unityModuleCommand, type Target } from './platform';
 
 const args = process.argv.slice(2);
@@ -151,7 +152,10 @@ function beside(dir: string) {
     }
     writeFileSync(path.join(dir, 'treegen.json'), stampText);
     let n = 0, gone = 0;
-    // The grown pine has its own needle counts. Keep its atlas separate from the library pine.
+    // the leaves of species with leafPictures (species.json): treegen reads them from atlas/ beside it
+    for (const id of Object.keys(SPECIES)) for (const file of Object.values(leafPictureFiles(id) ?? {}))
+        if (existsSync(path.join(repo, 'packages/trees/atlas', file))) cpSync(path.join(repo, 'packages/trees/atlas', file), path.join(dir, 'atlas', file));
+    // pine/grown's bark (pine-bark-lower*) lies beside the pine's needles
     cpSync(path.join(repo, 'packages/trees/atlas/pine-grown'), path.join(dir, 'atlas/pine-grown'), { recursive: true });
     const lib = pictureFiles(models), here = pictureFiles(path.join(dir, 'models'));
     for (const [species, files] of lib) for (const f of files) {

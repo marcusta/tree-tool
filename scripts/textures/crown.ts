@@ -8,6 +8,7 @@
 
 import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { leafPictureFiles } from '../../packages/trees/species';
 import { playerIn, playerProgram } from '../lab-app/platform';
 import { type CheckReport, crownChecks } from './check';
 import { type CrownColours, crownColours, type FoliageColour, minus, type RGB } from './colour';
@@ -76,6 +77,10 @@ export function labProgram(app: string): string {
 export async function crownInLab(run: CrownRun): Promise<CrownResult> {
     const port = run.port ?? 5199;
     const base = `http://127.0.0.1:${port}`;
+    // a species with leafPictures (species.json) is drawn with the atlas beside the player, which this check does not
+    // paint black: its second render would show the same crown
+    const own = leafPictureFiles(run.species);
+    if (own) throw new Error(`${run.species}'s leaves are packages/trees/atlas/${own.leaf} (species.json leafPictures), not the models folder's: the crown check cannot paint them black yet`);
     const from = join(run.models, run.species);
     const atlasFile = join(from, `${run.species}.png`);
     if (!existsSync(atlasFile)) throw new Error(`no installed atlas ${atlasFile}`);

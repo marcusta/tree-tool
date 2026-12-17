@@ -64,7 +64,7 @@ import path from 'node:path';
 import { DEFAULT_LODS, generateTreeParts, triangles, type TreeLodSpec, type TreeMesh, type V3 } from '../packages/trees/generator';
 import { cutMesh, jointSummary, meshCardGaps, meshJoints, selectPart, subtree, treeMeasures, treeParts, type MeshJoint } from '../packages/trees/parts';
 import { TREE_CONTROL_GROUPS, writeParam } from '../packages/trees/controls';
-import { presetLods, presetParams, species } from '../packages/trees/species';
+import { leafPictureFiles, presetLods, presetParams, species } from '../packages/trees/species';
 import { treeGlb } from '../packages/trees/export/gltf';
 import { treeFbx, type ShaderChannels } from '../packages/trees/export/fbx';
 import { godotFiles, LOD_END } from './engine-godot';
@@ -93,7 +93,7 @@ for (let i = 0; i < levels.length; i++) {
     const raw = value(`lod${i}`);
     let over: Partial<TreeLodSpec>;
     try { over = JSON.parse(raw ?? ''); } catch { throw Error(`--lod${i} must be a JSON object of TreeLodSpec fields, not ${raw}`); }
-    const known = Object.keys(DEFAULT_LODS[0]!).concat('cardCols', 'smooth', 'twigKeep', 'thinEven', 'collarMinM', 'shoulder', 'smallFoot', 'collarBark', 'seam', 'barkBlend', 'leafCount', 'leafGrid', 'leafStem');
+    const known = Object.keys(DEFAULT_LODS[0]!).concat('cardCols', 'budget', 'smooth', 'twigKeep', 'thinEven', 'collarMinM', 'shoulder', 'smallFoot', 'collarBark', 'seam', 'barkBlend', 'leafCount', 'leafGrid', 'leafStem');
     for (const [k, v] of Object.entries(over)) if (!known.includes(k) || typeof v !== 'number') throw Error(`--lod${i}: ${k} is not a numeric TreeLodSpec field`);
     levels[i] = { ...levels[i]!, ...over };
     lodOverrides[`LOD${i}`] = over;
@@ -174,7 +174,7 @@ const unitFlag = (flag: string, max = 1): number | undefined => {
     if (!raw?.trim() || !(Number(raw) >= 0 && Number(raw) <= max)) throw Error(`--${flag} must be between 0 and ${max}`);
     return Number(raw);
 };
-const underLift = unitFlag('leaf-under-lift'), safeView = unitFlag('leaf-safe-view', 0.9), worldFaceView = unitFlag('leaf-world-face-view'), skyReflectionFlag = unitFlag('leaf-sky-reflection'), barkCrownShade = unitFlag('bark-crown-shade');
+const underLift = unitFlag('leaf-under-lift'), safeView = unitFlag('leaf-safe-view', 0.9), worldFaceView = unitFlag('leaf-world-face-view') ?? (speciesId === 'park-oak' ? 1 : undefined), skyReflectionFlag = unitFlag('leaf-sky-reflection'), barkCrownShade = unitFlag('bark-crown-shade');
 const { normalScale, parallax } = params.bark;
 const barkLook = { ...sp.barkLook, normalScale, parallax };
 if (args.includes('--bark-stem-occlusion')) {
@@ -323,8 +323,14 @@ const required = {
 const optional = { leafAo: `${speciesId}-ao.png`, leafTrans: `${speciesId}-trans.png`, barkAo: `${bk}-ao.jpg`, barkHeight: `${bk}-height.png` };
 mkdirSync(path.join(outDir, 'textures'), { recursive: true });
 const files: Partial<Record<keyof typeof required | keyof typeof optional, string>> & typeof required = { ...required };
+// the leaves from species.json's leafPictures (packages/trees/atlas), never from the textures folder then
+const leafAtlas = leafPictureFiles(speciesId), ATLAS = path.join(import.meta.dir, '../packages/trees/atlas');
+const fromAtlas = new Map<string, string>(leafAtlas ? [[required.leaf, leafAtlas.leaf], [required.leafNormal, leafAtlas.leafNormal],
+    [required.leafRough, leafAtlas.leafRough], [optional.leafAo, leafAtlas.leafAo], [optional.leafTrans, leafAtlas.leafTrans]] : []);
+/** A picture's full path: a leaf with leafPictures under ATLAS, anything else in the textures folder. */
+const source = (f: string) => fromAtlas.has(f) ? path.join(ATLAS, fromAtlas.get(f)!) : path.join(texDir, f);
 for (const [key, f] of Object.entries({ ...required, ...optional })) {
-    const from = path.join(texDir, f);
+    const from = source(f);
     if (!existsSync(from)) {
         if (key in required) throw Error(`No ${from}${barkSet && key.startsWith('bark') ? ` (the preset's bark set '${barkSet}': ${bk}.jpg, -normal.jpg, -rough.png)` : ''}`);
         continue;
@@ -374,7 +380,7 @@ writeFileSync(path.join(treeDir, `${name}.fbx`), fbx);
 const place = (f: string | undefined, packed: boolean) => {
     if (!f) return undefined;
     const rel = packed ? `textures/source~/${f}` : `textures/${f}`;
-    copyFileSync(path.join(texDir, f), path.join(treeDir, rel));
+    copyFileSync(source(f), path.join(treeDir, rel));
     return rel;
 };
 // the species' lower and upper bark (species.json), when the preset draws with the trunk picture and the set is there
