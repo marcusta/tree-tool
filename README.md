@@ -16,6 +16,19 @@ own picture in any texture slot, and it goes into the package. You can also load
 - **Tree**: species, preset, seed, level of detail, and the grouped sliders. The page's address always holds
   the tree (`#species=pine&preset=windswept&seed=7&limbs.windBias=0.6`), so **Copy link** shares it: the same
   settings build the same tree everywhere.
+- **Compare → A/B** freezes the tree as A, and the sliders keep editing B. **Two views** draws A and B side
+  by side with one camera, so orbit, zoom, pan and fly move both. **One view** puts them on one ground. The
+  chips above the view (leaves, wind, ground, scale, LOD) act on both trees. The camera buttons give the whole
+  tree, the bark at 1.2 m, a view up from inside the crown, and 5, 15 and 30 m. The tray lists each tree's
+  measures, counts and triangles per LOD, and every setting that differs. **Swap A and B** trades them,
+  **Make B the reference** freezes B as the new A. The comparison survives a reload, and **Copy link**
+  shares it: A sits in the address as `a.species`, `a.preset`, `a.seed` and `a.<slider>`, the view as `ab=split`
+  or `ab=scene`, `ab.shot` and the names as `ab.la` and `ab.lb`. A from a link or a reload uses the species'
+  own pictures; pictures picked in the Look tab follow A only within the session.
+  `bun scripts/ab.ts pine/young --seed 7 --b heightM=9 --label-b Taller --shot bark` prints such a link (`--a`,
+  `--a-tree`, `--a-seed` and the `--b` forms set one tree). In the page, `await window.__tree.compare({ a, b,
+  labelA, labelB, shot, layout })` starts a comparison and resolves with its link once both trees are built;
+  `window.__tree.ab` returns both settings, the measures and the differences.
 - **Bark** adjusts the typical pattern size (`bark.size`, a multiplier of `materials.barkTileM`) and local
   variation (`bark.variation`). The generator fits whole repeats around each stem and keeps the wrap closed.
   These two controls require a tiling bark texture. For engine exports, **Relief** (`bark.normalScale`) changes
@@ -89,6 +102,7 @@ bun run dev          # the app at http://localhost:5190
 bun run build        # app/dist, ready to deploy
 bun run test         # the generator's and the model check's tests
 bun run typecheck
+bun scripts/ab.ts pine/young --seed 7 --b heightM=9   # an A/B comparison link
 bun run package -- pine/full --out out --seed 1
 bun run package -- catalogue --assets <Unity project with the packs>/Assets
 bun scripts/models.ts check ../tree-tool-models/models

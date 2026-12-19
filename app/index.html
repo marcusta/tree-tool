@@ -3,112 +3,379 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tree tool</title>
-    <meta name="description" content="Procedural trees as Unity packages, built in your browser.">
-    <style>
-        *, *::before, *::after { box-sizing: border-box; }
-        html, body { margin: 0; height: 100%; }
-        body { display: flex; font: 13px/1.4 system-ui, sans-serif; color: #111; background: #f6f6f3; overflow: hidden; }
-        #view { flex: 1; position: relative; min-width: 0; background: #9fc4ea; }
-        #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-        #view-note { position: absolute; left: 8px; bottom: 6px; color: #234; font-size: 12px; text-shadow: 0 0 3px #fff; pointer-events: none; }
-        #panel { width: 400px; flex-shrink: 0; overflow-y: auto; padding: 10px 12px 40px; border-left: 1px solid #999; display: flex; flex-direction: column; gap: 8px; }
-        h1 { font-size: 15px; margin: 0; }
-        .intro { margin: 0; color: #444; }
-        details.box { background: #fff; border: 1px solid #bbb; border-radius: 4px; padding: 6px 10px; }
-        details.box > summary { font-weight: 600; cursor: pointer; }
-        details.group { border-top: 1px solid #e2e2e2; margin-top: 4px; padding-top: 2px; }
-        details.group > summary { cursor: pointer; color: #333; }
-        .row { display: flex; align-items: center; gap: 6px; margin: 3px 0; flex-wrap: wrap; }
-        .label { width: 92px; flex-shrink: 0; }
-        .value { width: 40px; text-align: right; font: 12px ui-monospace, monospace; }
-        input[type=range] { flex: 1; min-width: 90px; }
-        input[type=number] { width: 80px; }
-        input[type=text], input[type=url], textarea { flex: 1; min-width: 160px; }
-        textarea { height: 48px; }
-        button, select, input, textarea { font: inherit; }
-        button { padding: 2px 9px; background: #f2f2f2; border: 1px solid #555; border-radius: 3px; cursor: pointer; }
-        button:hover { background: #e2e2e2; }
-        button:disabled { opacity: .5; cursor: default; }
-        button.primary { background: #1f5f2f; color: #fff; border-color: #1f5f2f; }
-        button.primary:hover { background: #174a24; }
-        table { border-collapse: collapse; width: 100%; }
-        td, th { text-align: left; padding: 3px 4px 3px 0; vertical-align: top; border-top: 1px solid #e4e4e4; }
-        th { font-weight: 600; border-top: 0; padding-top: 6px; }
-        .prop { font: 11px ui-monospace, monospace; word-break: break-all; }
-        .slot-actions { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 2px; }
-        .slot-actions input[type=file] { width: 100%; font-size: 11px; }
-        .muted { color: #666; }
-        .need { color: #a33; }
-        .own { color: #1a6b2a; }
-        .error { color: #a33; }
-        pre { margin: 0; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
-        .stats { padding: 5px 7px; background: #f4f4f0; border: 1px solid #ccc; margin-top: 4px; }
-        .models { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
-        .model { display: flex; gap: 8px; align-items: center; text-align: left; padding: 4px; border: 1px solid #ccc; background: #fafafa; }
-        .model.current { border-color: #1f5f2f; background: #eef6ee; }
-        .model img, .model .thumb { width: 48px; height: 48px; object-fit: cover; flex-shrink: 0; background: #9fc4ea; border-radius: 2px; }
-        .model small { display: block; color: #555; }
-        ol.steps { margin: 4px 0; padding-left: 20px; }
-        ol.steps li { margin: 3px 0; }
-        @media (max-width: 760px) { body { flex-direction: column; overflow: auto; } #view { height: 55vh; flex: none; } #panel { width: auto; border-left: 0; overflow: visible; } }
-    </style>
+    <title>Tree lab</title>
+    <meta name="description" content="Procedural trees built in your browser: inspect, fit sizes, compare, and export Unity packages, GLB, FBX, and recipes.">
+    <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
-    <div id="view">
-        <canvas id="scene" data-testid="scene"></canvas>
-        <div id="view-note">Drag: turn · Shift-drag or right-drag: lift · Wheel: distance</div>
-    </div>
-    <div id="panel" data-testid="panel">
-        <h1>Tree tool</h1>
-        <p class="intro">A procedural tree as a Unity package, built in your browser. Nothing is uploaded.</p>
-
-        <details class="box" open data-testid="tree-section">
-            <summary>Tree</summary>
-            <div class="row"><span class="label">Species</span><select id="species" data-testid="species"></select></div>
-            <div class="row"><span class="label">Preset</span><select id="preset" data-testid="preset"></select></div>
-            <div class="row"><span class="label">Seed</span><input id="seed" data-testid="seed" type="number" min="1" step="1"><button id="another" type="button" title="Another tree of the same type">Another</button></div>
-            <div class="row"><span class="label">Detail</span><select id="lod"><option value="0">Near</option><option value="1">Mid</option><option value="2">Far</option></select></div>
-            <div id="sliders"></div>
-            <pre id="stats" class="stats" data-testid="stats"></pre>
-            <div class="row">
-                <button id="reset" type="button" title="Back to the preset as saved">Reset sliders</button>
-                <button id="copy-link" type="button" data-testid="copy-link" title="A link to this tree: whoever opens it gets the same tree">Copy link</button>
-                <span id="link-status" class="muted"></span>
+    <div id="app">
+        <header id="topbar">
+            <div class="brand">
+                <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 5.2 11h3.3L4 17.5h6.6V21.5h2.8v-4H20L15.5 11h3.3z"/></svg>
+                Tree lab
             </div>
-        </details>
+            <div class="picker" role="group" aria-label="Tree">
+                <select id="species" data-testid="species" aria-label="Species" title="Species"></select>
+                <span class="picker-sep" aria-hidden="true"></span>
+                <select id="preset" data-testid="preset" aria-label="Preset" title="Preset: a starting set of slider values"></select>
+            </div>
+            <div class="stepper" role="group" aria-label="Seed">
+                <button id="seed-prev" type="button" aria-label="Previous seed" title="Previous seed"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+                <label class="stepper-field" title="Seed: the same seed and sliders always give the same tree">
+                    <span class="stepper-label">Seed</span>
+                    <input id="seed" data-testid="seed" type="number" min="1" step="1" aria-label="Seed">
+                </label>
+                <button id="another" type="button" aria-label="Next seed" title="Next seed"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
+            </div>
+            <div class="tb-spacer"></div>
+            <span id="link-status" class="tb-note" aria-live="polite"></span>
+            <button id="reset" class="btn quiet" type="button" title="Reset sliders and asked sizes back to the preset">
+                <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5V8h3.5"/><path d="M3.4 7.6A5 5 0 1 1 4.6 11.5"/></svg>Reset to preset
+            </button>
+            <button id="copy-link" class="btn quiet" type="button" data-testid="copy-link" title="Copy a link to this exact tree">
+                <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.8 9.2a3 3 0 0 0 4.3 0l2-2a3 3 0 0 0-4.3-4.3l-.9.9"/><path d="M9.2 6.8a3 3 0 0 0-4.3 0l-2 2a3 3 0 0 0 4.3 4.3l.9-.9"/></svg>Copy link
+            </button>
+            <button id="open-export" class="btn primary" type="button" data-testid="open-export" title="Export .unitypackage, .glb, .fbx or recipe.json (Ctrl+S)">
+                <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7.5"/><path d="M4.8 7 8 10.2 11.2 7"/><path d="M3 13.2h10"/></svg>Export
+            </button>
+        </header>
 
-        <details class="box" open data-testid="models-section">
-            <summary>Shared models</summary>
-            <div id="model-current" class="row"></div>
-            <div id="models" class="models" data-testid="models"><span class="muted">loading...</span></div>
-        </details>
+        <div id="workspace">
+            <div id="view-col">
+                <div id="view">
+                    <canvas id="scene" data-testid="scene"></canvas>
+                    <div id="ab-overlay" hidden aria-hidden="true">
+                        <span class="ab-tag" id="ab-tag-a"></span>
+                        <span class="ab-divider"></span>
+                        <span class="ab-tag" id="ab-tag-b"></span>
+                    </div>
+                    <div id="view-progress" aria-hidden="true"><div class="view-progress-bar"></div></div>
+                    <div id="view-loader" class="ov-card" role="status" aria-live="polite" aria-hidden="true">
+                        <span class="loader-spinner" aria-hidden="true"></span>
+                        <span id="view-loader-text">Building tree…</span>
+                    </div>
 
-        <details class="box" data-testid="profile-section">
-            <summary>Shader and textures</summary>
-            <div class="row"><span class="label">Profile</span><span id="profile-label"></span></div>
-            <div class="row"><span class="label"></span><label class="muted">Your own shader: <input id="profile-file" type="file" accept=".json"></label></div>
-            <div id="slots"></div>
-        </details>
+                    <div id="show-bar" class="ov-card" role="group" aria-label="Show in the view">
+                        <span class="ov-label">Show</span>
+                        <button id="chip-leaves" class="toggle active" type="button" aria-pressed="true" title="Show or hide the foliage cards"><span class="box" aria-hidden="true"></span>Leaves</button>
+                        <button id="chip-wind" class="toggle active" type="button" aria-pressed="true" title="Wind sway"><span class="box" aria-hidden="true"></span>Wind</button>
+                        <button id="chip-scale" class="toggle" type="button" aria-pressed="false" title="1 m staff, 1.80 m figure, height and crown lines, DBH tape"><span class="box" aria-hidden="true"></span>Scale</button>
+                        <span class="ov-sep" aria-hidden="true"></span>
+                        <select id="grass-mode" class="ov-select" data-testid="grass-mode" aria-label="Ground and grass" title="Ground and 3D grass together, ground texture only, or grass blades only">
+                            <option value="both" selected>Ground and grass</option>
+                            <option value="ground">Ground only</option>
+                            <option value="grass">Grass only</option>
+                        </select>
+                        <select id="lod" class="ov-select" data-testid="lod" aria-label="Level of detail" title="Pick the LOD by distance, or force one">
+                            <option value="-1">Auto LOD</option>
+                            <option value="0">LOD 0</option>
+                            <option value="1">LOD 1</option>
+                            <option value="2">LOD 2</option>
+                        </select>
+                    </div>
 
-        <details class="box" open>
-            <summary>Unity package</summary>
-            <div class="row"><label><input id="prefab" type="checkbox" checked> Prefab with LODs and GSPro colliders</label></div>
-            <div class="row"><button id="build" class="primary" data-testid="build">Build package</button><span id="status" class="muted"></span></div>
-            <pre id="result" data-testid="result"></pre>
-        </details>
+                    <div id="view-actions" class="ov-card" role="group" aria-label="View actions">
+                        <button id="btn-compare" class="ov-btn" type="button" aria-pressed="false" title="Seeds side by side, a kept tree, needle densities">Compare</button>
+                        <button id="btn-frame" class="ov-btn" type="button" title="Frame the whole tree (F)">Frame</button>
+                        <button id="btn-keys" class="ov-btn" type="button" aria-pressed="false" title="Mouse and keyboard, and the size of the page's text">Shortcuts</button>
+                    </div>
 
-        <details class="box" data-testid="share-section">
-            <summary>Share this tree with everyone</summary>
-            <p class="muted" style="margin: 4px 0">Shared models live in <a id="models-repo" target="_blank" rel="noopener"></a> on GitHub and come in through a pull request. Your pictures must be your own, or CC0, CC BY or CC BY-SA. Never files from paid packs.</p>
-            <div class="row"><span class="label">Name</span><input id="share-name" type="text" data-testid="share-name" placeholder="Windswept coastal pine"></div>
-            <div class="row"><span class="label">Author</span><input id="share-author" type="text" data-testid="share-author"></div>
-            <div class="row"><span class="label">Licence</span><select id="share-license" data-testid="share-license"></select></div>
-            <div class="row"><span class="label">Source</span><input id="share-source" type="url" placeholder="https://... (where the pictures come from)"></div>
-            <div class="row"><span class="label">About</span><textarea id="share-description"></textarea></div>
-            <div class="row"><span class="label"></span><button id="share-check" type="button" data-testid="share-check">Check and prepare</button></div>
-            <div id="share-result" data-testid="share-result"></div>
-        </details>
+                    <div id="compass" class="ov-card" aria-label="Camera">
+                        <svg id="compass-svg" viewBox="0 0 82 82" aria-hidden="false">
+                            <circle class="compass-circle" cx="41" cy="41" r="30"></circle>
+                            <text class="compass-axis-lbl" x="41" y="80">F</text>
+                            <text class="compass-axis-lbl" x="41" y="8">B</text>
+                            <text class="compass-axis-lbl" x="78" y="44">R</text>
+                            <text class="compass-axis-lbl" x="4" y="44">L</text>
+                            <line id="compass-ray" class="compass-ray" x1="41" y1="41" x2="41" y2="71"></line>
+                            <circle class="compass-tree" cx="41" cy="41" r="4"></circle>
+                            <g id="compass-dots"></g>
+                            <circle id="compass-cam" class="compass-cam" cx="41" cy="71" r="4"></circle>
+                        </svg>
+                        <div class="compass-body">
+                            <div id="where-name">Front, level, 38 m</div>
+                            <div id="where-camera">Eye 9.0 m</div>
+                            <button id="btn-camera-menu" class="link-btn" type="button" aria-expanded="false" aria-controls="camera-menu">Camera views <span aria-hidden="true">▾</span></button>
+                        </div>
+                        <div id="camera-menu" class="popover" hidden>
+                            <div class="pop-section">
+                                <div class="pop-title">Height</div>
+                                <div class="seg" id="height-pills">
+                                    <button type="button" data-height="top">Top</button>
+                                    <button type="button" data-height="high">High</button>
+                                    <button type="button" data-height="level">Level</button>
+                                    <button type="button" data-height="low">Eye</button>
+                                </div>
+                            </div>
+                            <div class="pop-section">
+                                <div class="pop-title">Distance</div>
+                                <div class="seg" id="dist-pills">
+                                    <button type="button" data-dist="10">10</button>
+                                    <button type="button" data-dist="30">30</button>
+                                    <button type="button" data-dist="60">60</button>
+                                    <button type="button" data-dist="120">120</button>
+                                    <button type="button" data-dist="150">150</button>
+                                </div>
+                                <label class="num-field dist-edit"><input id="dist-input" type="number" min="2" max="400" step="1" aria-label="Camera distance in metres"><span class="unit">m</span></label>
+                            </div>
+                            <div class="pop-section">
+                                <div class="pop-title">Lab shots</div>
+                                <select id="lab-shot" aria-label="Lab camera shots">
+                                    <option value="">Pick a shot…</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="keys-sheet" class="sheet" hidden role="dialog" aria-labelledby="keys-title">
+                        <div class="sheet-head">
+                            <h3 id="keys-title">Shortcuts</h3>
+                            <button id="keys-close" class="icon-btn" type="button" aria-label="Close">×</button>
+                        </div>
+                        <div class="keys-grid">
+                            <span class="k">Left-drag</span><span class="d">Orbit round the tree</span>
+                            <span class="k">Middle-drag, <kbd>Shift</kbd> + left-drag</span><span class="d">Pan and lift the view</span>
+                            <span class="k">Wheel</span><span class="d">Zoom</span>
+                            <span class="k">Right-drag + <kbd>WASD</kbd> <kbd>QE</kbd></span><span class="d">Look round and fly (<kbd>Shift</kbd> 4× faster)</span>
+                            <span class="k">Right-drag + wheel</span><span class="d">Fly speed, 0.5 to 100 m/s</span>
+                            <span class="k"><kbd>WASD</kbd> <kbd>QE</kbd></span><span class="d">Fly at any time</span>
+                            <span class="k"><kbd>F</kbd></span><span class="d">Frame the tree, or both trees</span>
+                            <span class="k"><kbd>←</kbd> <kbd>→</kbd></span><span class="d">Turn 45°</span>
+                            <span class="k"><kbd>↑</kbd> <kbd>↓</kbd></span><span class="d">Step the camera height</span>
+                            <span class="k"><kbd>Ctrl</kbd> <kbd>S</kbd></span><span class="d">Export</span>
+                            <span class="k"><kbd>Esc</kbd></span><span class="d">Close menus, stop flying</span>
+                        </div>
+                        <div class="sheet-foot">
+                            <span class="muted">Text size</span>
+                            <div class="seg" id="ui-scale-row">
+                                <button type="button" data-scale="0.8">80%</button>
+                                <button type="button" data-scale="1">100%</button>
+                                <button type="button" data-scale="1.2">120%</button>
+                                <button type="button" data-scale="1.4">140%</button>
+                                <button type="button" data-scale="1.6">160%</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <section id="compare-tray" hidden aria-label="Compare">
+                    <div class="tray-head">
+                        <div class="seg tray-modes" role="tablist" aria-label="Compare mode">
+                            <button id="gallery-btn" type="button" role="tab" data-mode="seeds" title="Twelve seeds side by side">Seeds</button>
+                            <button id="tab-kept" type="button" role="tab" data-mode="kept" title="Freeze this tree as A and keep editing B">A/B</button>
+                            <button id="tab-needles" type="button" role="tab" data-mode="needles" hidden title="Five pine needle densities side by side">Needle density</button>
+                        </div>
+                        <div class="tray-tools" data-for="seeds">
+                            <span id="gallery-title">Seeds</span>
+                            <span id="gallery-status" class="muted"></span>
+                            <button id="gallery-earlier" class="btn small" type="button">Earlier 12</button>
+                            <button id="gallery-next" class="btn small" type="button">Next 12</button>
+                        </div>
+                        <div class="tb-spacer"></div>
+                        <button id="gallery-close" class="icon-btn" type="button" aria-label="Close compare">×</button>
+                    </div>
+                    <div class="tray-pane" data-pane="seeds" id="gallery">
+                        <div id="gallery-cells"></div>
+                    </div>
+                    <div class="tray-pane" data-pane="kept" id="ab-pane" hidden>
+                        <p class="tray-text" id="ab-intro">Freeze this tree as A, then change the sliders: B is the tree you edit. Both are drawn with the same camera.</p>
+                        <div class="tray-row ab-controls">
+                            <button id="chip-keep" class="btn" type="button" title="Freeze this tree as the reference A">Freeze as A</button>
+                            <div id="kept-card" hidden>
+                                <span id="kept-label"></span>
+                                <button id="btn-swap" class="btn small" type="button" title="A becomes the tree you edit, B the reference">Swap A and B</button>
+                                <button id="btn-drop" class="btn small" type="button" title="End the comparison">Drop A</button>
+                            </div>
+                            <div class="seg" id="ab-layout" role="group" aria-label="Layout" hidden>
+                                <button type="button" data-layout="split" title="Two equal views side by side">Two views</button>
+                                <button type="button" data-layout="scene" title="Both trees in one view">One view</button>
+                            </div>
+                            <div class="seg" id="ab-shots" role="group" aria-label="Camera" hidden></div>
+                            <button id="ab-copy" class="btn small" type="button" hidden title="Copy a link that opens this comparison">Copy link</button>
+                        </div>
+                        <div id="ab-body" hidden>
+                            <table id="ab-stats" class="ab-table" aria-label="Measures of A and B"></table>
+                            <div id="ab-diff-wrap">
+                                <table id="ab-diff" class="ab-table" aria-label="Settings that differ"></table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="tray-pane" data-pane="needles" hidden>
+                        <p class="tray-text">Five pines with the needle pictures from out/pine-compare, side by side in the view.</p>
+                        <div class="tray-row">
+                            <button id="chip-compare5" class="toggle" type="button" aria-pressed="false"><span class="box" aria-hidden="true"></span>Show five densities</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <aside id="panel" data-testid="panel">
+                <div class="tabs" role="tablist" aria-label="Panel">
+                    <button type="button" role="tab" data-tab="shape" aria-selected="true">Shape</button>
+                    <button type="button" role="tab" data-tab="look" aria-selected="false">Look</button>
+                    <button type="button" role="tab" data-tab="library" aria-selected="false">Library</button>
+                </div>
+
+                <div class="tab-pane" id="tab-shape" data-pane="shape">
+                    <div class="panel-tools">
+                        <div class="search-wrap">
+                            <svg class="search-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><line x1="10.4" y1="10.4" x2="14" y2="14"></line></svg>
+                            <input id="slider-search" type="search" placeholder="Find a slider" aria-label="Find a slider">
+                            <button id="slider-search-clear" class="icon-btn" type="button" hidden aria-label="Clear search">×</button>
+                        </div>
+                        <button id="changed-only" class="toggle" type="button" aria-pressed="false" title="Show only the sliders that differ from the preset"><span class="box" aria-hidden="true"></span>Changed only <span id="changed-count" class="count">0</span></button>
+                    </div>
+                    <div id="search-elsewhere" class="search-elsewhere" hidden></div>
+
+                    <section class="card" id="size-card" data-testid="size-section">
+                        <div class="card-head">
+                            <h2 class="card-title">Size</h2>
+                            <button id="size-clear-all" class="link-btn" type="button" hidden>Clear sizes</button>
+                        </div>
+                        <p class="card-note">Tree lab fits the sliders below to these sizes.</p>
+                        <div id="size-rows"></div>
+                        <div id="fit-summary" hidden></div>
+                    </section>
+
+                    <div id="sliders" class="accordion" data-testid="tree-section"></div>
+
+                    <div class="legend">
+                        <span><span class="dot changed"></span>Changed by you</span>
+                        <span><span class="dot fitted"></span>Fitted to size</span>
+                        <span class="muted">Click a name for what it does</span>
+                    </div>
+                </div>
+
+                <div class="tab-pane" id="tab-look" data-pane="look" hidden>
+                    <section class="card" id="bark-card">
+                        <div class="card-head">
+                            <h2 class="card-title">Bark</h2>
+                            <span id="bark-badge" class="badge" hidden></span>
+                            <button id="bark-reset" class="link-btn" type="button" hidden>Reset</button>
+                        </div>
+                        <div id="bark-rows"></div>
+                    </section>
+
+                    <section class="card" id="tex-hsl-group" data-testid="tex-hsl-section">
+                        <div class="card-head">
+                            <h2 class="card-title">Colour</h2>
+                            <span id="hsl-badge" class="badge" hidden></span>
+                            <button id="hsl-reset-all" class="link-btn" type="button" hidden title="Reset all colour adjustments">Reset</button>
+                        </div>
+                        <p class="card-note">Shifts the pictures' colour in this view only; exports keep the pictures as they are.</p>
+                        <div id="hsl-rows"></div>
+                    </section>
+
+                    <section class="card" id="textures-card" data-testid="profile-section">
+                        <div class="card-head">
+                            <h2 class="card-title">Textures</h2>
+                        </div>
+                        <p class="card-note">Shader profile: <span id="profile-label"></span></p>
+                        <div id="slots"></div>
+                        <div class="card-foot">
+                            <button id="profile-load" class="btn small" type="button">Load your own profile…</button>
+                            <input id="profile-file" type="file" accept=".json" hidden>
+                        </div>
+                    </section>
+                </div>
+
+                <div class="tab-pane" id="tab-library" data-pane="library" hidden>
+                    <section class="card" data-testid="models-section">
+                        <div class="card-head">
+                            <h2 class="card-title">Shared models</h2>
+                        </div>
+                        <div id="model-current"></div>
+                        <div id="models" class="models" data-testid="models"><span class="muted">Loading…</span></div>
+                    </section>
+
+                    <section class="card">
+                        <div class="card-head">
+                            <h2 class="card-title">Share this tree</h2>
+                        </div>
+                        <p class="card-note">Shared models live in <a id="models-repo" target="_blank" rel="noopener"></a> on GitHub and come in through a pull request.</p>
+                        <div class="card-foot">
+                            <button id="share-open" class="btn" type="button">Check and prepare…</button>
+                        </div>
+                    </section>
+                </div>
+            </aside>
+        </div>
+
+        <footer id="status-bar">
+            <div id="build-state" title="Latest build"><span class="dot"></span><span id="build-text">Starting…</span></div>
+            <span id="size-text" class="sb-item"></span>
+            <div id="lod-bars" aria-label="Triangles per LOD"></div>
+            <span id="budget-over" hidden></span>
+            <div class="tb-spacer"></div>
+            <button id="btn-details" class="btn small" type="button" aria-pressed="false">Budget and details</button>
+        </footer>
+
+        <div id="details-sheet" class="sheet" hidden role="dialog" aria-labelledby="details-title">
+            <div class="sheet-head">
+                <h3 id="details-title">Budget and details</h3>
+                <button id="details-close" class="icon-btn" type="button" aria-label="Close">×</button>
+            </div>
+            <label class="field-row" title="Triangle budget for LOD 0">
+                <span>LOD 0 budget</span>
+                <span class="num-field"><input id="budget-input" type="number" min="500" max="500000" step="500" value="15000"><span class="unit">triangles</span></span>
+            </label>
+            <pre id="stats" class="stats-box" data-testid="stats"></pre>
+        </div>
+
+        <div id="export-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="export-title">
+            <div class="modal-card">
+                <div class="modal-head">
+                    <h2 id="export-title">Export</h2>
+                    <button id="export-close" class="icon-btn" type="button" aria-label="Close">×</button>
+                </div>
+                <div id="export-tree-summary"></div>
+                <div class="export-grid">
+                    <div class="export-option main">
+                        <div>
+                            <div class="export-name">Unity package</div>
+                            <div class="muted">FBX, materials and textures for the shader profile under Look.</div>
+                            <label class="check"><input id="prefab" type="checkbox" checked> Prefab with LODs and GSPro colliders</label>
+                        </div>
+                        <button id="build" class="btn primary" type="button" data-testid="build">Build .unitypackage</button>
+                    </div>
+                    <div class="export-option">
+                        <div><div class="export-name">glTF</div><div class="muted">One mesh per LOD, for Godot, glTFast and Blender.</div></div>
+                        <button id="build-glb" class="btn" type="button" data-testid="build-glb">Export .glb</button>
+                    </div>
+                    <div class="export-option">
+                        <div><div class="export-name">FBX</div><div class="muted">One mesh per LOD and the stem samples for colliders.</div></div>
+                        <button id="build-fbx" class="btn" type="button" data-testid="build-fbx">Export .fbx</button>
+                    </div>
+                    <div class="export-option">
+                        <div><div class="export-name">Recipe</div><div class="muted">Species, preset, seed and changes as JSON.</div></div>
+                        <button id="build-recipe" class="btn" type="button" data-testid="build-recipe">Download recipe.json</button>
+                    </div>
+                </div>
+                <div id="status" class="export-status"></div>
+                <pre id="result" data-testid="result"></pre>
+            </div>
+        </div>
+
+        <div id="share-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="share-title">
+            <div class="modal-card" data-testid="share-section">
+                <div class="modal-head">
+                    <h2 id="share-title">Share this tree</h2>
+                    <button id="share-close" class="icon-btn" type="button" aria-label="Close">×</button>
+                </div>
+                <p class="muted">Your pictures must be your own, or CC0, CC BY or CC BY-SA. Never files from paid packs.</p>
+                <div class="form-grid">
+                    <label for="share-name">Name</label><input id="share-name" type="text" data-testid="share-name" placeholder="Windswept coastal pine">
+                    <label for="share-author">Author</label><input id="share-author" type="text" data-testid="share-author">
+                    <label for="share-license">Licence</label><select id="share-license" data-testid="share-license"></select>
+                    <label for="share-source">Source</label><input id="share-source" type="url" placeholder="https://… (where the pictures come from)">
+                    <label for="share-description">About</label><textarea id="share-description" rows="3"></textarea>
+                </div>
+                <div class="modal-actions">
+                    <button id="share-check" class="btn primary" type="button" data-testid="share-check">Check and prepare</button>
+                </div>
+                <div id="share-result" data-testid="share-result"></div>
+            </div>
+        </div>
     </div>
     <script type="module" src="./src/main.ts"></script>
 </body>
