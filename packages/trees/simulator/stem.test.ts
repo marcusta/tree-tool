@@ -178,7 +178,7 @@ test('the simulator does not reach the mesher, the sprites or the presets', () =
         for (const [, from] of readFileSync(file, 'utf8').matchAll(/^import [^;]*? from '(\.[^']+)';/gm)) visit(path.resolve(path.dirname(file), from!) + (from!.endsWith('.json') ? '' : '.ts'));
     };
     visit(path.join(root, 'grow.ts'));
-    expect([...seen].map(f => path.relative(root, f)).sort()).toEqual(['../rng.ts', 'branches.ts', 'girth.ts', 'grow.ts', 'inputs.ts', 'light.ts', 'profile.ts', 'sag.ts', 'settings.ts', 'shedding.ts', 'site.ts', 'stem.ts', 'vigour.ts']);
+    expect([...seen].map(f => path.relative(root, f)).sort()).toEqual(['../rng.ts', '../wasm/bridge.ts', '../wasm/sim_wasm.ts', 'branches.ts', 'grow.ts', 'inputs.ts', 'light.ts', 'profile.ts', 'settings.ts', 'shedding.ts', 'site.ts', 'stem.ts', 'vigour.ts']);
     expect(readdirSync(root)).toContain('stem.ts');
 });
 

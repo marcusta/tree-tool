@@ -26,7 +26,7 @@ export const TREE_CONTROL_GROUPS: { title: string; controls: TreeControl[] }[] =
         { path: 'stemEndsAt', label: 'Stem ends', min: 0.1, max: 1, step: 0.01, hint: 'Where the stem gives way to its limbs, as a part of the height (1 = a stem right through the crown)' },
         { path: 'leanDeg', label: 'Lean', min: 0, max: 35, step: 1, hint: 'How far the stem leans, degrees' },
         { path: 'wobbleM', label: 'Stem wander', min: 0, max: 1.5, step: 0.05, hint: 'How far the stem wanders sideways towards its top, metres' },
-        { path: 'skipWhorls', label: 'Skip low limbs', min: 0, max: 8, step: 1, hint: 'The same tree without its lowest limb nodes' },
+        { path: 'skipWhorls', label: 'Skip low limbs', min: 0, max: 8, step: 1, hint: 'The same tree without its lowest limb nodes. On a grown tree: its lowest whorls that still carry a branch, living or dead' },
         { path: 'stemTipRadiusM', label: 'Leader radius', min: 0.008, max: 0.05, step: 0.002, hint: 'The stem\'s radius at its very top in metres (0.03 = the generator\'s own; a young conifer\'s leader is a finger thick)' },
     ] },
     { title: 'Root flare', controls: [

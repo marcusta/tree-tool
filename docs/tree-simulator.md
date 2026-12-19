@@ -82,6 +82,7 @@ to the section of the report it follows.
 | Girth | the radius that the shoots above need, lost branches included | Radii come from a tip-to-base pipe pass | built, `simulator/girth.ts`; a lost branch leaves its part as a scar, and the stem is at most its taper above breast height |
 | Sag | bending under the carried load, young wood turns back towards its set angle | Set-point angles plus sag | built, `simulator/sag.ts`; the stem does not bend |
 | Damage | a broken top or limb in a given year | Wind, snow and damage | built, `simulator/shedding.ts` |
+| Crown lifting | people cut the lowest branches in a given year | none, the rule is ours (E) | not built, [described below](#crown-lifting) |
 | New trunks in the crown | a dormant bud or a limb starts to grow as a tree of its own (reiteration) | Reiteration | missing |
 
 ### One year of growth
@@ -141,6 +142,42 @@ One-sided needle area is `leaves.areaPerM` for each metre of shoot with needles,
 shoot (E), independently of sprites. Short shoots hold their needles closer. No
 source for it has been found. Since the area does not come from sapwood, the sapwood check below is independent.
 Sag reads the needles' fresh mass per square metre of that area, `sag.needleKgM2` (E).
+
+### Crown lifting
+
+On golf courses, in parks and in gardens people cut the lowest branches. Shade alone does not bare the lower stem of
+the simulated open pine, whose live crown ratio is 0.99 at 70 years
+([part 4](simulator/part-4.md#open-at-the-baseline)). Crown lifting is a tree setting, an entry in the list
+of damage:
+
+```jsonc
+"damage": [{ "type": "crown_lift", "year": 15, "toM": 2 }]
+```
+
+All of these rules are ours (E):
+
+- After that year's growth, every first-order branch attached to the stem below `toM` metres is cut, living or dead,
+  with all that grows on it. Old stubs below `toM` go too.
+- The cut is at the stem. It leaves no stub and no dead wood. The stem keeps the cut branch's part of its girth as a
+  scar, as it does for a broken limb.
+- Nothing grows back below the cut in Scots pine. A species that sprouts from old wood needs the reiteration mechanism.
+- `toM` is the height of the attachment. A higher limb that hangs below it stays.
+- A lift to more than half of the tree's height that year is an error.
+- Several lifts are several entries, each with its own year and height.
+
+The four contexts of `check` have no lifts. A lifted tree therefore cannot hide that shading fails to shed low
+branches, and the open pine's live crown ratio stays an open question. Lifted trees are recipes, such as a park pine or
+a young pine of 6 to 9 m with its lowest branches at 1.5 to 2 m. Their promises include the height of the lowest living
+branch.
+
+Tests:
+
+- no branch or stub is attached below `toM` in the year of the lift, and none later on a pine
+- the tree is the same as without the lift in every year before it
+- the stem is never thinner in the year of the lift than the year before
+
+`--crown-lift 15:2` gives the year and the height to `try` and `sheet`. It is built as a change of its own after the
+present work on part 4, and Marcus reviews it on lifted and unlifted trees of the same seeds.
 
 ## Species are configuration
 
@@ -331,6 +368,12 @@ What the mesher does for a simulated tree, at every level and without a setting 
    smaller in both directions, so it is not stretched.
 3. **Normals.** Bark normals follow the surface and run smoothly over the collar. Card normals are blended towards the
    crown's outward direction, with the same blend at every level.
+
+A preset's `skipWhorls` cuts the grown tree before the reduction (`simulator/cut.ts`). The lowest stem nodes that still
+carry a branch, living or dead, lose every branch and all that grows on them. The simulator does not run again: the
+stem, its girth, its stubs and every other branch stand as they grew, and a cut branch leaves no stub. The crown base is
+found again by its rule for what is left. Each level then spends its whole budget on the wood that remains, so a level
+can draw branches of the upper crown that it left out of the uncut tree.
 
 The tests of this step run on every simulated species at every level:
 

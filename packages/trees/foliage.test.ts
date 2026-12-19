@@ -5,18 +5,30 @@ import { presetParams, species } from './species';
 import { buildSkeleton, cardSkyExposure, generateTree, keptTwigs, triangles, type TreeLodSpec, type TreeMesh, type TreeParams } from './generator';
 
 const sp = species('park-broadleaf');
-const park = (over: (p: TreeParams) => void = () => {}): TreeParams => { const p = presetParams('park-broadleaf', 'park'); over(p); return p; };
+// Baseline with the optional foliage controls off so each test isolates its control cleanly.
+const park = (over: (p: TreeParams) => void = () => {}): TreeParams => {
+    const p = presetParams('park-broadleaf', 'park');
+    p.needles.sprayRun = 0; p.needles.skyShade = 0; p.needles.woodShade = 0; p.needles.shadeFloor = 0; p.needles.foldDeg = 0;
+    over(p);
+    return p;
+};
+const plainLods: TreeLodSpec[] = sp.lods!.map((l, i) => ({
+    ...l,
+    ...(i === 0 ? { twig: 3, cards: 1, cardCols: 1 } : {}),
+    twigKeep: 0,
+    thinEven: 0,
+}));
 const same = (a: TreeMesh, b: TreeMesh) => {
     for (const k of ['positions', 'normals', 'uv', 'uv3', 'alpha', 'wind', 'shade', 'bark', 'leaves'] as const) expect(a[k]).toEqual(b[k]);
 };
 
 test('off, the new foliage controls leave the park broadleaf as it was', () => {
-    const before = generateTree(park(), sp.materials, 1, sp.lods!);
+    const before = generateTree(park(), sp.materials, 1, plainLods);
     const zeros = generateTree(park(p => { p.needles.sprayRun = 0; p.needles.skyShade = 0; }), sp.materials, 1,
-        sp.lods!.map(l => ({ ...l, twigKeep: 0 })));
+        plainLods.map(l => ({ ...l, twigKeep: 0 })));
     before.lods.forEach((m, i) => same(zeros.lods[i]!, m));
     // twigKeep does nothing while the level draws its twigs anyway
-    const drawn = generateTree(park(), sp.materials, 1, sp.lods!.map((l, i) => (i === 0 ? { ...l, twigKeep: 0.3 } : l)));
+    const drawn = generateTree(park(), sp.materials, 1, plainLods.map((l, i) => (i === 0 ? { ...l, twigKeep: 0.3 } : l)));
     same(drawn.lods[0]!, before.lods[0]!);
 });
 
@@ -50,7 +62,7 @@ test('sprayRun: sprays shrink towards a shoot\'s tip, neighbours never lie in on
     };
     expect(flat(on.cards)).toBeLessThan(0.5 * flat(off.cards));
     // the leaf triangles stay as they were
-    const a = generateTree(park(), sp.materials, 1, sp.lods!), b = generateTree(park(p => { p.needles.sprayRun = 1; }), sp.materials, 1, sp.lods!);
+    const a = generateTree(park(), sp.materials, 1, plainLods), b = generateTree(park(p => { p.needles.sprayRun = 1; }), sp.materials, 1, plainLods);
     a.lods.forEach((m, i) => expect(b.lods[i]!.leaves.length).toBe(m.leaves.length));
 });
 
@@ -66,8 +78,8 @@ test('skyShade: cards inside the crown and under it see less sky than those on i
     expect(mean(inside)).toBeLessThan(0.65);   // 0.60 since the scaffold reaches the crown's shell (more of the inside is open to the side)
     expect(mean(high) - mean(inside)).toBeGreaterThan(0.35);
 
-    const on = generateTree(park(p => { p.needles.skyShade = 1; }), sp.materials, 1, sp.lods!);
-    const off = generateTree(park(), sp.materials, 1, sp.lods!);
+    const on = generateTree(park(p => { p.needles.skyShade = 1; }), sp.materials, 1, plainLods);
+    const off = generateTree(park(), sp.materials, 1, plainLods);
     on.lods.forEach((m, i) => { expect(m.positions).toEqual(off.lods[i]!.positions); expect(m.bark).toEqual(off.lods[i]!.bark); });
     // a card's base vertex carries the same shade at every LOD (the cards' exposure, not the level's)
     const baseShade = (m: TreeMesh, lod: TreeLodSpec) => {
@@ -77,14 +89,14 @@ test('skyShade: cards inside the crown and under it see less sky than those on i
         sk.cards.forEach((c, i) => { if (c.keep < lod.cards) { out.set(i, m.shade![v]!); v += 4; } });
         return out;
     };
-    const l0 = baseShade(on.lods[0]!, sp.lods![0]!), l2 = baseShade(on.lods[2]!, sp.lods![2]!);
+    const l0 = baseShade(on.lods[0]!, plainLods[0]!), l2 = baseShade(on.lods[2]!, plainLods[2]!);
     expect(l2.size).toBeGreaterThan(500);
     for (const [i, s] of l2) expect(Math.abs(s - l0.get(i)!)).toBeLessThan(1e-6);
     expect([...l0.values()].some(s => s < 0.4)).toBe(true);
 });
 
 test('twigKeep: with twig 0 the most exposed thin shoots come back, about a pixel wide at 3 m, within the budget', () => {
-    const budget: TreeLodSpec = { ...sp.lods![0]!, twig: 0, cards: 0.7 };
+    const budget: TreeLodSpec = { ...plainLods[0]!, twig: 0, cards: 0.7 };
     const bare = generateTree(park(), sp.materials, 1, [budget]);
     const kept = generateTree(park(), sp.materials, 1, [{ ...budget, twigKeep: 0.3 }]);
     expect(kept.lods[0]!.leaves).toEqual(bare.lods[0]!.leaves.map(i => i + (kept.lods[0]!.positions.length - bare.lods[0]!.positions.length) / 3));
@@ -100,10 +112,10 @@ test('twigKeep: with twig 0 the most exposed thin shoots come back, about a pixe
 });
 
 test('woodShade: off the same mesh; on, wood under foliage is shaded more than wood in the open, the stem below the crown kept', () => {
-    const off = generateTree(park(), sp.materials, 1, sp.lods!);
-    const zero = generateTree(park(p => { p.needles.woodShade = 0; }), sp.materials, 1, sp.lods!);
+    const off = generateTree(park(), sp.materials, 1, plainLods);
+    const zero = generateTree(park(p => { p.needles.woodShade = 0; }), sp.materials, 1, plainLods);
     off.lods.forEach((m, i) => same(zero.lods[i]!, m));
-    const on = generateTree(park(p => { p.needles.woodShade = 1; }), sp.materials, 1, sp.lods!);
+    const on = generateTree(park(p => { p.needles.woodShade = 1; }), sp.materials, 1, plainLods);
     const m0 = on.lods[0]!, o0 = off.lods[0]!;
     expect(m0.positions).toEqual(o0.positions);
     const sk = buildSkeleton(park(), sp.materials.sprites, 1);

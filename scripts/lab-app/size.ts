@@ -8,13 +8,18 @@
 //   crownWidthM      the leaves from above, mean width all round  crownRadiusM
 //   branchesFromM    the lowest branch's foot on the stem         crownBase (a part of the height)
 //
+// A simulated tree (TreeParams.simulated) has its branches where its buds sat, so no crown base moves them: its
+// first branch is raised by cutting its lowest whorls (skipWhorls, packages/trees/simulator/cut.ts), a whole number
+// of them, and lands on the whorl nearest the asked height.
+//
 // Any of the three may be left out. A size not given follows the height: the tree's own proportions as the preset
 // builds it (its `normal` measures) are kept, so a taller tree gets a wider crown and a higher first branch, while a
 // crown width given alone leaves the height where it was. The stem's radius follows too: the preset's, times the
 // square root of how much taller times how much wider the tree is asked to be.
 //
 // A parameter the recipe's `set` already holds (heightM, crownRadiusM, crownBase, trunkRadiusM: a slider moved by
-// hand) is pinned: the fit leaves it alone, and the rows show how far the tree then lands from what was asked.
+// hand; skipWhorls on a simulated tree) is pinned: the fit leaves it alone, and the rows show how far the tree then
+// lands from what was asked.
 import { DEFAULT_LODS, generateTreeParts, type TreeMesh, type TreeParams } from '../../packages/trees/generator';
 import { TREE_CONTROL_GROUPS } from '../../packages/trees/controls';
 import { treeMeasures, treeParts } from '../../packages/trees/parts';
@@ -122,6 +127,23 @@ export const CLOSE = 0.02;
 export const MAX_ROUNDS = 12;
 export const BUDGET_MS = 2000;
 
+/** The count of low whorls to cut (skipWhorls) whose tree has its first branch nearest `asked`. `at` measures the tree
+ *  of a count. The first branch only rises with the count, so the count is found by halving: at most five trees. A
+ *  count that leaves no branch is never chosen. `atLimit`: no count reaches the asked height (it is below the uncut
+ *  tree's first branch, or above the last whorl the slider can leave). */
+export function whorlsFor(asked: number, at: (count: number) => Built): { count: number; built: Built; atLimit: boolean; trees: number } {
+    const c = limits.get('skipWhorls')!, seen = new Map<number, Built>();
+    const tree = (n: number): Built => { let b = seen.get(n); if (!b) seen.set(n, b = at(n)); return b; };
+    const first = (n: number): number => { const z = tree(n).branchesFromM; return n > c.min && !(z > 0) ? Infinity : z; };
+    if (first(c.min) >= asked) return { count: c.min, built: tree(c.min), atLimit: first(c.min) - asked > 0.01, trees: seen.size };
+    // first(lo) < asked <= first(hi); the count past the slider's end stands for a tree no count gives
+    let lo = c.min, hi = c.max + 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (first(mid) >= asked) hi = mid; else lo = mid; }
+    const above = hi <= c.max && Number.isFinite(first(hi));
+    const count = above && first(hi) - asked < asked - first(lo) ? hi : lo;
+    return { count, built: tree(count), atLimit: !above, trees: seen.size };
+}
+
 /** The recipe for a tree of the asked size, or null when no size is asked. `build` measures a recipe's tree (the
  *  generator; a test hands in its own). */
 export function fitSize(recipe: Recipe, size: Size | undefined, build: (r: Recipe) => Built = measure, budgetMs = BUDGET_MS): Fit | null {
@@ -157,7 +179,10 @@ export function fitSize(recipe: Recipe, size: Size | undefined, build: (r: Recip
     const keys = QUESTIONS.map(q => q.key);
     // a measure nothing can turn is left out of the aim: its parameter is hand-set, or turning it moved nothing
     const fixed = new Set<SizeKey>();
-    if (given('branchesFromM') && !pinned.has('crownBase')) {
+    // a simulated tree takes no crown base: its first branch is found after the rounds, by cutting whorls
+    const grown = !!p0.simulated?.profile;
+    if (grown) { fixed.add('branchesFromM'); p.crownBase = p0.crownBase; }
+    else if (given('branchesFromM') && !pinned.has('crownBase')) {
         // does the species take the parameter at all? One tree with it well away from the preset's tells.
         const probe = build({ ...recipe, set: { ...recipe.set, crownBase: p0.crownBase > 0.4 ? p0.crownBase - 0.2 : p0.crownBase + 0.2 } });
         if (Math.abs(probe.branchesFromM - normal.branchesFromM) < 1e-4) { fixed.add('branchesFromM'); p.crownBase = p0.crownBase; }
@@ -188,13 +213,24 @@ export function fitSize(recipe: Recipe, size: Size | undefined, build: (r: Recip
         if (JSON.stringify(p) === before) break;   // nothing left to turn: pinned, or at the ends of the sliders
     }
     const end = best!;
+    const cutPinned = 'skipWhorls' in recipe.set;
+    let cut: ReturnType<typeof whorlsFor> | undefined;
+    if (grown && given('branchesFromM') && !cutPinned) {
+        const uncut = end.built;
+        cut = whorlsFor(asked.branchesFromM, n => n === p0.skipWhorls ? uncut : build({ ...end.recipe, set: { ...end.recipe.set, skipWhorls: n } }));
+        end.recipe = { ...end.recipe, set: Object.fromEntries(Object.entries({ ...end.recipe.set, skipWhorls: cut.count }).sort(([a], [b]) => a.localeCompare(b))) };
+        end.built = cut.built;
+        rounds += cut.trees;
+    }
     return {
         recipe: end.recipe, built: end.built, normal, rounds, ms: Math.round(performance.now() - t0),
         rows: QUESTIONS.map(q => {
+            if (q.key === 'branchesFromM' && grown && (cut || cutPinned)) return { key: q.key, label: q.label, unit: q.unit, asked: round(asked[q.key], 2), given: given(q.key), built: round(end.built[q.key], 2),
+                param: 'skipWhorls', value: cut ? cut.count : p0.skipWhorls, pinned: cutPinned, atLimit: !!cut?.atLimit, fixed: false };
             const param = paramOf[q.key];
             return { key: q.key, label: q.label, unit: q.unit, asked: round(asked[q.key], 2), given: given(q.key), built: round(end.built[q.key], 2),
                 param, value: end.p[param], pinned: pinned.has(param), atLimit: !pinned.has(param) && atLimit(param, end.p[param]), fixed: fixed.has(q.key) };
         }),
-        derived: FIT_PARAMS.filter(n => !pinned.has(n)).map(n => ({ path: n, value: end.p[n] })),
+        derived: [...FIT_PARAMS.filter(n => !pinned.has(n)).map(n => ({ path: n as string, value: end.p[n] })), ...(cut ? [{ path: 'skipWhorls', value: cut.count }] : [])],
     };
 }

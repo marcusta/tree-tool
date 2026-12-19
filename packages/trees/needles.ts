@@ -76,7 +76,7 @@ export function mountNeedles(shoot: Shoot, rules: ShootRules, r: TreeRng): Needl
 
     const size = cardM * (1 - 0.25 * weak);
     const end = wood(0).d;
-    put(Math.min(SET_BACK * size, 0.9 * total), sideOf(end, 1), r.uniform(-0.2, 0.2), r.uniform(-0.4, 0.4), size * r.uniform(0.9, 1.15));
+    put(Math.min(SET_BACK * size, 0.9 * total), sideOf(end, 1), r.uniform(-0.2, 0.2), r.uniform(-0.75, 0.75), size * r.uniform(0.9, 1.15));
     // a shoot in the light is a brush: a second card through the first, standing on edge
     if (r.next() >= 0.35 + weak) put(Math.min(0.5 * SET_BACK * size, 0.5 * total), sideOf(end, 1), r.uniform(-0.25, 0.25), (r.next() < 0.5 ? -1 : 1) * r.uniform(1, 1.5), size * r.uniform(0.75, 0.95));
 
@@ -90,7 +90,7 @@ export function mountNeedles(shoot: Shoot, rules: ShootRules, r: TreeRng): Needl
     backs.forEach((back, i) => {
         const inner = back / Math.max(reach, 1e-6), dry = i === backs.length - 1 && inner > 0.5 && r.next() < rules.dry * (0.1 + 0.9 * weak);
         sign = -sign;
-        put(back, sideOf(wood(back).d, sign), r.uniform(0.75, 1.15), r.uniform(-0.45, 0.45), size * (0.95 - 0.25 * inner) * r.uniform(0.85, 1.1), dry);
+        put(back, sideOf(wood(back).d, sign), r.uniform(0.75, 1.15), r.uniform(-1.05, 1.05), size * (0.95 - 0.25 * inner) * r.uniform(0.85, 1.1), dry);
     });
     return out;
 }

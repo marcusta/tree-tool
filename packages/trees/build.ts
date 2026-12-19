@@ -6,8 +6,8 @@ import path from 'node:path';
 
 const dir = import.meta.dir;
 const ENTRIES = [
-    'generator.ts', 'layout.ts', 'species.ts', 'controls.ts', 'export-settings.ts', 'models.ts',
-    'export/fbx.ts', 'export/prefab.ts', 'export/profiles.ts', 'export/unity-package.ts', 'export/catalogue/nm/index.ts',
+    'generator.ts', 'layout.ts', 'species.ts', 'controls.ts', 'parts.ts', 'export-settings.ts', 'models.ts',
+    'export/fbx.ts', 'export/gltf.ts', 'export/prefab.ts', 'export/profiles.ts', 'export/unity-package.ts', 'export/catalogue/nm/index.ts',
 ];
 
 rmSync(path.join(dir, 'dist'), { recursive: true, force: true });

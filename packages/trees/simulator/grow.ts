@@ -2,17 +2,14 @@
 //
 // It gets no targets, no pictures and no triangle budget, and no species name. It does not know how old the tree will
 // be asked to become: `startTree` takes no age, so the tree at 70 is the same on the way to 120.
-import { branchYear, crownVigour, needlePart, startBranches, type Axis, type BranchNumbers, type BudNumbers, type LeafNumbers, type ShootNumbers } from './branches';
-import { forkRadii, trunkRadii, type GirthNumbers } from './girth';
-import { MECHANISMS, type Mechanism } from './inputs';
-import { canopies, openSide, type LightNumbers } from './light';
+import { STAND_APART } from './light';
 import type { GrowthSettings } from './profile';
-import { stream, treeInputs, type TreeSettings } from './settings';
-import { sagYear, type SagNumbers } from './sag';
-import { breakWood, crownNode, fallDead, settleDead, type SheddingNumbers, type Stub } from './shedding';
-import { BREAST_M, siteHeight } from './site';
-import { startStem, stemForm, stemYear, type StemNode, type StemNumbers } from './stem';
-import type { VigourNumbers } from './vigour';
+import { treeInputs, type TreeSettings } from './settings';
+import type { Stub } from './shedding';
+import { siteHeight } from './site';
+import type { StemNode } from './stem';
+import { createSim, freeSim, snapshotSim, stepSimYear, stepSimYears } from '../wasm/bridge';
+import type { Mechanism } from './inputs';
 
 /** Raise it when the same settings no longer grow the same tree. Saved with every trial. */
 export const SIMULATOR_VERSION = 7;
@@ -60,14 +57,6 @@ export interface GrownTree {
     inputs: Record<string, number>;
 }
 
-/** The part of the tree's numbers one mechanism reads, without its name in front. Without a spread it is 0. */
-function numbersOf<T>(inputs: Record<string, number>, mechanism: Mechanism): T {
-    return Object.fromEntries(Object.keys(MECHANISMS[mechanism]).flatMap(name => {
-        const short = name.slice(mechanism.length + 1);
-        return [[short, inputs[name]], [`${short}.sd`, inputs[`${name}.sd`] ?? 0]];
-    })) as T;
-}
-
 /** Branches need all of these together: shoots without buds would never branch, and without shade nothing would end. */
 const BRANCHED: readonly Mechanism[] = ['shoots', 'buds', 'leaves', 'girth', 'light', 'vigour', 'shedding'];
 export const hasBranches = (growth: GrowthSettings): boolean => BRANCHED.every(m => growth.mechanisms.includes(m));
@@ -87,86 +76,123 @@ export function radiusAt(nodes: readonly GrownNode[], alongM: number): number {
 
 export interface TreeGrowth { year(): void; now(): GrownTree }
 
-/** A tree at year 0. `year` grows one more, `now` gives the tree as it stands. */
-export function startTree(growth: GrowthSettings, tree: TreeSettings): TreeGrowth {
+function packSimArgs(growth: GrowthSettings, tree: TreeSettings, inputs: Record<string, number>, branched: boolean, sags: boolean) {
+    // Validate site curve in TS so error messages remain identical.
+    siteHeight(tree.site);
+    const num = (k: string): number => inputs[k] ?? 0;
+    const whorlRange = growth.inputs['buds.perWhorl']?.range ?? [0, 100];
+    const perWhorl = inputs['buds.perWhorl'];
+    const cfg = new Float64Array(75);
+    cfg[0] = tree.seed >>> 0;
+    cfg[1] = (tree.weather ?? tree.seed) >>> 0;
+    cfg[2] = branched ? 1 : 0;
+    cfg[3] = sags ? 1 : 0;
+    if (tree.site.curve === 'hagglund-1974-pine') {
+        cfg[4] = 0;
+        cfg[5] = tree.site.index;
+        cfg[6] = tree.site.regeneration === 'planted' ? 1 : 0;
+    } else {
+        cfg[4] = 1;
+    }
+    // StemNumbers (7..19)
+    cfg[7] = num('stem.yearSpread'); cfg[8] = num('stem.yearMemory'); cfg[9] = num('stem.girthPart');
+    cfg[10] = num('stem.taperBend'); cfg[11] = num('stem.taperButt'); cfg[12] = num('stem.taperMid');
+    cfg[13] = num('stem.taperTop'); cfg[14] = num('stem.tipM'); cfg[15] = num('stem.leanMaxDeg');
+    cfg[16] = num('stem.leanPart'); cfg[17] = num('stem.turnPart'); cfg[18] = num('stem.wanderDeg');
+    // ShootNumbers (19..28)
+    cfg[19] = num('shoots.sidePart'); cfg[20] = num('shoots.sidePart.sd'); cfg[21] = num('shoots.yearSpread');
+    cfg[22] = num('shoots.followPart'); cfg[23] = num('shoots.leastM'); cfg[24] = num('shoots.setDeg');
+    cfg[25] = num('shoots.turnPart'); cfg[26] = num('shoots.liftDeg'); cfg[27] = num('shoots.wanderDeg');
+    // BudNumbers (28..47)
+    cfg[28] = perWhorl !== undefined ? 1 : 0; cfg[29] = perWhorl ?? 0;
+    cfg[30] = num('buds.countBase'); cfg[31] = num('buds.countPerM'); cfg[32] = num('buds.countSpread');
+    cfg[33] = num('buds.branchPart'); cfg[34] = num('buds.leastShootM'); cfg[35] = num('buds.zoneM');
+    cfg[36] = num('buds.leaveDeg'); cfg[37] = num('buds.leaveDeg.sd'); cfg[38] = num('buds.leaveAtM');
+    cfg[39] = num('buds.leavePerM'); cfg[40] = num('buds.leaveMostDeg'); cfg[41] = num('buds.turnDeg');
+    cfg[42] = num('buds.turnDeg.sd'); cfg[43] = num('buds.flankPart'); cfg[44] = num('buds.endLossPart');
+    cfg[45] = whorlRange[0]; cfg[46] = whorlRange[1];
+    // LeafNumbers (47..50)
+    cfg[47] = num('leaves.yearsKept'); cfg[48] = num('leaves.areaPerM'); cfg[49] = num('leaves.areaPerShoot');
+    // GirthNumbers (50..53)
+    cfg[50] = num('girth.fork'); cfg[51] = num('girth.tipM'); cfg[52] = num('girth.metreM');
+    // LightNumbers (53..57)
+    cfg[53] = num('light.min'); cfg[54] = num('light.minOfBest'); cfg[55] = num('light.extinction'); cfg[56] = num('light.cellM');
+    // VigourNumbers (57..63)
+    cfg[57] = num('vigour.lambda'); cfg[58] = num('vigour.power'); cfg[59] = num('vigour.woodPerM');
+    cfg[60] = num('vigour.gather'); cfg[61] = num('vigour.rivalPart'); cfg[62] = num('vigour.memoryYears');
+    // SheddingNumbers (63..68)
+    cfg[63] = num('shedding.yearsToDeath'); cfg[64] = num('shedding.deadYears'); cfg[65] = num('shedding.deadSpread');
+    cfg[66] = num('shedding.stubM'); cfg[67] = num('shedding.stubM.sd');
+    // SagNumbers (68..75)
+    cfg[68] = num('sag.stiffnessGPa'); cfg[69] = num('sag.woodKgM3'); cfg[70] = num('sag.needleKgM2');
+    cfg[71] = num('sag.creep'); cfg[72] = num('sag.rightPart'); cfg[73] = num('sag.rightYears'); cfg[74] = num('sag.leastRadiusM');
+
+    const pts: number[] = [];
+    if (tree.site.curve === 'points') for (const [a, h] of tree.site.points) pts.push(a, h);
+    const lights: number[] = [];
+    for (const l of tree.light ?? []) lights.push(l.fromYear, l.towardsDeg, l.asymmetry);
+    const neighbours: number[] = [];
+    for (const n of tree.neighbours ?? []) {
+        neighbours.push(
+            n.fromYear,
+            n.toYear ?? Infinity,
+            n.towardsDeg !== undefined ? 1 : 0,
+            n.towardsDeg ?? 0,
+            n.widthDeg !== undefined ? 1 : 0,
+            n.widthDeg ?? 0,
+            n.shade,
+            n.apart ?? STAND_APART,
+            n.height ?? 1,
+        );
+    }
+    const damages: number[] = [];
+    for (const d of tree.damage ?? []) {
+        if (d.type === 'limb_break') damages.push(0, d.year, d.count, d.towardsDeg !== undefined ? 1 : 0, d.towardsDeg ?? 0);
+        else damages.push(1, d.year, d.lostM, d.tops ?? 1, 0);
+    }
+    return { cfg, pts, lights, neighbours, damages };
+}
+
+function validateAndStart(growth: GrowthSettings, tree: TreeSettings, owner?: object): { handle: number; inputs: Record<string, number> } {
     if (!growth.mechanisms.includes('stem')) throw Error("The profile does not have the mechanism 'stem' on.");
-    const inputs = treeInputs(growth, tree), numbers = numbersOf<StemNumbers>(inputs, 'stem');
-    const height = siteHeight(tree.site), weather = stream(tree.weather ?? tree.seed, 'weather'), chance = stream(tree.seed, 'leader');
-    const stem = startStem(), some = BRANCHED.filter(m => growth.mechanisms.includes(m));
+    const inputs = treeInputs(growth, tree);
+    const some = BRANCHED.filter(m => growth.mechanisms.includes(m));
     if (some.length && !hasBranches(growth)) throw Error(`The profile has ${some.join(', ')} on. Branches need ${BRANCHED.join(', ')} together.`);
     const sags = growth.mechanisms.includes('sag');
     if (sags && !some.length) throw Error(`The profile has sag on without branches. Sag needs ${BRANCHED.join(', ')}.`);
-    const branches = some.length ? startBranches(stem.nodes, tree.seed) : undefined, girth = numbersOf<GirthNumbers>(inputs, 'girth');
-    const own: BranchNumbers = { shoots: numbersOf<ShootNumbers>(inputs, 'shoots'), buds: numbersOf<BudNumbers>(inputs, 'buds'), whorlRange: growth.inputs['buds.perWhorl']?.range ?? [0, 100] };
-    const leaves = numbersOf<LeafNumbers>(inputs, 'leaves'), light = numbersOf<LightNumbers>(inputs, 'light'), vigour = numbersOf<VigourNumbers>(inputs, 'vigour'), shedding = numbersOf<SheddingNumbers>(inputs, 'shedding');
-    const sag = sags ? numbersOf<SagNumbers>(inputs, 'sag') : undefined;
-    let age = 0, bestM = 0, trunkM = new Float64Array(1);
-    /** The stem's radii after a year, from all the axes' sums: wood never gets thinner. */
-    const thicken = (axes: readonly Axis[], sums: readonly Float64Array[]): void => {
-        const limbs = new Float64Array(stem.nodes.length);
-        axes.forEach((a, i) => { if (a.parent === 0) limbs[a.from.node] = Math.max(limbs[a.from.node]!, sums[i]![0]!); });
-        const now = trunkRadii(stem.nodes, sums[0]!, stemForm(numbers, stem.nodes[stem.nodes.length - 1]!.along), limbs);
-        trunkM = now.map((r, i) => Math.max(r, trunkM[i] ?? 0));
-    };
+    const args = packSimArgs(growth, tree, inputs, some.length > 0, sags);
+    return { handle: createSim(args.cfg, args.pts, args.lights, args.neighbours, args.damages, owner), inputs };
+}
+
+/** A tree at year 0. `year` grows one more, `now` gives the tree as it stands. */
+export function startTree(growth: GrowthSettings, tree: TreeSettings): TreeGrowth {
+    const owner = {};
+    const { handle, inputs } = validateAndStart(growth, tree, owner);
     return {
-        year() {
-            const beforeM = height(age);
-            age++;
-            const around = canopies(tree.neighbours ?? [], age, beforeM), told = tree.light?.filter(l => l.fromYear <= age).at(-1);
-            const ends = branches && crownVigour(branches, light, vigour, leaves, around, age - 1);
-            stemYear(stem, numbers, height(age) - beforeM, told ?? (around.length ? { fromYear: age, ...openSide(around, beforeM) } : undefined), weather, chance);
-            if (!branches || !ends) return;
-            const roseM = height(age) - beforeM;
-            bestM = Math.max(bestM, roseM);
-            const { axes } = branches, radii = (): Float64Array[] => forkRadii(axes, girth, numbers.tipM);
-            branchYear(branches, own, ends, vigour.power, shedding.yearsToDeath, roseM > 0 ? bestM / roseM : 1, tree.seed);
-            let wood = radii();
-            settleDead(branches, shedding, wood, age, tree.seed);
-            thicken(axes, wood);
-            // a stub reaches out of the stem as it is, not as the sum has it
-            const outer = (): Float64Array[] => [trunkM, ...wood.slice(1)];
-            fallDead(branches, shedding, outer(), girth.fork, age, tree.seed);
-            for (const d of tree.damage ?? []) if (d.year === age) {
-                wood = radii();
-                const broken = breakWood(branches, stem, d, shedding, outer(), girth.fork, age, tree.seed);
-                if (broken !== undefined) trunkM = trunkM.slice(0, broken + 1);
-                wood = radii();
-                settleDead(branches, shedding, wood, age, tree.seed);
-                thicken(axes, wood);
-            }
-            branches.stubs = branches.stubs.filter(s => s.reachM > radiusAt(stem.nodes.map((n, i) => ({ ...n, radiusM: trunkM[i]! })), s.along));
-            if (sag) sagYear(branches, sag, leaves, radii(), own.shoots.setDeg, age);
-        },
-        now() {
-            const tip = stem.nodes[stem.nodes.length - 1]!, form = stemForm(numbers, tip.along), radii = branches && forkRadii(branches.axes, girth, numbers.tipM);
-            const grown = (nodes: StemNode[], radius: (i: number) => number): GrownNode[] => nodes.map((n, i) => ({ ...n, p: [...n.p], radiusM: radius(i) }));
-            const needles = (nodes: StemNode[]): number[] => nodes.map((n, i) => i === 0 || !branches ? 0 : needlePart(age - n.year, leaves.yearsKept));
-            const trunk = grown(stem.nodes, i => radii ? trunkM[i] ?? radii[0]![i]! : form(stem.nodes[i]!.along) / 2), crown = branches && crownNode(branches.axes);
-            const living = new Map<number, number>();
-            for (const a of branches?.axes ?? []) if (a.parent === 0 && a.died === undefined) living.set(a.from.node, (living.get(a.from.node) ?? 0) + 1);
-            return {
-                age, heightM: tip.p[2], lengthM: tip.along, dbhM: tip.along <= BREAST_M ? 0 : radii ? 2 * radiusAt(trunk, BREAST_M) : form(BREAST_M),
-                stem: trunk, needles: needles(stem.nodes), inputs, whorls: stem.nodes.flatMap((n, i) => { const born = branches?.born.get(n.year); return born ? [{ year: n.year, along: n.along, born, living: living.get(i) ?? 0 }] : []; }),
-                stubs: (branches?.stubs ?? []).map(s => ({ ...s })), ...(crown === undefined ? {} : { crownFromM: stem.nodes[crown]!.along }),
-                branches: (branches?.axes ?? []).slice(1).map((a, i) => ({
-                    id: a.id, parent: a.parent - 1, along: a.from.along, order: a.order, growing: a.growing, ...(a.died === undefined ? {} : { died: a.died }),
-                    nodes: grown(a.nodes, k => radii![i + 1]![k]!), needles: a.died === undefined ? needles(a.nodes) : a.nodes.map(() => 0),
-                })),
-            };
-        },
+        year() { void owner; stepSimYear(handle); },
+        now() { void owner; return snapshotSim(handle, inputs); },
     };
 }
 
 /** The same tree at each of the ages, grown in one run. */
 export function growAges(growth: GrowthSettings, tree: TreeSettings, ages: number[]): GrownTree[] {
     for (const a of ages) if (!Number.isInteger(a) || a < 0) throw Error(`The age ${a} is not a whole number of years.`);
-    const run = startTree(growth, tree), at = new Map<number, GrownTree>(), last = Math.max(0, ...ages);
-    for (let y = 0; ; y++) {
-        if (ages.includes(y)) at.set(y, run.now());
-        if (y >= last) break;
-        run.year();
+    const { handle, inputs } = validateAndStart(growth, tree);
+    try {
+        const unique = [...new Set(ages)].sort((a, b) => a - b);
+        const at = new Map<number, GrownTree>();
+        let cur = 0;
+        for (const target of unique) {
+            if (target > cur) {
+                stepSimYears(handle, target - cur);
+                cur = target;
+            }
+            at.set(target, snapshotSim(handle, inputs));
+        }
+        return ages.map(a => at.get(a)!);
+    } finally {
+        freeSim(handle);
     }
-    return ages.map(a => at.get(a)!);
 }
 
 export const grow = (growth: GrowthSettings, tree: TreeSettings & { age: number }): GrownTree => growAges(growth, tree, [tree.age])[0]!;

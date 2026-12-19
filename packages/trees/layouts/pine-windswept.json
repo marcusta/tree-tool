@@ -1,0 +1,225 @@
+{
+    "format": 1,
+    "name": "pine-windswept",
+    "species": "pine",
+    "preset": "full",
+    "about": "A coastal windswept Scots pine (~13.7 m, 45 cm DBH) with a clean bare stem leaning 7 deg leeward (azimuth 180) and a high, asymmetric, sloped umbrella crown swept lower on the windward (+x) side and longer and higher on the leeward (-x) side.",
+    "stem": {
+        "heightM": 11.6,
+        "dbhCm": 45,
+        "leanDeg": 7,
+        "leanAzimuthDeg": 180
+    },
+    "limbs": [
+        {
+            "id": "stub-1",
+            "atM": 7.85,
+            "azimuthDeg": 225,
+            "leaveDeg": 68,
+            "tipDeg": 80,
+            "lengthM": 0.36,
+            "baseCm": 4.4,
+            "dead": true
+        },
+        {
+            "id": "wind-low-1",
+            "atM": 8.1,
+            "azimuthDeg": 6,
+            "leaveDeg": 72,
+            "midDeg": 78,
+            "tipDeg": 52,
+            "lengthM": 2.9,
+            "baseCm": 7.2,
+            "leafFrom": 0.32,
+            "spreadM": 1.18,
+            "forks": [
+                { "id": "wind-low-1-a", "at": 0.44, "azimuthDeg": 34, "leaveDeg": 60, "tipDeg": 52, "lengthM": 1.5, "baseCm": 4.0, "leafFrom": 0.14, "spreadM": 0.78 }
+            ]
+        },
+        {
+            "id": "lee-low-1",
+            "atM": 8.3,
+            "azimuthDeg": 175,
+            "leaveDeg": 64,
+            "midDeg": 72,
+            "tipDeg": 62,
+            "lengthM": 3.9,
+            "baseCm": 7.2,
+            "leafFrom": 0.32,
+            "spreadM": 1.4,
+            "forks": [
+                { "id": "lee-low-1-a", "at": 0.42, "azimuthDeg": -32, "leaveDeg": 60, "tipDeg": 66, "lengthM": 2.0, "baseCm": 4.2, "leafFrom": 0.14, "spreadM": 0.92 },
+                { "id": "lee-low-1-b", "at": 0.64, "azimuthDeg": 28, "leaveDeg": 56, "tipDeg": 64, "lengthM": 1.4, "baseCm": 3.2, "leafFrom": 0.10, "spreadM": 0.7 }
+            ]
+        },
+        {
+            "id": "flank-n-1",
+            "atM": 8.6,
+            "azimuthDeg": 106,
+            "leaveDeg": 64,
+            "midDeg": 70,
+            "tipDeg": 60,
+            "lengthM": 3.1,
+            "baseCm": 6.8,
+            "leafFrom": 0.32,
+            "spreadM": 1.18,
+            "forks": [
+                { "id": "flank-n-1-a", "at": 0.46, "azimuthDeg": 32, "leaveDeg": 58, "tipDeg": 62, "lengthM": 1.55, "baseCm": 3.8, "leafFrom": 0.14, "spreadM": 0.78 }
+            ]
+        },
+        {
+            "id": "flank-s-1",
+            "atM": 8.85,
+            "azimuthDeg": 254,
+            "leaveDeg": 64,
+            "midDeg": 70,
+            "tipDeg": 60,
+            "lengthM": 3.2,
+            "baseCm": 6.6,
+            "leafFrom": 0.32,
+            "spreadM": 1.2,
+            "forks": [
+                { "id": "flank-s-1-a", "at": 0.46, "azimuthDeg": -32, "leaveDeg": 58, "tipDeg": 62, "lengthM": 1.55, "baseCm": 3.6, "leafFrom": 0.14, "spreadM": 0.78 }
+            ]
+        },
+        {
+            "id": "wind-mid-1",
+            "atM": 9.05,
+            "azimuthDeg": -22,
+            "leaveDeg": 62,
+            "midDeg": 70,
+            "tipDeg": 58,
+            "lengthM": 2.55,
+            "baseCm": 6.0,
+            "leafFrom": 0.28,
+            "spreadM": 1.08,
+            "forks": [
+                { "id": "wind-mid-1-a", "at": 0.46, "azimuthDeg": -30, "leaveDeg": 58, "tipDeg": 60, "lengthM": 1.3, "baseCm": 3.2, "leafFrom": 0.12, "spreadM": 0.68 }
+            ]
+        },
+        {
+            "id": "lee-mid-1",
+            "atM": 9.3,
+            "azimuthDeg": 196,
+            "leaveDeg": 52,
+            "midDeg": 64,
+            "tipDeg": 68,
+            "lengthM": 4.15,
+            "baseCm": 6.2,
+            "leafFrom": 0.28,
+            "spreadM": 1.4,
+            "forks": [
+                { "id": "lee-mid-1-a", "at": 0.42, "azimuthDeg": 30, "leaveDeg": 52, "tipDeg": 66, "lengthM": 2.0, "baseCm": 3.6, "leafFrom": 0.14, "spreadM": 0.88 },
+                { "id": "lee-mid-1-b", "at": 0.66, "azimuthDeg": -26, "leaveDeg": 50, "tipDeg": 64, "lengthM": 1.35, "baseCm": 2.6, "leafFrom": 0.10, "spreadM": 0.68 }
+            ]
+        },
+        {
+            "id": "flank-n-2",
+            "atM": 9.55,
+            "azimuthDeg": 134,
+            "leaveDeg": 52,
+            "midDeg": 64,
+            "tipDeg": 68,
+            "lengthM": 3.45,
+            "baseCm": 5.8,
+            "leafFrom": 0.26,
+            "spreadM": 1.2,
+            "forks": [
+                { "id": "flank-n-2-a", "at": 0.48, "azimuthDeg": -28, "leaveDeg": 52, "tipDeg": 66, "lengthM": 1.5, "baseCm": 3.2, "leafFrom": 0.12, "spreadM": 0.74 }
+            ]
+        },
+        {
+            "id": "wind-up-1",
+            "atM": 9.75,
+            "azimuthDeg": 40,
+            "leaveDeg": 56,
+            "midDeg": 66,
+            "tipDeg": 64,
+            "lengthM": 2.35,
+            "baseCm": 5.2,
+            "leafFrom": 0.22,
+            "spreadM": 0.98
+        },
+        {
+            "id": "flank-s-2",
+            "atM": 10.0,
+            "azimuthDeg": 224,
+            "leaveDeg": 48,
+            "midDeg": 62,
+            "tipDeg": 70,
+            "lengthM": 3.45,
+            "baseCm": 5.2,
+            "leafFrom": 0.24,
+            "spreadM": 1.18,
+            "forks": [
+                { "id": "flank-s-2-a", "at": 0.48, "azimuthDeg": 28, "leaveDeg": 50, "tipDeg": 66, "lengthM": 1.45, "baseCm": 2.8, "leafFrom": 0.12, "spreadM": 0.72 }
+            ]
+        },
+        {
+            "id": "lee-up-1",
+            "atM": 10.25,
+            "azimuthDeg": 162,
+            "leaveDeg": 42,
+            "midDeg": 58,
+            "tipDeg": 72,
+            "lengthM": 3.85,
+            "baseCm": 5.0,
+            "leafFrom": 0.20,
+            "spreadM": 1.28,
+            "forks": [
+                { "id": "lee-up-1-a", "at": 0.46, "azimuthDeg": -28, "leaveDeg": 46, "tipDeg": 68, "lengthM": 1.65, "baseCm": 2.8, "leafFrom": 0.10, "spreadM": 0.78 }
+            ]
+        },
+        {
+            "id": "cap-1",
+            "atM": 10.55,
+            "azimuthDeg": 204,
+            "leaveDeg": 38,
+            "midDeg": 56,
+            "tipDeg": 74,
+            "lengthM": 3.25,
+            "baseCm": 4.4,
+            "leafFrom": 0.16,
+            "spreadM": 1.08,
+            "forks": [
+                { "id": "cap-1-a", "at": 0.48, "azimuthDeg": 28, "leaveDeg": 46, "tipDeg": 70, "lengthM": 1.35, "baseCm": 2.4, "leafFrom": 0.10, "spreadM": 0.68 }
+            ]
+        },
+        {
+            "id": "cap-2",
+            "atM": 10.82,
+            "azimuthDeg": 122,
+            "leaveDeg": 40,
+            "midDeg": 58,
+            "tipDeg": 74,
+            "lengthM": 2.45,
+            "baseCm": 3.8,
+            "leafFrom": 0.14,
+            "spreadM": 0.92
+        },
+        {
+            "id": "cap-3",
+            "atM": 11.08,
+            "azimuthDeg": 258,
+            "leaveDeg": 40,
+            "midDeg": 58,
+            "tipDeg": 74,
+            "lengthM": 2.25,
+            "baseCm": 3.4,
+            "leafFrom": 0.12,
+            "spreadM": 0.86
+        },
+        {
+            "id": "cap-4",
+            "atM": 11.32,
+            "azimuthDeg": 178,
+            "leaveDeg": 36,
+            "midDeg": 56,
+            "tipDeg": 76,
+            "lengthM": 2.35,
+            "baseCm": 2.8,
+            "leafFrom": 0.10,
+            "spreadM": 0.88
+        }
+    ]
+}

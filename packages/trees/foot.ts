@@ -85,13 +85,15 @@ const EMERGE = 1.5;
 /** A buttress is widest where it joins the stem: its tube is this much thicker than the thinnest that would still
  *  meet the stem without an overhang (which one radius per azimuth could not draw). */
 const NECK = 1.15;
-/** How sharp the crease between two roots that have grown together is: the foot stands out by this norm of them. */
-const SHARP = 4;
 /** The fillet where a root's flank meets the stem, as a part of the stem's radius. */
 const FILLET = 0.05;
 
-const TAU = 2 * Math.PI;
-const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+const PI = Math.PI, TAU = 2 * Math.PI;
+const wrap = (a: number): number => {
+    let d = (a + PI) % TAU;
+    if (d < 0) d += TAU;
+    return d - PI;
+};
 /** The way from azimuth a to b going up, 0..TAU. */
 const ahead = (a: number, b: number): number => ((b - a) % TAU + TAU) % TAU;
 /** A faint swelling on a crest: 1 on it, 0 from the half width out, no crease. */
@@ -190,38 +192,88 @@ function hollowAt(foot: Foot, az: number, hM: number): number {
 }
 
 /** What the roots add at an azimuth and a height (a part of the radius), and how tall a root stands beside the place. */
-function rootsAt(foot: Foot, az: number, hM: number): { here: number; shelter: number } {
-    // Continue the strongest crests close to the ground. Keep the same angular columns and
-    // the same bark chart all the way to the buried tip. Smaller roots disappear first.
-    const run = foot.exposure * bump(Math.max(0, hM), foot.toeM * (1 + foot.exposure));
+function rootsAtWithTubes(foot: Foot, tubes: readonly Tube[], run: number, az: number, hM: number): { here: number; shelter: number } {
     let far = 0, ribs = 0, shelter = 0, tip = 0;
-    for (const L of foot.lobes) {
-        const T = tubeAt(foot, L, hM), d = wrap(az - T.az);
-        far += outside(T, d) ** SHARP;
+    const lobes = foot.lobes;
+    for (let i = 0; i < lobes.length; i++) {
+        const L = lobes[i]!, T = tubes[i]!, d = wrap(az - T.az);
+        const o = outside(T, d);
+        if (o > 0) { const o2 = o * o; far += o2 * o2; }
         if (run > 0) {
             // A second large buttress can still dive early. Let the emerging root turn a little
             // as it leaves the stem, continuing its own lean without rotating its neighbours.
-            const length = L.k ** 3 * (L.k === 1 ? 1 : 0.52);
+            const length = L.k * L.k * L.k * (L.k === 1 ? 1 : 0.52);
             tip = Math.max(tip, run * length * bump(d + 0.6 * L.lean * run, 0.66 * L.root));
         }
-        ribs += T.rib * bump(d, T.ribW);
-        const shade = T.c > T.rho ? Math.asin(T.rho / T.c) : 0.5 * Math.PI;
-        shelter = Math.max(shelter, T.gain * bump(d, Math.min(3, 1.8 * shade)));
+        if (T.rib > 0) ribs += T.rib * bump(d, T.ribW);
+        if (T.gain > 0) {
+            const shade = T.c > T.rho ? Math.asin(T.rho / T.c) : 0.5 * PI;
+            shelter = Math.max(shelter, T.gain * bump(d, Math.min(3, 1.8 * shade)));
+        }
     }
-    const joined = far ** (1 / SHARP);
-    return { here: joined * joined / (joined + FILLET) + ribs + tip - hollowAt(foot, az, hM), shelter };
+    const joined = far > 0 ? Math.sqrt(Math.sqrt(far)) : 0;
+    return { here: joined > 0 ? joined * joined / (joined + FILLET) + ribs + tip - hollowAt(foot, az, hM) : ribs + tip - hollowAt(foot, az, hM), shelter };
+}
+
+interface FootRingCache {
+    tubes: Tube[];
+    run: number;
+    mean?: number;
+}
+const ringCaches = new WeakMap<Foot, Map<number, FootRingCache>>();
+
+function ringCacheFor(foot: Foot, hM: number): FootRingCache {
+    let byH = ringCaches.get(foot);
+    if (!byH) ringCaches.set(foot, byH = new Map());
+    let entry = byH.get(hM);
+    if (!entry) {
+        const run = foot.exposure > 0 ? foot.exposure * bump(Math.max(0, hM), foot.toeM * (1 + foot.exposure)) : 0;
+        const tubes = foot.lobes.map(L => tubeAt(foot, L, hM));
+        entry = { tubes, run };
+        byH.set(hM, entry);
+    }
+    return entry;
+}
+
+function isPlainHeight(foot: Foot, hM: number): boolean {
+    return hM >= foot.topM && foot.ribs === 0 && (!foot.fluting || hM >= 1.36 * foot.topM)
+        && (foot.exposure <= 0 || hM >= foot.toeM * (1 + foot.exposure));
+}
+
+function rootsAt(foot: Foot, az: number, hM: number): { here: number; shelter: number } {
+    if (isPlainHeight(foot, hM)) return { here: 0, shelter: 0 };
+    const rc = ringCacheFor(foot, hM);
+    return rootsAtWithTubes(foot, rc.tubes, rc.run, az, hM);
+}
+
+function meanHereAt(foot: Foot, hM: number): number {
+    if (isPlainHeight(foot, hM)) return 0;
+    const rc = ringCacheFor(foot, hM);
+    if (rc.mean !== undefined) return rc.mean;
+    const steps = 96;
+    let mean = 0;
+    for (let i = 0; i < steps; i++) mean += rootsAtWithTubes(foot, rc.tubes, rc.run, i * TAU / steps, hM).here;
+    return rc.mean = mean / steps;
 }
 
 /** The foot's radius at an azimuth and a height above the ground line (below it: negative), as a multiple of the
  *  stem's own radius just above the foot. `lobes` 1 = the roots as they are; 0 = their mean round the stem, for a
  *  ring with too few sides to draw them (the foot keeps its girth). */
 export function footRadius(foot: Foot, az: number, hM: number, lobes = 1): number {
-    let mean = 0;
-    if (lobes < 1) {
-        const steps = 96;
-        for (let i = 0; i < steps; i++) mean += rootsAt(foot, i * TAU / steps, hM).here / steps;
-    }
-    return swellAt(foot, hM) * (1 + (lobes > 0 ? lobes * rootsAt(foot, az, hM).here : 0) + (1 - lobes) * mean);
+    const sw = swellAt(foot, hM);
+    if (isPlainHeight(foot, hM)) return sw;
+    const mean = lobes < 1 ? meanHereAt(foot, hM) : 0;
+    return sw * (1 + (lobes > 0 ? lobes * rootsAt(foot, az, hM).here : 0) + (1 - lobes) * mean);
+}
+
+/** Both `footRadius` and `footLight` at one point without evaluating `rootsAt` twice. */
+export function footSample(foot: Foot, az: number, hM: number, lobes = 1): [radius: number, light: number] {
+    const sw = swellAt(foot, hM);
+    if (isPlainHeight(foot, hM)) return [sw, 1];
+    const mean = lobes < 1 ? meanHereAt(foot, hM) : 0;
+    if (lobes <= 0) return [sw * (1 + mean), 1];
+    const { here, shelter } = rootsAt(foot, az, hM);
+    return [sw * (1 + lobes * here + (1 - lobes) * mean), 1 - Math.min(0.7, 2.6 * Math.max(0, shelter - here))];
 }
 
 /** The foot's width at the ground line as a multiple of the stem's just above the foot: the width seen from one side,
@@ -256,16 +308,28 @@ export function footRingsM(foot: Foot): number[] {
  *  (closer together towards its foot, where its flank turns in to the stem), in a hollow evenly round the stem.
  *  From half way up the foot the ring turns back to its equal sides, which it has at the foot's top. With too few
  *  sides for that: the equal sides. */
-export function footCorner(foot: Foot, k: number, sides: number, hM: number): number {
-    const n = foot.lobes.length, side = TAU / sides, even = k * side;
-    if (sides < 6 * n) return even;
+interface CornerLayout {
+    tubes: Tube[];
+    reaches: number[];
+    toBefore: number[];
+    toAfter: number[];
+    ground: number[];
+    share: number[];
+    cols: number[];
+}
+const cornerLayouts = new WeakMap<Foot, Map<number, CornerLayout>>();
+
+function cornerLayoutFor(foot: Foot, sides: number): CornerLayout {
+    let bySides = cornerLayouts.get(foot);
+    if (!bySides) cornerLayouts.set(foot, bySides = new Map());
+    let layout = bySides.get(sides);
+    if (layout) return layout;
+    const n = foot.lobes.length, side = TAU / sides;
     const tubes = foot.lobes.map(L => tubeAt(foot, L, 0)), reaches = tubes.map(reach);
-    // how far each root's foot is from its crest, towards the root before it and the one after it
     const toBefore = reaches.slice(), toAfter = reaches.slice();
     for (let j = 0; j < n; j++) {
         const a = (j + 1) % n, gap = ahead(foot.lobes[j]!.az, foot.lobes[a]!.az);
         if (reaches[j]! + reaches[a]! <= gap - 1.2 * side) continue;
-        // grown together: the crease is where the two stand out alike; a foot on each side of it, a side apart
         let lo = 0, hi = gap;
         for (let i = 0; i < 24; i++) {
             const mid = 0.5 * (lo + hi);
@@ -274,14 +338,10 @@ export function footCorner(foot: Foot, k: number, sides: number, hM: number): nu
         toAfter[j] = Math.max(0.4 * side, lo - 0.6 * side);
         toBefore[a] = Math.max(0.4 * side, gap - lo - 0.6 * side);
     }
-    // the marks in turn round the stem (before-foot, crest, after-foot of each root): at the ground line, and at
-    // this height (a crest leans)
-    const ground: number[] = [], here: number[] = [];
+    const ground: number[] = [];
     foot.lobes.forEach((L, j) => {
-        const lean = L.lean * Math.max(0, Math.min(2.5, hM / L.topM));
-        for (const off of [-toBefore[j]!, 0, toAfter[j]!]) { ground.push(L.az + off); here.push(L.az + off + lean); }
+        for (const off of [-toBefore[j]!, 0, toAfter[j]!]) ground.push(L.az + off);
     });
-    // the ring's sides dealt out among the spans between the marks: two each, the rest to the widest sides
     const marks = ground.length, width = ground.map((g, m) => (m + 1 < marks ? ground[m + 1]! : ground[0]! + TAU) - g);
     const share = width.map(() => 2);
     for (let left = sides - 2 * marks; left > 0; left--) {
@@ -291,6 +351,21 @@ export function footCorner(foot: Foot, k: number, sides: number, hM: number): nu
     }
     const cols = [0];
     for (let m = 1; m < marks; m++) cols.push(cols[m - 1]! + share[m - 1]!);
+    layout = { tubes, reaches, toBefore, toAfter, ground, share, cols };
+    bySides.set(sides, layout);
+    return layout;
+}
+
+export function footCorner(foot: Foot, k: number, sides: number, hM: number): number {
+    const n = foot.lobes.length, side = TAU / sides, even = k * side;
+    if (sides < 6 * n) return even;
+    const { tubes, reaches, toBefore, toAfter, ground, share, cols } = cornerLayoutFor(foot, sides);
+    const here: number[] = [];
+    foot.lobes.forEach((L, j) => {
+        const lean = L.lean * Math.max(0, Math.min(2.5, hM / L.topM));
+        for (const off of [-toBefore[j]!, 0, toAfter[j]!]) here.push(L.az + off + lean);
+    });
+    const marks = ground.length;
     // two roots leaning towards each other never squeeze the corners between them shut
     const least = 0.3 * side;
     for (let m = 1; m < marks; m++) here[m] = Math.max(here[m]!, here[m - 1]! + least * share[m - 1]!);

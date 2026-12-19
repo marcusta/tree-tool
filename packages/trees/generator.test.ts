@@ -41,8 +41,9 @@ test('a full pine: tens of limbs, many twigs, lighter LODs, about its set height
 
 test('windswept pines leave the lower stem open and keep the trunk collider on its lean', () => {
     const params = presetParams('pine', 'windswept');
+    const lods = presetLods(species('pine'), 'windswept')!;
     for (const seed of [1, 7, 14]) {
-        const tree = generateTree(params, materials, seed);
+        const tree = generateTree(params, materials, seed, lods);
         const lod = tree.lods[0]!;
         const lowestNeedle = Math.min(...lod.leaves.map(i => lod.positions[3 * i + 2]!));
         expect(lowestNeedle).toBeGreaterThan(tree.heightM * 0.5);
@@ -50,17 +51,23 @@ test('windswept pines leave the lower stem open and keep the trunk collider on i
         expect(Math.hypot(x, y)).toBe(0);
         expect(z).toBeCloseTo(-params.foot.sinkM);
         expect(tree.stem[1]!.point[2]).toBeGreaterThan(0);
-        const stemHeight = params.heightM * params.stemEndsAt;
-        expect(tree.stem.at(-1)!.point[2]).toBeCloseTo(stemHeight);
-        const ringSize = 11; // the trunk's ten sides and the UV seam
-        // The extra foot rings precede the regular rings. Only the latter have the collider radius.
-        const first = Math.floor(lod.positions.findIndex((v, i) => i % 3 === 2 && v > 0.5) / 3);
-        for (const sample of tree.stem.filter(s => s.point[2] > 0.5)) {
-            const ring = Math.round(sample.point[2] / stemHeight * (Math.floor(stemHeight / 0.7) + 1));
-            const v = vertex(lod, first + (ring - 1) * ringSize);
-            expect(Math.hypot(v[0] - sample.point[0], v[1] - sample.point[1], v[2] - sample.point[2])).toBeCloseTo(sample.radiusM);
+        const top = tree.stem.at(-1)!.point;
+        expect(top[2]).toBeCloseTo(params.heightM);
+        expect(top[0]).toBeLessThan(-0.2);
+        const ringSize = lods[0]!.trunk + 1; // trunk sides plus the UV seam
+        // Each stem collider sample above the root flare sits on the lean at the trunk ring's radius.
+        const barkVerts = [...new Set(lod.bark)].map(i => vertex(lod, i));
+        for (const sample of tree.stem.filter(s => s.point[2] > 1.5 && s.point[2] < 7)) {
+            const near = barkVerts.filter(v => Math.abs(v[2] - sample.point[2]) < 0.05 && Math.hypot(v[0] - sample.point[0], v[1] - sample.point[1]) < sample.radiusM * 1.5);
+            expect(near.length).toBeGreaterThanOrEqual(ringSize);
+            const meanR = near.reduce((s, v) => s + Math.hypot(v[0] - sample.point[0], v[1] - sample.point[1]), 0) / near.length;
+            expect(meanR).toBeCloseTo(sample.radiusM, 2);
         }
-        expect(generateTree({ ...params, limbs: { ...params.limbs, windBias: 0 } }, materials, seed).lods[0]!.positions).not.toEqual(lod.positions);
+        const leafXs = [...new Set(lod.leaves)].map(i => lod.positions[3 * i]!);
+        expect(Math.abs(Math.min(...leafXs))).toBeGreaterThan(Math.max(...leafXs) * 1.5);
+        const [near, middle, far] = tree.lods.map(triangles);
+        expect(near!).toBeGreaterThan(middle!);
+        expect(middle!).toBeGreaterThan(far!);
     }
 });
 
@@ -279,17 +286,31 @@ test('stem fluting cuts hollows above buried roots without changing topology or 
     }
 });
 
-test('the park broadleaf keeps its budgets, flares at its foot and trims its cards to the leaves', () => {
+test('the park broadleaf keeps its budgets, flares at its foot, warps its cards in 3D and trims them to the leaves', () => {
     const sp = species('park-broadleaf'), params = presetParams('park-broadleaf', 'park');
     const tree = generateTree(params, sp.materials, 1, sp.lods);
     const [lod0, lod1, lod2] = tree.lods.map(triangles);
-    // over the old budget of 35000 on purpose (Marcus, 2026-12-13): since 15f7f8f each leaf spray hangs on a twig of its
-    // own, which is bark at LOD0 (17k -> 57k bark triangles), and the farthest level went from 4000 to 4400
-    expect(lod0!).toBeGreaterThan(20000); expect(lod0!).toBeLessThan(90000);
-    expect(lod1!).toBeLessThan(14000); expect(lod2!).toBeLessThan(5000);
+    expect(lod0!).toBeGreaterThan(20000); expect(lod0!).toBeLessThanOrEqual(30000);
+    expect(lod1!).toBeLessThanOrEqual(13500); expect(lod2!).toBeLessThanOrEqual(4600);
     const m = tree.lods[0]!;
-    // the wood's curves are rounded at LOD0 (smooth), which costs bark triangles
-    expect(m.bark.length / 3).toBeLessThan(60000);
+    expect(m.bark.length / 3).toBeLessThan(13000);
+    // LOD0 cards are non-planar 3D saddle-warped sprays (two triangles per card bent apart by foldDeg)
+    const cols = sp.lods![0]!.cardCols ?? 1, rows = sp.lods![0]!.cardRows;
+    const cross3 = (a: number[], b: number[]) => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
+    const sub3 = (a: number[], b: number[]) => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
+    let warped = 0, checked = 0;
+    for (let j = 0; j < m.leaves.length; j += 6 * rows * cols) {
+        const a = vertex(m, m.leaves[j]!), b = vertex(m, m.leaves[j + 1]!), c = vertex(m, m.leaves[j + 2]!);
+        const d = vertex(m, m.leaves[j + 3]!), e = vertex(m, m.leaves[j + 4]!), f = vertex(m, m.leaves[j + 5]!);
+        const n1 = cross3(sub3(b, a), sub3(c, a)), n2 = cross3(sub3(e, d), sub3(f, d));
+        const l1 = Math.hypot(...n1), l2 = Math.hypot(...n2);
+        if (l1 > 1e-8 && l2 > 1e-8) {
+            const cos = Math.abs((n1[0]! * n2[0]! + n1[1]! * n2[1]! + n1[2]! * n2[2]!) / (l1 * l2));
+            if (cos < Math.cos(10 * Math.PI / 180)) warped++;
+        }
+        checked++;
+    }
+    expect(warped).toBeGreaterThan(0.95 * checked);
     // the foot is wider than the stem a metre up, and goes into the ground
     const ring = (z: number) => {
         let r = 0;
@@ -298,9 +319,7 @@ test('the park broadleaf keeps its budgets, flares at its foot and trims its car
     };
     expect(ring(0)).toBeGreaterThan(1.5 * ring(params.heightM * 0.09));
     expect(Math.min(...m.positions.filter((_, i) => i % 3 === 2))).toBeLessThan(-0.1);
-    // The shipping cards have one quad. At least one edge of each sprite trims
-    // transparent atlas space; use UVs so the test is independent of its pose.
-    const cols = sp.lods![0]!.cardCols ?? 1, rows = sp.lods![0]!.cardRows;
+    // At least one edge of each sprite trims transparent atlas space; use UVs so the test is independent of its pose.
     const trimmed = new Set<number>();
     for (let j = 0; j < m.leaves.length; j += 6 * rows * cols) {
         const first = m.leaves[j]!;
@@ -474,10 +493,26 @@ test('the young pine\'s stem: 6.5 to 8.5 m, 20 to 25 cm at breast height, a foot
     }
 });
 
+test('park oak fits whole sprays around the wood at each level', () => {
+    const sp = species('park-oak'), params = presetParams('park-oak', 'park');
+    const levels = presetLods(sp, 'park')!;
+    for (const seed of [1, 3, 7]) {
+        const tree = generateTree(params, sp.materials, seed, levels);
+        expect(triangles(tree.lods[0]!)).toBeWithin(29999, 30001);
+        expect(tree.lods[0]!.bark.length / 3).toBeGreaterThan(8000);
+        expect(tree.lods[0]!.leaves.length / 3).toBeGreaterThan(15000);
+        tree.lods.forEach((mesh, i) => {
+            expect(triangles(mesh)).toBeLessThanOrEqual(levels[i]!.budget!);
+            expect(mesh.leaves.length % 6).toBe(0);
+            if (i) expect(triangles(mesh)).toBeLessThan(triangles(tree.lods[i - 1]!));
+        });
+    }
+});
+
 test('leaf shoots: one shoot of leaves per card, the same leaves on the cards every level keeps', () => {
     const sp = species('park-oak'), params = presetParams('park-oak', 'park');
     params.heightM = 6;
-    const light = presetLods(sp, 'park')![1]!;
+    const light = { ...presetLods(sp, 'park')![1]!, cards: 1, leafCount: 9 };
     const lods = [
         { ...light, leafGrid: 3, leafStem: 4 },
         { ...light, leafGrid: 2 },

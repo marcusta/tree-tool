@@ -1,7 +1,6 @@
 # Laid-out trees
 
-Status: a first build, for Marcus to review. It adds two presets, `pine/balsta` and `pine/park`; every other preset
-gives the same tree as before.
+The layouts are `pine/balsta`, `pine/park`, `pine/courtyard` and `pine/windswept`.
 
 A laid-out tree has its big wood written down as data: the stem, the main limbs and their forks. A person or an agent
 writes it from a photograph. The generator grows the rest by rule: side shoots, needles, girth, shedding in shade,
@@ -129,6 +128,70 @@ In the lab, `form-side` shows azimuth 0 on the left and 180 on the right.
 ```sh
 treelab/Builds/TreeLab/treegen show pine/park --seed 1 --views form-side,form-front
 ```
+
+## The courtyard pine
+
+The [courtyard layout](../packages/trees/layouts/pine-courtyard.json) follows the outline of a single winter photograph.
+It assigns the low fans on both sides to the pine. The lowest limb starts at 1.17 m. The 13.8 m stem, 64 cm DBH
+and depth of the crown are estimates (E). The layout specifies 41 limbs, 81 forks on those limbs and 7 further forks.
+
+```sh
+treelab/Builds/TreeLab/treegen show pine/courtyard --seed 1 --views bare-side,scale-bare,form-side,form-front,form-a45,close-under-up --still
+```
+
+[Woodland Trust](https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/scots-pine)
+describes paired needles on short shoots. [Pensa and Jalkanen](https://www.silvafennica.fi/article/654) found
+mean needle ages of 3.0 years in Finland and 2.1 years in Estonia. The layout has no annual shoot boundaries.
+It uses distance as a proxy (E). On a short shoot the full length can carry cards. On a longer shoot the outer
+0.83 m can carry them, with nominal spacing of 0.06 m before tree scaling. Each card depicts a spray.
+
+### Crown spacing
+
+The previous layout put 43 limbs on the stem above 7 m. The revised layout keeps 18 there.
+For example, the limb `crook` now carries `high-window` and `high-cross` at 35 and 57 percent of its length.
+The fork `high-window` carries a further fork, `high-window-1`. The generator grows up to two orders of
+side shoots on each specified axis. On most long limbs live side shoots now start halfway out.
+The layout sets the diameter at each branch base. The generator tapers the wood according to the shoots it carries.
+
+Both runs used seed 1 and the local needle preview below. The inner count uses card origins within 1.5 m
+of the vertical axis through the foot and below 11 m, in skeleton coordinates.
+
+| Measure | Previous layout | Revised layout |
+|---|---:|---:|
+| Limbs attached to stem | 75 | 41 |
+| Median base diameter of limbs above 7 m | 4.78 cm | 9.60 cm |
+| Specified secondary / tertiary branches | 67 / 0 | 81 / 7 |
+| Height including needles | 14.66 m | 14.56 m |
+| Twigs | 2,387 | 2,230 |
+| Needle cards | 15,127 | 14,373 |
+| Inner cards | 117 | 13 |
+| LOD0 triangles | 162,406 | 141,518 |
+
+Seeds 1 to 3 give no layout faults or notes. The side view shows the longer stretches of bare wood.
+The left fan still projects in a fairly straight line. The front view has less separation between layers.
+Wood alone costs 84,026 triangles at LOD0, above the 33,000 target.
+
+### Local needle preview
+
+The lab loads one atlas per species. To compare the courtyard pine with different needles, run a second player
+with its own pine folder. The commands below assume macOS, a current TreeLab build and a sibling
+`tree-tool-models` checkout with the four pine bundle pictures. Start the player once, then run the last command
+when its window opens.
+
+```sh
+bun scripts/textures/courtyard.ts
+open -n treelab/Builds/TreeLab/TreeLab.app --args -treelab-port 5297 -treelab-textures "$PWD/out/courtyard/models" -logFile "$PWD/out/courtyard/preview.log" -screen-fullscreen 0
+treelab/Builds/TreeLab/treegen show pine/courtyard --port 5297 --seed 1 --views bare-side,scale-bare,form-side,form-front,form-a45,close-under-up --out out/courtyard/forks3 --still
+```
+
+The preview draws the current `TUFTS.pine` rules on the same geometry. They specify 250 bundles per metre
+before ageing, compared with 2,100 in the library atlas used for this comparison. The preview has five annual
+segments with declining retention. The age pattern repeats on each card. Close up, more twig wood shows through
+the needles. From the side, the central gaps remain and the lower left fan looks thinner than in the photograph.
+
+The atlas check reported six warnings (four coverage checks, colour and incomplete provenance), zero failures.
+The lab reports different pictures because the preview folder contains only this pine. Keep the preview local.
+The ordinary lab still uses the shared pine atlas.
 
 ## Open
 

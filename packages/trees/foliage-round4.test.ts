@@ -5,21 +5,28 @@ import { presetParams, species } from './species';
 import { buildSkeleton, cardSkyExposure, generateTree, liftShade, thinEvenly, triangles, type TreeLodSpec, type TreeMesh, type TreeParams } from './generator';
 
 const sp = species('park-broadleaf');
-const park = (over: (p: TreeParams) => void = () => {}): TreeParams => { const p = presetParams('park-broadleaf', 'park'); over(p); return p; };
+const park = (over: (p: TreeParams) => void = () => {}): TreeParams => {
+    const p = presetParams('park-broadleaf', 'park');
+    p.needles.shadeFloor = 0; p.needles.shootLeaves = 0;
+    over(p);
+    return p;
+};
 const same = (a: TreeMesh, b: TreeMesh) => {
     for (const k of ['positions', 'normals', 'uv', 'uv3', 'alpha', 'wind', 'shade', 'bark', 'leaves'] as const) expect(a[k]).toEqual(b[k]);
 };
-const budget: TreeLodSpec = { ...sp.lods![0]!, twig: 0, cards: 0.7, twigKeep: 0.3 };
+const plainLods: TreeLodSpec[] = sp.lods!.map(l => ({ ...l, cardCols: 1, thinEven: 0 }));
+const budget: TreeLodSpec = { ...plainLods[0]!, twig: 0, cards: 0.7, twigKeep: 0.3 };
 const sky = (p: TreeParams) => { p.needles.skyShade = 1; p.needles.sprayRun = 1; };
 
 test('off, the round-4 options leave the park broadleaf as it was', () => {
-    const before = generateTree(park(sky), sp.materials, 1, [budget, ...sp.lods!.slice(1)]);
+    const before = generateTree(park(sky), sp.materials, 1, [budget, ...plainLods.slice(1)]);
     const zeros = generateTree(park(p => { sky(p); p.needles.shadeFloor = 0; p.needles.shootLeaves = 0; }), sp.materials, 1,
-        [{ ...budget, thinEven: 0 }, ...sp.lods!.slice(1).map(l => ({ ...l, thinEven: 0 }))]);
+        [{ ...budget, thinEven: 0 }, ...plainLods.slice(1).map(l => ({ ...l, thinEven: 0 }))]);
     before.lods.forEach((m, i) => same(zeros.lods[i]!, m));
     // thinEven does nothing on a level that keeps every card
-    const all = generateTree(park(sky), sp.materials, 1, [{ ...sp.lods![0]!, thinEven: 1 }]);
-    same(all.lods[0]!, generateTree(park(sky), sp.materials, 1, [sp.lods![0]!]).lods[0]!);
+    const full: TreeLodSpec = { ...plainLods[0]!, cards: 1 };
+    const all = generateTree(park(sky), sp.materials, 1, [{ ...full, thinEven: 1 }]);
+    same(all.lods[0]!, generateTree(park(sky), sp.materials, 1, [full]).lods[0]!);
 }, 60000);
 
 test('shadeFloor: the darkest leaves keep a share of their light, shades above the knee unchanged, the wood untouched', () => {

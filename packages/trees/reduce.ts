@@ -59,6 +59,7 @@ export class Reduction {
     /** One-sided needle area of the whole tree, m². */
     readonly areaM2: number;
     private readonly shoots: { branch: number; k: number; c: V3; areaM2: number }[] = [];
+    private readonly sortedReaches: number[];
 
     constructor(readonly tree: GrownTree) {
         const perM = tree.inputs['leaves.areaPerM'] ?? 0, perShoot = tree.inputs['leaves.areaPerShoot'] ?? 0;
@@ -95,6 +96,7 @@ export class Reduction {
             if (needled[i]! >= 0) needled[p] = Math.max(needled[p]!, d + needled[i]!);
         }
         this.reach = needled.map((r, i) => r >= 0 ? r : DEAD_SHARE * wood[i]!);
+        this.sortedReaches = [...new Set(this.reach)].sort((a, b) => a - b);
         this.kept = tree.branches.map(b => simplify(b.nodes, LINE_TOLERANCE_M, LINE_SPAN_M));
     }
 
@@ -126,13 +128,17 @@ export class Reduction {
 
     /** The shortest reach (not below `floor`) whose wood stays within `woodBudget` triangles; Infinity draws none. */
     reachFor(level: ReduceLevel, woodBudget: number, floor = 0): number {
-        const reaches = [floor, ...new Set(this.reach.filter(r => r > floor))].sort((a, b) => a - b);
-        let lo = 0, hi = reaches.length;   // reaches[hi] fits (hi = length: nothing drawn)
+        const sr = this.sortedReaches;
+        let first = 0, hi0 = sr.length;
+        while (first < hi0) { const m = (first + hi0) >> 1; if (sr[m]! > floor) hi0 = m; else first = m + 1; }
+        const count = 1 + (sr.length - first);
+        const at = (idx: number): number => idx === 0 ? floor : sr[first + idx - 1]!;
+        let lo = 0, hi = count;   // at(hi) fits (hi = count: nothing drawn)
         while (lo < hi) {
             const m = (lo + hi) >> 1;
-            if (this.woodTriangles(level, this.drawn(level, reaches[m]!)) <= woodBudget) hi = m; else lo = m + 1;
+            if (this.woodTriangles(level, this.drawn(level, at(m))) <= woodBudget) hi = m; else lo = m + 1;
         }
-        return hi < reaches.length ? reaches[hi]! : Infinity;
+        return hi < count ? at(hi) : Infinity;
     }
 
     /** The triangles a level's cards come to, about: groups that hold less than a card's area still take one. */
@@ -148,14 +154,16 @@ export class Reduction {
         const total = living.reduce((s, [x]) => s + x.weight, 0), meanArea = meanCardArea(level, sprites);
         const R = level.cardM, branches = this.tree.branches;
         const groups = new Map<string, { support: number; shoots: { c: V3; areaM2: number; along: number }[] }>();
+        const invR = 1 / R;
         for (const s of this.shoots) {
             let j = s.branch, child = -1;
             while (j >= 0 && !drawn[j]) { child = j; j = this.parent[j]!; }
             const along = child < 0 ? (s.branch < 0 ? this.tree.stem : branches[s.branch]!.nodes)[s.k - 1]!.along : branches[child]!.along;
-            const key = `${j}:${Math.floor(along / R)}:${s.c.map(x => Math.floor(x / R)).join(',')}`;
+            const c = s.c;
+            const key = `${j}:${Math.floor(along * invR)}:${Math.floor(c[0] * invR)},${Math.floor(c[1] * invR)},${Math.floor(c[2] * invR)}`;
             let g = groups.get(key);
             if (!g) groups.set(key, g = { support: j, shoots: [] });
-            g.shoots.push({ c: s.c, areaM2: s.areaM2, along });
+            g.shoots.push({ c, areaM2: s.areaM2, along });
         }
         const rng = new TreeRng(seed);
         const pick = (): number => {

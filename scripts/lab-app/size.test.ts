@@ -76,4 +76,57 @@ describe('size first', () => {
         expect(fit.recipe.set.crownBase).toBe(presetParams('birch', 'slender').crownBase);
         expect(fit.rounds).toBeLessThanOrEqual(2);
     });
+
+    // a simulated tree: its first branch is where a whorl is, by the count of low whorls cut
+    const grown: Recipe = { species: 'pine', preset: 'grown', seed: 7, set: {} };
+    const whorled = (calls: Recipe[], first: number[]) => (r: Recipe): Built => {
+        calls.push(r);
+        return { heightM: 18.7, crownWidthM: 17.4, branchesFromM: first[(r.set.skipWhorls as number | undefined) ?? 0] ?? 0, lowestLeavesM: 0, stemDiameterM: 0.7 };
+    };
+    const FIRST = [1.6, 2.2, 3.4, 4.7, 5.3, 6.0, 7.1, 8.0, 8.8];
+
+    test('a simulated tree: branches from a height cuts the low whorls up to the whorl nearest it', () => {
+        const calls: Recipe[] = [];
+        const fit = fitSize(grown, { branchesFromM: 4.4 }, whorled(calls, FIRST))!, r = row(fit, 'branchesFromM');
+        expect(fit.recipe.set.skipWhorls).toBe(3);
+        expect(r).toMatchObject({ param: 'skipWhorls', value: 3, built: 4.7, pinned: false, atLimit: false, fixed: false });
+        expect(fit.derived.find(d => d.path === 'skipWhorls')?.value).toBe(3);
+        expect(fit.recipe.set.crownBase).toBe(presetParams('pine', 'grown').crownBase);
+        expect(calls.length).toBeLessThanOrEqual(7);
+        // the nearest whorl, below as well as above
+        expect(fitSize(grown, { branchesFromM: 3.9 }, whorled([], FIRST))!.recipe.set.skipWhorls).toBe(2);
+    });
+
+    test('a simulated tree: a height no count of whorls reaches is told as at the limit', () => {
+        const low = fitSize(grown, { branchesFromM: 0.5 }, whorled([], FIRST))!;
+        expect(row(low, 'branchesFromM')).toMatchObject({ value: 0, built: 1.6, atLimit: true });
+        const high = fitSize(grown, { branchesFromM: 12 }, whorled([], FIRST))!;
+        expect(row(high, 'branchesFromM')).toMatchObject({ value: 8, built: 8.8, atLimit: true });
+        // a count that leaves no branch is not chosen
+        const bare = fitSize(grown, { branchesFromM: 12 }, whorled([], FIRST.slice(0, 5)))!;
+        expect(row(bare, 'branchesFromM')).toMatchObject({ value: 4, built: 5.3, atLimit: true });
+        const met = fitSize(grown, { branchesFromM: 1.6 }, whorled([], FIRST))!;
+        expect(row(met, 'branchesFromM')).toMatchObject({ value: 0, atLimit: false });
+    });
+
+    test('a simulated tree: whorls cut by hand are pinned', () => {
+        const fit = fitSize({ ...grown, set: { skipWhorls: 2 } }, { branchesFromM: 6 }, whorled([], FIRST))!;
+        expect(fit.recipe.set.skipWhorls).toBe(2);
+        expect(row(fit, 'branchesFromM')).toMatchObject({ param: 'skipWhorls', value: 2, built: 3.4, pinned: true });
+        expect(fit.derived.some(d => d.path === 'skipWhorls')).toBe(false);
+    });
+
+    test('pine/grown as the generator builds it: branches from 4.4 m raises the first branch to the nearest whorl', () => {
+        const normal = measure(grown), fit = fitSize(grown, { branchesFromM: 4.4 })!, r = row(fit, 'branchesFromM');
+        const count = fit.recipe.set.skipWhorls as number;
+        expect(count).toBeGreaterThanOrEqual(1);
+        expect(r.built).toBeGreaterThan(normal.branchesFromM + 1);
+        expect(measure(fit.recipe).branchesFromM).toBeCloseTo(fit.built.branchesFromM, 6);
+        for (const n of [count - 1, count + 1]) {
+            const other = measure({ ...fit.recipe, set: { ...fit.recipe.set, skipWhorls: n } }).branchesFromM;
+            expect(Math.abs(other - 4.4)).toBeGreaterThanOrEqual(Math.abs(fit.built.branchesFromM - 4.4) - 1e-9);
+        }
+        // the stem stands as it grew; the measured top is the highest card's, which the levels place anew
+        expect(Math.abs(fit.built.heightM - normal.heightM)).toBeLessThan(0.2);
+    }, 120000);
 });

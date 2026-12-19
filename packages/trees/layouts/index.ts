@@ -4,11 +4,15 @@
 import { stemRadiusAt, type TreeParams } from '../generator';
 import { LAYOUT_FORMAT, layoutReach, type LayoutFile } from '../layout';
 import pineBalsta from './pine-balsta.json';
+import pineCourtyard from './pine-courtyard.json';
 import pinePark from './pine-park.json';
+import pineWindswept from './pine-windswept.json';
 
 export const LAYOUTS: Record<string, LayoutFile> = {
     'pine-balsta': pineBalsta as LayoutFile,
+    'pine-courtyard': pineCourtyard as LayoutFile,
     'pine-park': pinePark as LayoutFile,
+    'pine-windswept': pineWindswept as LayoutFile,
 };
 
 export function layoutFile(name: string): LayoutFile {

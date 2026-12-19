@@ -35,16 +35,23 @@
       "presetLods": [{
         "presets": ["young"],
         "levels": [
-          {"trunk":24,"limb":7,"side":4,"twig":3,"cards":0.95,"cardScale":1,"cardRows":1,"segStep":2,"sideMinM":0,"collarMinM":0.006,"shoulder":1,"smallFoot":1.5,"collarBark":1,"collarWide":2.1},
+          {"trunk":14,"limb":6,"side":4,"twig":3,"cards":0.95,"cardScale":1,"cardRows":1,"cardCols":2,"segStep":2,"curveShare":1,"smooth":1,"sideMinM":0,"collarMinM":0.016,"shoulder":1,"smallFoot":1.5,"collarBark":1,"collarWide":2.1},
           {"trunk":10,"limb":5,"side":3,"twig":0,"cards":0.48,"cardScale":1.22,"cardRows":1,"segStep":4,"sideMinM":0.3},
           {"trunk":6,"limb":4,"side":0,"twig":0,"cards":0.2,"cardScale":1.5,"cardRows":1,"segStep":5,"sideMinM":0.9}
         ]
       }, {
-        "presets": ["full", "balsta", "park"],
+        "presets": ["full", "balsta", "park", "courtyard"],
         "levels": [
           {"trunk":12,"limb":8,"side":6,"twig":3,"cards":1,"cardScale":1,"cardRows":1,"cardCols":2,"segStep":1,"smooth":1,"sideMinM":0,"collarMinM":0.013,"shoulder":1,"smallFoot":1.5,"collarBark":1,"collarWide":2.1},
           {"trunk":8,"limb":5,"side":3,"twig":0,"cards":0.39,"cardScale":1.55,"cardRows":1,"segStep":3,"sideMinM":0.5},
           {"trunk":6,"limb":4,"side":0,"twig":0,"cards":0.2,"cardScale":2.1,"cardRows":1,"segStep":4,"sideMinM":0}
+        ]
+      }, {
+        "presets": ["windswept"],
+        "levels": [
+          {"trunk":12,"limb":8,"side":5,"twig":3,"cards":1,"cardScale":1,"cardRows":1,"cardCols":2,"segStep":2,"curveShare":1,"smooth":1,"sideMinM":0,"collarMinM":0.013,"shoulder":1,"smallFoot":1.5,"collarBark":1,"collarWide":2.1},
+          {"trunk":8,"limb":5,"side":3,"twig":0,"cards":0.42,"cardScale":1.55,"cardRows":1,"segStep":3,"sideMinM":0.5},
+          {"trunk":6,"limb":4,"side":0,"twig":0,"cards":0.22,"cardScale":2.1,"cardRows":1,"segStep":4,"sideMinM":0}
         ]
       }, {
         "presets": ["grown"],
@@ -57,13 +64,13 @@
       "presets": {
         "young": {
           "heightM": 7, "trunkRadiusM": 0.155, "leanDeg": 2, "wobbleM": 0.1, "crownBase": 0.22, "stemTipRadiusM": 0.012,
-          "foot": {"lobes": 5, "lobesMax": 0, "heightDbh": 0.47, "amount": 0.31, "swell": 0.035, "uneven": 0.8, "sinkM": 0.2},
+          "foot": {"lobes": 5, "lobesMax": 0, "heightDbh": 0.47, "amount": 0.34, "swell": 0.04, "uneven": 0.8, "sinkM": 0.2},
           "flare": {"irregular": 0.045, "rootExposure": 0},
           "stemTaper": {"amount": 0.95, "power": 0.9, "butt": 0.12},
           "stemRelief": {"amountM": 0.005, "sizeM": 0.12, "toM": 2.5},
           "crownRadiusM": 1.9,
-          "whorled": {"years": 24, "whorlGapM": 1.05, "whorlMin": 4, "whorlMax": 6, "leaveDeg": 56, "openDeg": 92, "setDeg": 64, "lossPerYear": 0.006, "lightNeed": 0, "deadLimbs": 1, "boxy": 1, "lopsided": 0.2, "limbPace": 1.3, "slowing": 2, "shootM": 0.65, "airM": 0.95, "crooked": 0.3, "tipRadiusM": 0.004},
-          "needles": {"sizeM": 1.7, "upward": 0.15, "scatter": 0.5, "shootM": 1.4, "shootStepM": 0.14, "shootPart": 0.45, "foldDeg": 40, "upLit": 0.5, "dry": 0.4}
+          "whorled": {"years": 24, "whorlGapM": 1.05, "whorlMin": 3, "whorlMax": 5, "leaveDeg": 56, "openDeg": 92, "setDeg": 64, "lossPerYear": 0.006, "lightNeed": 0, "deadLimbs": 1, "boxy": 1, "lopsided": 0.2, "limbPace": 1.3, "slowing": 2, "shootM": 0.65, "airM": 0.95, "crooked": 0.3, "tipRadiusM": 0.0075, "pipe": 1.9},
+          "needles": {"sizeM": 1.62, "upward": 0.16, "scatter": 0.56, "shootM": 1.75, "shootStepM": 0.18, "shootPart": 0.58, "foldDeg": 40, "upLit": 0.5, "dry": 0.18}
         },
         "grown": {
           "bark": {"set": "lower", "tileM": 0.7},
@@ -118,13 +125,17 @@
         "full-high": {"skipWhorls": 2},
         "balsta": {"layoutFile": "pine-balsta"},
         "park": {"layoutFile": "pine-park"},
+        "courtyard": {
+          "layoutFile": "pine-courtyard",
+          "stemTaper": {"amount": 0.992, "power": 1.9},
+          "stemTipRadiusM": 0.003,
+          "whorled": {"crooked": 0.53, "setDeg": 71, "lightNeed": 0.05},
+          "needles": {"sizeM": 0.89, "shootM": 0.72, "shootStepM": 0.043, "shootPart": 1, "scatter": 1.18, "upward": 0.07, "dry": 0.12}
+        },
         "windswept": {
-          "heightM": 13, "trunkRadiusM": 0.22, "leanDeg": 7, "wobbleM": 0.18, "crownBase": 0.64, "stemEndsAt": 0.72, "crownRadiusM": 3.65,
-          "crownForm": "spreading", "crownSlopeDeg": 16,
-          "limbs": {"windBias": 0.30, "crooked": 0.55},
-          "sides": {"startAt": 0.30, "spacingMinM": 0.26, "spacingMaxM": 0.63, "lengthMin": 0.22, "lengthMax": 0.55, "angleMinDeg": 40, "angleMaxDeg": 74, "upDown": 0.18},
-          "twigs": {"perM": 3.6, "lengthMinM": 0.24, "lengthMaxM": 0.68},
-          "needles": {"sizeM": 0.74, "upward": 0.24, "scatter": 0.66, "shrinkTop": 0.18, "alongPerM": 0.85}
+          "layoutFile": "pine-windswept",
+          "whorled": {"crooked": 0.62, "setDeg": 68, "lightNeed": 0.1},
+          "needles": {"sizeM": 1.28, "shootM": 2.4, "shootStepM": 0.08, "shootPart": 1, "upward": 0.14, "scatter": 0.56, "foldDeg": 40, "upLit": 0.5, "dry": 0.18}
         }
       }
     },
@@ -639,13 +650,14 @@
     "park-broadleaf": {
       "leafTint": [0.9, 0.86, 0.4],
       "leafSheen": 0,
+      "leafOneNormal": true,
       "barkLook": {"tint": [0.54, 0.5, 0.34], "ao": 1, "stemOcclusion": 0.65},
       "name": "Park broadleaf",
       "comment": "A mature park tree (elm / beech-like) on its own leaf cards and bark: the pictures are in tree-tool-models/models/park-broadleaf, the atlas and its sprite profiles from golf-map pipeline/tree_card_atlas.py. For engines with a wind shader of their own (Godot, Unity 6): scripts/engine.ts.",
       "lods": [
-        {"trunk":20,"limb":8,"side":3,"twig":3,"cards":1,"cardScale":1,"cardRows":1,"cardCols":1,"segStep":2,"curveShare":0.95,"smooth":1,"sideMinM":0,"collarMinM":0.024,"shoulder":1,"smallFoot":1.5,"collarBark":1,"seam":0.6,"barkBlend":1},
-        {"trunk":12,"limb":6,"side":3,"twig":0,"cards":0.3,"cardScale":1.6,"cardRows":1,"cardCols":1,"segStep":3,"curveShare":0.94,"sideMinM":0.9},
-        {"trunk":7,"limb":4,"side":0,"twig":0,"cards":0.12,"cardScale":2.3,"cardRows":1,"cardCols":1,"segStep":5,"sideMinM":0}
+        {"trunk":20,"limb":8,"side":3,"twig":0,"twigKeep":0.3,"cards":0.65,"cardScale":1.44,"cardRows":1,"cardCols":1,"segStep":3,"curveShare":0.95,"smooth":1,"sideMinM":0.45,"collarMinM":0.024,"shoulder":1,"smallFoot":1.5,"collarBark":1,"seam":0.6,"barkBlend":1,"thinEven":0.85},
+        {"trunk":12,"limb":6,"side":3,"twig":0,"cards":0.3,"cardScale":1.96,"cardRows":1,"cardCols":1,"segStep":4,"curveShare":0.94,"sideMinM":0.9,"thinEven":0.85},
+        {"trunk":7,"limb":4,"side":0,"twig":0,"cards":0.125,"cardScale":2.8,"cardRows":1,"cardCols":1,"segStep":5,"sideMinM":0,"thinEven":0.85}
       ],
       "materials": {
         "bark": "Park Broadleaf Bark",
@@ -667,7 +679,7 @@
         "stemPath": [[0,0,0],[0.004,-0.003,0.5],[-0.006,0.004,1]], "guideWanderM": 0.12, "guideSpread": 1, "guideReachM": 2.6, "boughWeld": 3,
         "sides": {"startAt":0.2,"spacingMinM":0.4,"spacingMaxM":0.9,"perNode":[1,1,2],"angleMinDeg":30,"angleMaxDeg":70,"lengthMin":0.25,"lengthMax":0.42,"upDown":0.7,"crooked":0.35,"droop":0.04},
         "twigs": {"perM":5.5,"angleMinDeg":25,"angleMaxDeg":80,"lengthMinM":0.4,"lengthMaxM":1.1},
-        "needles": {"limbTip":1,"sideTip":2,"twigTip":4,"twigMid":4,"sizeM":0.39,"upward":0.2,"scatter":0.8,"innerShade":0,"cup":0.12,"alongPerM":0,"spread":0.35,"nod":0.8,"sprayDeg":70,"sprayDrop":0.35},
+        "needles": {"limbTip":1,"sideTip":2,"twigTip":4,"twigMid":4,"sizeM":0.39,"upward":0.2,"scatter":0.8,"innerShade":0,"cup":0.12,"alongPerM":0,"spread":0.35,"nod":0.8,"sprayDeg":70,"sprayDrop":0.35,"foldDeg":38,"sprayRun":0,"skyShade":0.7,"woodShade":0.72,"shadeFloor":0.25},
         "boughGuides": [
           {"parent":-1,"at":0.77,"radius":0.8,"foliageFrom":0.5,"colliderTo":0.35,"points":[[0.05,0.02,0.379],[0.14,0.07,0.479],[0.24,0.11,0.599],[0.31,0.13,0.729]]},
           {"parent":-1,"at":0.92,"radius":0.78,"foliageFrom":0.5,"colliderTo":0.35,"points":[[-0.05,0.04,0.379],[-0.13,0.11,0.479],[-0.21,0.18,0.599],[-0.26,0.24,0.719]]},
@@ -690,22 +702,24 @@
       }
     },
     "park-oak": {
+      "leafPictures": "park-oak",
       "leafTint": [0.56, 0.63, 0.42],
       "leafSheen": 0,
       "leafOneNormal": true,
       "barkLook": {"tint": [0.54, 0.5, 0.34], "ao": 1, "stemOcclusion": 0.65},
       "name": "Park oak",
-      "comment": "The park broadleaf's wood with single oak leaves on shoots instead of leaf cards (materials.leafShoot, lods[n].leafCount), as the three.js park scene draws it. The pictures are in tree-tool-models/models/park-oak: six leaf scans in three columns and two rows (ambientCG LeafSet016, CC0, or the oak leaves cut by scripts/textures/park-oak.ts) and the park broadleaf's bark. LOD0 is a close-up level of about 1.3 million triangles.",
+      "atlas": "park-oak",
+      "comment": "Six sprays baked from ambientCG LeafSet016 (CC0) by scripts/textures/oak-sprays.ts. The spray bases match the single leaves in tree-tool-models. The wood takes its triangles first.",
       "lods": [
-        {"trunk":96,"limb":48,"side":12,"twig":5,"cards":1,"cardScale":1,"cardRows":1,"cardCols":1,"segStep":1,"curveShare":0.95,"smooth":3,"sideMinM":0,"collarMinM":0.024,"shoulder":1,"smallFoot":1.5,"collarBark":1,"collarWide":1.65,"seam":1,"barkBlend":1,"leafCount":9,"leafGrid":3,"leafStem":4},
-        {"trunk":20,"limb":8,"side":3,"twig":3,"cards":1,"cardScale":1,"cardRows":1,"cardCols":1,"segStep":2,"curveShare":0.95,"smooth":1,"sideMinM":0,"collarMinM":0.024,"shoulder":1,"smallFoot":1.5,"collarBark":1,"seam":0.6,"barkBlend":1,"leafCount":9,"leafGrid":2},
-        {"trunk":12,"limb":6,"side":3,"twig":0,"cards":0.3,"cardScale":1.6,"cardRows":1,"cardCols":1,"segStep":3,"curveShare":0.94,"sideMinM":0.9,"leafCount":5,"leafGrid":2},
-        {"trunk":7,"limb":4,"side":0,"twig":0,"cards":0.12,"cardScale":2.3,"cardRows":1,"cardCols":1,"segStep":5,"sideMinM":0,"leafCount":3,"leafGrid":2}
+        {"trunk":32,"limb":12,"side":4,"twig":0,"twigKeep":0.36,"cards":1,"cardScale":1.52,"cardRows":1,"segStep":3,"curveShare":0.95,"sideMinM":0.45,"collarMinM":0.065,"shoulder":1,"collarBark":1,"seam":0.7,"barkBlend":1,"thinEven":0.85,"budget":30000},
+        {"trunk":14,"limb":7,"side":3,"twig":0,"cards":0.48,"cardScale":1.75,"cardRows":1,"segStep":4,"curveShare":0.94,"sideMinM":1,"thinEven":0.85,"budget":16500},
+        {"trunk":10,"limb":5,"side":0,"twig":0,"cards":0.24,"cardScale":2.25,"cardRows":1,"segStep":5,"sideMinM":0,"thinEven":0.85,"budget":8000},
+        {"trunk":7,"limb":4,"side":0,"twig":0,"cards":0.105,"cardScale":3.1,"cardRows":1,"segStep":6,"sideMinM":0,"thinEven":0.85,"budget":3800}
       ],
       "materials": {
         "bark": "Park Oak Bark",
         "leaves": "Park Oak Leaves",
-        "barkTileM": 1.25,
+        "barkTileM": 1.25, "atlasAspect": 1.5,
         "sprites": [
           {"id":"leaf-1","rect":[0.0,0.5,0.3333,1.0],"base":[0.1747,0.545],"weight":1},
           {"id":"leaf-2","rect":[0.3333,0.5,0.6667,1.0],"base":[0.4677,0.5755],"weight":1},
@@ -716,7 +730,7 @@
         ],
         "leafShoot": {"lengthM":0.31,"leaves":9,"firstM":0.04,"stepM":0.033,"turn":2.4,"turnJitter":0.45,"leafM":[0.125,0.195],"rise":[-0.25,1.1],"tilt":0.6,"width":0.34,"arch":0.105,"edge":0.09,"shadeMin":0.57,"ownNormal":0.5,"stemR":[0.0008,0.003]}
       },
-      "unity": {"bark": {"from": "M_Pine_trunk_03"}, "leaves": {"from": "M_Pine_leaves"}},
+      "unity": {"bark": {"from": "M_Pine_trunk_03"}, "leaves": {"from": "M_Pine_leaves","ownTextures":{"_MainTex":"GolfMap Tree Atlas park-oak","_BumpMap":"","_AmbientOcclusionGSmoothnessA":""},"floats":{"_Cutoff":0.35}}},
       "web": {},
       "defaults": {
         "bark": {"size": 0.8, "variation": 0.18, "normalScale": 2, "parallax": 0.012},

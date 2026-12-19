@@ -17,6 +17,7 @@
         "grow": "bun scripts/grow.ts",
         "engine": "bun scripts/engine.ts",
         "build:package": "cd packages/trees && bun run build",
+        "build:wasm": "bun packages/trees/build-wasm.ts",
         "lab:check": "bun scripts/lab-app/build.ts --check",
         "lab:build": "bun scripts/lab-app/build.ts --player",
         "lab:refresh": "bun scripts/lab-app/build.ts --refresh",

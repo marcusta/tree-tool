@@ -4,6 +4,7 @@
 import { beforeAll, expect, test } from 'bun:test';
 import { generateTreeParts, skeletonBranches, triangles, type TreeLodSpec, type TreeMesh } from './generator';
 import { LINE_SPAN_M, LINE_TOLERANCE_M, Reduction, simplify, type ReduceLevel, type ReduceSprite } from './reduce';
+import { withoutLowWhorls } from './simulator/cut';
 import { grow, type GrownTree } from './simulator/grow';
 import { profile } from './simulator/profiles';
 import { presetLods, presetParams, species } from './species';
@@ -145,4 +146,15 @@ test('each drawn LOD0 branch of collar girth has room for a rim, shoulder and ne
         checked++;
     });
     expect(checked).toBeGreaterThan(0);
+});
+
+test('skipWhorls cuts the lowest whorls off the grown tree, and each level still fits its budget', () => {
+    const high = generateTreeParts({ ...params, skipWhorls: 2 }, sp.materials, 1, lods);
+    const lowest = (b: typeof built): number => Math.min(...b.skeleton.limbs.map(l => l.pts[0]![2]));
+    const left = withoutLowWhorls(tree, 2), from = Math.min(...left.branches.filter(b => b.parent < 0).map(b => b.nodes[0]!.p[2]));
+    expect(from).toBeGreaterThan(Math.min(...tree.branches.filter(b => b.parent < 0).map(b => b.nodes[0]!.p[2])) + 1);
+    expect(lowest(high)).toBeGreaterThanOrEqual(from - 1e-6);
+    expect(lowest(high)).toBeGreaterThan(lowest(built));
+    expect(high.skeleton.stemHeight).toBe(built.skeleton.stemHeight);
+    high.tree.lods.forEach((m, i) => expect(triangles(m)).toBeLessThanOrEqual(levels[i]!.budget));
 });

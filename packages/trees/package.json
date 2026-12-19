@@ -5,6 +5,7 @@
     "type": "module",
     "scripts": {
         "build": "bun build.ts",
+        "build:wasm": "bun build-wasm.ts",
         "prepack": "bun build.ts"
     },
     "exports": {
@@ -28,6 +29,11 @@
             "types": "./dist/controls.d.ts",
             "default": "./dist/controls.js"
         },
+        "./parts": {
+            "source": "./parts.ts",
+            "types": "./dist/parts.d.ts",
+            "default": "./dist/parts.js"
+        },
         "./export-settings": {
             "source": "./export-settings.ts",
             "types": "./dist/export-settings.d.ts",
@@ -47,6 +53,11 @@
             "source": "./export/fbx.ts",
             "types": "./dist/export/fbx.d.ts",
             "default": "./dist/export/fbx.js"
+        },
+        "./export/gltf": {
+            "source": "./export/gltf.ts",
+            "types": "./dist/export/gltf.d.ts",
+            "default": "./dist/export/gltf.js"
         },
         "./export/prefab": {
             "source": "./export/prefab.ts",
@@ -72,11 +83,13 @@
         "*.ts",
         "!*.test.ts",
         "!build.ts",
+        "!build-wasm.ts",
         "species.json",
         "layouts",
         "profiles",
         "simulator",
         "!simulator/*.test.ts",
+        "wasm",
         "export",
         "atlas",
         "shaders"

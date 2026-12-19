@@ -122,7 +122,10 @@ export function presetParams(speciesId: string, preset: string): TreeParams {
         const file = layoutFile(over.layoutFile);
         if (file.species !== speciesId) throw Error(`${speciesId}/${preset}: its layout '${file.name}' is a ${file.species}`);
         if (file.preset === preset) throw Error(`${speciesId}/${preset}: its layout '${file.name}' names the preset itself`);
-        return withGuideBase(resolveParams(over, layoutParams(file, presetParams(speciesId, file.preset))));
+        const base = presetParams(speciesId, file.preset);
+        // The layout solves for the radius at breast height using the final taper.
+        const stem = over.stemTaper ? resolveParams({ stemTaper: over.stemTaper }, base) : base;
+        return withGuideBase(resolveParams(over, layoutParams(file, stem)));
     }
     const base = profilePart(sp, preset).reduce<TreeParams>((params, part) => resolveParams(part, params), resolveParams(sp.defaults));
     return withGuideBase(resolveParams(over, base));

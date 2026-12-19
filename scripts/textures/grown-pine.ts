@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { readLeafSet } from './leaf';
 import { writePng, type Plane } from './image';
 import { TUFTS, tuftAtlas } from './tuft';
+import { toLinear, toSrgb } from './colour';
 
 const sets = [1, 2, 3, 4].map(n => {
     const name = 'bundle-' + n, dir = 'out/grown-pine/' + name;
@@ -14,6 +15,8 @@ const sets = [1, 2, 3, 4].map(n => {
 });
 const rules = { ...TUFTS.pine!, perM: 540 };
 const atlas = tuftAtlas(sets, rules, { size: 2048, seed: 1, colour: [57, 75, 37] });
+// The needles, living and dry, 6% darker in linear light than the first calibration.
+for (const c of atlas.albedo.ch.slice(0, 3)) c.d = c.d.map(v => toSrgb(toLinear(v) * 0.94));
 const dir = 'packages/trees/atlas/pine-grown';
 mkdirSync(dir, { recursive: true });
 const grey = (p: Plane) => ({ w: p.w, h: p.h, ch: [p] });

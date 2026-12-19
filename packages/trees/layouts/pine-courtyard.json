@@ -1,0 +1,1655 @@
+{
+    "format": 1,
+    "name": "pine-courtyard",
+    "species": "pine",
+    "preset": "full",
+    "about": "A winter courtyard pine seen from form-side at seed 1. The low right fan and the left shoulder belong to this tree. Height, depth and hidden limbs are estimates from a single photograph.",
+    "stem": {
+        "heightM": 13.8,
+        "dbhCm": 64,
+        "leanDeg": 0.55,
+        "leanAzimuthDeg": 0
+    },
+    "limbs": [
+        {
+            "id": "hem",
+            "atM": 1.17,
+            "azimuthDeg": 218,
+            "leaveDeg": 69,
+            "midDeg": 80,
+            "tipDeg": 51,
+            "lengthM": 3.08,
+            "baseCm": 7.58,
+            "leafFrom": 0.68,
+            "spreadM": 1.23,
+            "forks": [
+                {
+                    "id": "hem-1",
+                    "at": 0.36,
+                    "azimuthDeg": 67,
+                    "leaveDeg": 57,
+                    "midDeg": 68,
+                    "tipDeg": 82,
+                    "lengthM": 2.19,
+                    "baseCm": 2.52,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.36
+                }
+            ]
+        },
+        {
+            "id": "skirt",
+            "atM": 1.64,
+            "azimuthDeg": 269,
+            "leaveDeg": 72,
+            "midDeg": 84,
+            "tipDeg": 67,
+            "lengthM": 3.87,
+            "baseCm": 8.34,
+            "leafFrom": 0.68,
+            "spreadM": 1.21,
+            "forks": [
+                {
+                    "id": "skirt-1",
+                    "at": 0.31,
+                    "azimuthDeg": 36,
+                    "leaveDeg": 82,
+                    "midDeg": 78,
+                    "tipDeg": 68,
+                    "lengthM": 2.44,
+                    "baseCm": 4.28,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.36
+                }
+            ]
+        },
+        {
+            "id": "hem-left",
+            "atM": 1.66,
+            "azimuthDeg": 327,
+            "leaveDeg": 68,
+            "midDeg": 88,
+            "tipDeg": 78,
+            "lengthM": 3.93,
+            "baseCm": 7.58,
+            "leafFrom": 0.68,
+            "spreadM": 1.63,
+            "forks": [
+                {
+                    "id": "hem-left-1",
+                    "at": 0.29,
+                    "azimuthDeg": 53,
+                    "leaveDeg": 70,
+                    "midDeg": 83,
+                    "tipDeg": 64,
+                    "lengthM": 3.39,
+                    "baseCm": 3.36,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.46
+                }
+            ]
+        },
+        {
+            "id": "lower-fan",
+            "atM": 1.87,
+            "azimuthDeg": 220,
+            "leaveDeg": 75,
+            "midDeg": 88,
+            "tipDeg": 78,
+            "lengthM": 4.12,
+            "baseCm": 10.87,
+            "leafFrom": 0.68,
+            "spreadM": 1.73,
+            "forks": [
+                {
+                    "id": "lower-fan-1",
+                    "at": 0.31,
+                    "azimuthDeg": -42,
+                    "leaveDeg": 98,
+                    "midDeg": 95,
+                    "tipDeg": 89,
+                    "lengthM": 2.51,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.61
+                },
+                {
+                    "id": "lower-fan-2",
+                    "at": 0.25,
+                    "azimuthDeg": 43,
+                    "leaveDeg": 82,
+                    "midDeg": 82,
+                    "tipDeg": 68,
+                    "lengthM": 3.04,
+                    "baseCm": 4.03,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.49
+                },
+                {
+                    "id": "low-near",
+                    "azimuthDeg": 35,
+                    "leaveDeg": 54,
+                    "midDeg": 99,
+                    "tipDeg": 79,
+                    "lengthM": 2.93,
+                    "baseCm": 4.4,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.59,
+                    "at": 0.43
+                }
+            ]
+        },
+        {
+            "id": "sill",
+            "atM": 2.14,
+            "azimuthDeg": 161,
+            "leaveDeg": 84,
+            "midDeg": 83,
+            "tipDeg": 64,
+            "lengthM": 4.25,
+            "baseCm": 9.1,
+            "leafFrom": 0.68,
+            "spreadM": 1.36,
+            "forks": [
+                {
+                    "id": "sill-1",
+                    "at": 0.42,
+                    "azimuthDeg": 41,
+                    "leaveDeg": 98,
+                    "midDeg": 110,
+                    "tipDeg": 81,
+                    "lengthM": 2.09,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.13
+                },
+                {
+                    "id": "sill-2",
+                    "at": 0.3,
+                    "azimuthDeg": -45,
+                    "leaveDeg": 72,
+                    "midDeg": 79,
+                    "tipDeg": 63,
+                    "lengthM": 2.41,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.36
+                },
+                {
+                    "id": "sill-3",
+                    "at": 0.35,
+                    "azimuthDeg": 39,
+                    "leaveDeg": 86,
+                    "midDeg": 108,
+                    "tipDeg": 97,
+                    "lengthM": 2.07,
+                    "baseCm": 3.36,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.44
+                },
+                {
+                    "id": "sill-4",
+                    "at": 0.47,
+                    "azimuthDeg": -33,
+                    "leaveDeg": 69,
+                    "midDeg": 78,
+                    "tipDeg": 67,
+                    "lengthM": 3.04,
+                    "baseCm": 3.36,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.8
+                }
+            ]
+        },
+        {
+            "id": "skirt-back",
+            "atM": 2.22,
+            "azimuthDeg": 37,
+            "leaveDeg": 67,
+            "midDeg": 89,
+            "tipDeg": 65,
+            "lengthM": 5.29,
+            "baseCm": 9.13,
+            "leafFrom": 0.68,
+            "spreadM": 1.73,
+            "forks": [
+                {
+                    "id": "skirt-back-1",
+                    "at": 0.3,
+                    "azimuthDeg": 33,
+                    "leaveDeg": 67,
+                    "midDeg": 77,
+                    "tipDeg": 82,
+                    "lengthM": 3.79,
+                    "baseCm": 3.36,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.63
+                },
+                {
+                    "id": "low-back",
+                    "azimuthDeg": 64,
+                    "leaveDeg": 62,
+                    "midDeg": 77,
+                    "tipDeg": 64,
+                    "lengthM": 2.54,
+                    "baseCm": 4.1,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.54,
+                    "at": 0.4
+                }
+            ]
+        },
+        {
+            "id": "lower-arm",
+            "atM": 2.43,
+            "azimuthDeg": 349,
+            "leaveDeg": 84,
+            "midDeg": 91,
+            "tipDeg": 54,
+            "lengthM": 5.05,
+            "baseCm": 10.61,
+            "leafFrom": 0.68,
+            "spreadM": 1.83,
+            "forks": [
+                {
+                    "id": "lower-arm-2",
+                    "at": 0.53,
+                    "azimuthDeg": -36,
+                    "leaveDeg": 91,
+                    "midDeg": 92,
+                    "tipDeg": 68,
+                    "lengthM": 2.5,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.56
+                },
+                {
+                    "id": "lower-arm-3",
+                    "at": 0.44,
+                    "azimuthDeg": 22,
+                    "leaveDeg": 52,
+                    "midDeg": 68,
+                    "tipDeg": 84,
+                    "lengthM": 3.38,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.67
+                },
+                {
+                    "id": "lower-arm-4",
+                    "at": 0.38,
+                    "azimuthDeg": 53,
+                    "leaveDeg": 81,
+                    "midDeg": 77,
+                    "tipDeg": 73,
+                    "lengthM": 3.2,
+                    "baseCm": 3.7,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.64
+                }
+            ]
+        },
+        {
+            "id": "lawn",
+            "atM": 2.85,
+            "azimuthDeg": 2,
+            "leaveDeg": 68,
+            "midDeg": 85,
+            "tipDeg": 80,
+            "lengthM": 5.26,
+            "baseCm": 10.61,
+            "leafFrom": 0.68,
+            "spreadM": 1.77,
+            "forks": [
+                {
+                    "id": "lawn-1",
+                    "at": 0.39,
+                    "azimuthDeg": 52,
+                    "leaveDeg": 91,
+                    "midDeg": 95,
+                    "tipDeg": 73,
+                    "lengthM": 3.39,
+                    "baseCm": 5.21,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.69
+                },
+                {
+                    "id": "lawn-2",
+                    "at": 0.49,
+                    "azimuthDeg": -42,
+                    "leaveDeg": 74,
+                    "midDeg": 89,
+                    "tipDeg": 80,
+                    "lengthM": 2.8,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.65
+                }
+            ]
+        },
+        {
+            "id": "sweep",
+            "atM": 3.13,
+            "azimuthDeg": 191,
+            "leaveDeg": 84,
+            "midDeg": 80,
+            "tipDeg": 83,
+            "lengthM": 4.72,
+            "baseCm": 12.92,
+            "leafFrom": 0.68,
+            "spreadM": 1.58,
+            "forks": [
+                {
+                    "id": "sweep-1",
+                    "at": 0.32,
+                    "azimuthDeg": -38,
+                    "leaveDeg": 75,
+                    "midDeg": 92,
+                    "tipDeg": 61,
+                    "lengthM": 3.31,
+                    "baseCm": 6.3,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.49
+                },
+                {
+                    "id": "sweep-2",
+                    "at": 0.58,
+                    "azimuthDeg": 47,
+                    "leaveDeg": 94,
+                    "midDeg": 83,
+                    "tipDeg": 60,
+                    "lengthM": 1.83,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.2
+                },
+                {
+                    "id": "sweep-3",
+                    "at": 0.23,
+                    "azimuthDeg": 72,
+                    "leaveDeg": 77,
+                    "midDeg": 116,
+                    "tipDeg": 76,
+                    "lengthM": 3.21,
+                    "baseCm": 5.54,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.45
+                },
+                {
+                    "id": "sweep-4",
+                    "at": 0.47,
+                    "azimuthDeg": -42,
+                    "leaveDeg": 84,
+                    "midDeg": 99,
+                    "tipDeg": 80,
+                    "lengthM": 2.43,
+                    "baseCm": 3.36,
+                    "leafFrom": 0.33,
+                    "spreadM": 1.47
+                }
+            ]
+        },
+        {
+            "id": "screen",
+            "atM": 3.58,
+            "azimuthDeg": 320,
+            "leaveDeg": 81,
+            "midDeg": 91,
+            "tipDeg": 66,
+            "lengthM": 5.06,
+            "baseCm": 10.49,
+            "leafFrom": 0.68,
+            "spreadM": 1.61,
+            "forks": [
+                {
+                    "id": "screen-1",
+                    "at": 0.36,
+                    "azimuthDeg": 44,
+                    "leaveDeg": 74,
+                    "midDeg": 89,
+                    "tipDeg": 61,
+                    "lengthM": 2.85,
+                    "baseCm": 5.04,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.66
+                },
+                {
+                    "id": "screen-2",
+                    "at": 0.33,
+                    "azimuthDeg": -48,
+                    "leaveDeg": 90,
+                    "midDeg": 98,
+                    "tipDeg": 78,
+                    "lengthM": 3.04,
+                    "baseCm": 3.86,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.6
+                }
+            ]
+        },
+        {
+            "id": "low-left",
+            "atM": 3.7,
+            "azimuthDeg": 14,
+            "leaveDeg": 74,
+            "midDeg": 99,
+            "tipDeg": 80,
+            "lengthM": 5.35,
+            "baseCm": 13.73,
+            "leafFrom": 0.68,
+            "spreadM": 1.42,
+            "forks": [
+                {
+                    "id": "low-left-1",
+                    "at": 0.44,
+                    "azimuthDeg": -44,
+                    "leaveDeg": 73,
+                    "midDeg": 83,
+                    "tipDeg": 88,
+                    "lengthM": 2.47,
+                    "baseCm": 5.88,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.42
+                },
+                {
+                    "id": "low-left-2",
+                    "at": 0.29,
+                    "azimuthDeg": 38,
+                    "leaveDeg": 83,
+                    "midDeg": 78,
+                    "tipDeg": 69,
+                    "lengthM": 2.06,
+                    "baseCm": 5.04,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.74
+                }
+            ]
+        },
+        {
+            "id": "garden",
+            "atM": 3.8,
+            "azimuthDeg": 166,
+            "leaveDeg": 76,
+            "midDeg": 91,
+            "tipDeg": 51,
+            "lengthM": 5.2,
+            "baseCm": 12.42,
+            "leafFrom": 0.68,
+            "spreadM": 1.58,
+            "forks": [
+                {
+                    "id": "fill-right",
+                    "azimuthDeg": 57,
+                    "leaveDeg": 67,
+                    "midDeg": 87,
+                    "tipDeg": 56,
+                    "lengthM": 3.88,
+                    "baseCm": 5.4,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.43,
+                    "at": 0.37
+                }
+            ]
+        },
+        {
+            "id": "near",
+            "atM": 3.95,
+            "azimuthDeg": 302,
+            "leaveDeg": 78,
+            "midDeg": 75,
+            "tipDeg": 48,
+            "lengthM": 3.74,
+            "baseCm": 10.49,
+            "leafFrom": 0.68,
+            "spreadM": 1.44,
+            "forks": [
+                {
+                    "id": "near-1",
+                    "at": 0.31,
+                    "azimuthDeg": -34,
+                    "leaveDeg": 94,
+                    "midDeg": 83,
+                    "tipDeg": 55,
+                    "lengthM": 3.13,
+                    "baseCm": 4.45,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.58
+                },
+                {
+                    "id": "near-2",
+                    "at": 0.29,
+                    "azimuthDeg": 37,
+                    "leaveDeg": 93,
+                    "midDeg": 95,
+                    "tipDeg": 84,
+                    "lengthM": 3.06,
+                    "baseCm": 3.53,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.44
+                }
+            ]
+        },
+        {
+            "id": "back",
+            "atM": 4.14,
+            "azimuthDeg": 80,
+            "leaveDeg": 68,
+            "midDeg": 85,
+            "tipDeg": 96,
+            "lengthM": 4.09,
+            "baseCm": 11.81,
+            "leafFrom": 0.68,
+            "spreadM": 1.42,
+            "forks": [
+                {
+                    "id": "inner",
+                    "azimuthDeg": -41,
+                    "leaveDeg": 47,
+                    "midDeg": 81,
+                    "tipDeg": 71,
+                    "lengthM": 3,
+                    "baseCm": 4.7,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.42,
+                    "at": 0.34
+                }
+            ]
+        },
+        {
+            "id": "wing",
+            "atM": 4.38,
+            "azimuthDeg": 238,
+            "leaveDeg": 81,
+            "midDeg": 97,
+            "tipDeg": 69,
+            "lengthM": 4.44,
+            "baseCm": 8.07,
+            "leafFrom": 0.68,
+            "spreadM": 1.64
+        },
+        {
+            "id": "bend",
+            "atM": 4.4,
+            "azimuthDeg": 128,
+            "leaveDeg": 60,
+            "midDeg": 81,
+            "tipDeg": 62,
+            "lengthM": 4.05,
+            "baseCm": 10.49,
+            "leafFrom": 0.68,
+            "spreadM": 1.54,
+            "forks": [
+                {
+                    "id": "bend-1",
+                    "at": 0.28,
+                    "azimuthDeg": 41,
+                    "leaveDeg": 84,
+                    "midDeg": 92,
+                    "tipDeg": 62,
+                    "lengthM": 3.22,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.36
+                }
+            ]
+        },
+        {
+            "id": "west",
+            "atM": 4.7,
+            "azimuthDeg": 329,
+            "leaveDeg": 78,
+            "midDeg": 96,
+            "tipDeg": 68,
+            "lengthM": 5.41,
+            "baseCm": 12.92,
+            "leafFrom": 0.68,
+            "spreadM": 1.39,
+            "forks": [
+                {
+                    "id": "west-1",
+                    "at": 0.31,
+                    "azimuthDeg": 46,
+                    "leaveDeg": 99,
+                    "midDeg": 105,
+                    "tipDeg": 91,
+                    "lengthM": 2.83,
+                    "baseCm": 5.88,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.39
+                },
+                {
+                    "id": "west-2",
+                    "at": 0.44,
+                    "azimuthDeg": -41,
+                    "leaveDeg": 58,
+                    "midDeg": 68,
+                    "tipDeg": 61,
+                    "lengthM": 2.87,
+                    "baseCm": 4.79,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.56
+                }
+            ]
+        },
+        {
+            "id": "window",
+            "atM": 4.95,
+            "azimuthDeg": 184,
+            "leaveDeg": 78,
+            "midDeg": 90,
+            "tipDeg": 73,
+            "lengthM": 4.45,
+            "baseCm": 9.69,
+            "leafFrom": 0.68,
+            "spreadM": 1.57,
+            "forks": [
+                {
+                    "id": "window-1",
+                    "at": 0.28,
+                    "azimuthDeg": -45,
+                    "leaveDeg": 64,
+                    "midDeg": 63,
+                    "tipDeg": 46,
+                    "lengthM": 3.05,
+                    "baseCm": 5.04,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.44
+                },
+                {
+                    "id": "window-2",
+                    "at": 0.39,
+                    "azimuthDeg": 42,
+                    "leaveDeg": 71,
+                    "midDeg": 91,
+                    "tipDeg": 89,
+                    "lengthM": 2.79,
+                    "baseCm": 4.03,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.56
+                },
+                {
+                    "id": "window-3",
+                    "at": 0.35,
+                    "azimuthDeg": -35,
+                    "leaveDeg": 92,
+                    "midDeg": 103,
+                    "tipDeg": 87,
+                    "lengthM": 3.31,
+                    "baseCm": 3.36,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.66
+                }
+            ]
+        },
+        {
+            "id": "elbow",
+            "atM": 5.57,
+            "azimuthDeg": 7,
+            "leaveDeg": 77,
+            "midDeg": 91,
+            "tipDeg": 72,
+            "lengthM": 5.24,
+            "baseCm": 15.49,
+            "leafFrom": 0.56,
+            "spreadM": 1.56,
+            "forks": [
+                {
+                    "id": "elbow-1",
+                    "at": 0.34,
+                    "azimuthDeg": -59,
+                    "leaveDeg": 101,
+                    "midDeg": 95,
+                    "tipDeg": 70,
+                    "lengthM": 3.22,
+                    "baseCm": 6.72,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.54
+                },
+                {
+                    "id": "elbow-2",
+                    "at": 0.6,
+                    "azimuthDeg": 25,
+                    "leaveDeg": 57,
+                    "midDeg": 52,
+                    "tipDeg": 80,
+                    "lengthM": 1.93,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.15
+                },
+                {
+                    "id": "elbow-3",
+                    "at": 0.29,
+                    "azimuthDeg": 38,
+                    "leaveDeg": 51,
+                    "midDeg": 81,
+                    "tipDeg": 91,
+                    "lengthM": 3.22,
+                    "baseCm": 5.04,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.5
+                },
+                {
+                    "id": "light",
+                    "azimuthDeg": 30,
+                    "leaveDeg": 65,
+                    "midDeg": 84,
+                    "tipDeg": 62,
+                    "lengthM": 3.25,
+                    "baseCm": 4.4,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.96,
+                    "at": 0.45
+                }
+            ]
+        },
+        {
+            "id": "east",
+            "atM": 5.87,
+            "azimuthDeg": 213,
+            "leaveDeg": 66,
+            "midDeg": 89,
+            "tipDeg": 66,
+            "lengthM": 4.82,
+            "baseCm": 9.69,
+            "leafFrom": 0.68,
+            "spreadM": 1.56,
+            "forks": [
+                {
+                    "id": "east-1",
+                    "at": 0.28,
+                    "azimuthDeg": 41,
+                    "leaveDeg": 69,
+                    "midDeg": 89,
+                    "tipDeg": 91,
+                    "lengthM": 2.94,
+                    "baseCm": 4.62,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.38
+                }
+            ]
+        },
+        {
+            "id": "high-left",
+            "atM": 6.36,
+            "azimuthDeg": 303,
+            "leaveDeg": 51,
+            "midDeg": 74,
+            "tipDeg": 61,
+            "lengthM": 2.68,
+            "baseCm": 12.11,
+            "leafFrom": 0.68,
+            "spreadM": 1.73,
+            "forks": [
+                {
+                    "id": "high-left-1",
+                    "at": 0.29,
+                    "azimuthDeg": -37,
+                    "leaveDeg": 58,
+                    "midDeg": 78,
+                    "tipDeg": 95,
+                    "lengthM": 2.96,
+                    "baseCm": 5.04,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.44
+                },
+                {
+                    "id": "high-left-2",
+                    "at": 0.3,
+                    "azimuthDeg": 32,
+                    "leaveDeg": 61,
+                    "midDeg": 69,
+                    "tipDeg": 62,
+                    "lengthM": 2.19,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.46
+                }
+            ]
+        },
+        {
+            "id": "shoulder",
+            "atM": 6.64,
+            "azimuthDeg": 354,
+            "leaveDeg": 74,
+            "midDeg": 88,
+            "tipDeg": 62,
+            "lengthM": 5.31,
+            "baseCm": 12.42,
+            "leafFrom": 0.68,
+            "spreadM": 1.58,
+            "forks": [
+                {
+                    "id": "shoulder-1",
+                    "at": 0.47,
+                    "azimuthDeg": -33,
+                    "leaveDeg": 54,
+                    "midDeg": 76,
+                    "tipDeg": 80,
+                    "lengthM": 2.84,
+                    "baseCm": 3.53,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.41
+                },
+                {
+                    "id": "hollow",
+                    "azimuthDeg": -19,
+                    "leaveDeg": 116,
+                    "midDeg": 72,
+                    "tipDeg": 82,
+                    "lengthM": 3.35,
+                    "baseCm": 5.4,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.8,
+                    "forks": [
+                        {
+                            "id": "hollow-1",
+                            "at": 0.55,
+                            "azimuthDeg": -33,
+                            "leaveDeg": 88,
+                            "midDeg": 95,
+                            "tipDeg": 84,
+                            "lengthM": 2.7,
+                            "baseCm": 3.08,
+                            "leafFrom": 0.39,
+                            "spreadM": 1.6
+                        }
+                    ],
+                    "at": 0.33
+                }
+            ]
+        },
+        {
+            "id": "cross",
+            "atM": 6.75,
+            "azimuthDeg": 164,
+            "leaveDeg": 66,
+            "midDeg": 91,
+            "tipDeg": 97,
+            "lengthM": 5.09,
+            "baseCm": 13.02,
+            "leafFrom": 0.68,
+            "spreadM": 1.32,
+            "forks": [
+                {
+                    "id": "cross-1",
+                    "at": 0.44,
+                    "azimuthDeg": 42,
+                    "leaveDeg": 60,
+                    "midDeg": 87,
+                    "tipDeg": 71,
+                    "lengthM": 2.44,
+                    "baseCm": 5.04,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.25
+                },
+                {
+                    "id": "cross-2",
+                    "at": 0.22,
+                    "azimuthDeg": -47,
+                    "leaveDeg": 84,
+                    "midDeg": 86,
+                    "tipDeg": 80,
+                    "lengthM": 2.78,
+                    "baseCm": 4.45,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.47
+                },
+                {
+                    "id": "cross-3",
+                    "at": 0.34,
+                    "azimuthDeg": 48,
+                    "leaveDeg": 92,
+                    "midDeg": 98,
+                    "tipDeg": 68,
+                    "lengthM": 2.74,
+                    "baseCm": 3.19,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.58
+                },
+                {
+                    "id": "lip",
+                    "azimuthDeg": 45,
+                    "leaveDeg": 65,
+                    "midDeg": 95,
+                    "tipDeg": 72,
+                    "lengthM": 3.44,
+                    "baseCm": 4.5,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.55,
+                    "at": 0.39
+                }
+            ]
+        },
+        {
+            "id": "far",
+            "atM": 7.08,
+            "azimuthDeg": 93,
+            "leaveDeg": 57,
+            "midDeg": 74,
+            "tipDeg": 56,
+            "lengthM": 4.25,
+            "baseCm": 11.74,
+            "leafFrom": 0.68,
+            "spreadM": 1.36,
+            "forks": [
+                {
+                    "id": "inner-ring",
+                    "azimuthDeg": 36,
+                    "leaveDeg": 37,
+                    "midDeg": 71,
+                    "tipDeg": 81,
+                    "lengthM": 2.9,
+                    "baseCm": 4.7,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.52,
+                    "forks": [
+                        {
+                            "id": "inner-ring-1",
+                            "at": 0.38,
+                            "azimuthDeg": 31,
+                            "leaveDeg": 76,
+                            "midDeg": 82,
+                            "tipDeg": 60,
+                            "lengthM": 2.51,
+                            "baseCm": 2.18,
+                            "leafFrom": 0.39,
+                            "spreadM": 1.36
+                        }
+                    ],
+                    "at": 0.36
+                }
+            ]
+        },
+        {
+            "id": "table",
+            "atM": 7.4,
+            "azimuthDeg": 268,
+            "leaveDeg": 85,
+            "midDeg": 93,
+            "tipDeg": 71,
+            "lengthM": 3.77,
+            "baseCm": 12.97,
+            "leafFrom": 0.68,
+            "spreadM": 1.39,
+            "forks": [
+                {
+                    "id": "table-1",
+                    "at": 0.3,
+                    "azimuthDeg": 39,
+                    "leaveDeg": 65,
+                    "midDeg": 57,
+                    "tipDeg": 79,
+                    "lengthM": 2.52,
+                    "baseCm": 4.87,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.42
+                },
+                {
+                    "id": "crown-front",
+                    "azimuthDeg": -20,
+                    "leaveDeg": 36,
+                    "midDeg": 69,
+                    "tipDeg": 93,
+                    "lengthM": 3.2,
+                    "baseCm": 5.3,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.49,
+                    "forks": [
+                        {
+                            "id": "crown-front-1",
+                            "at": 0.38,
+                            "azimuthDeg": -49,
+                            "leaveDeg": 59,
+                            "midDeg": 74,
+                            "tipDeg": 82,
+                            "lengthM": 2.89,
+                            "baseCm": 3.02,
+                            "leafFrom": 0.39,
+                            "spreadM": 1.3
+                        }
+                    ],
+                    "at": 0.4
+                }
+            ]
+        },
+        {
+            "id": "hook",
+            "atM": 7.69,
+            "azimuthDeg": 36,
+            "leaveDeg": 64,
+            "midDeg": 78,
+            "tipDeg": 56,
+            "lengthM": 3.78,
+            "baseCm": 11.04,
+            "leafFrom": 0.68,
+            "spreadM": 1.3,
+            "forks": [
+                {
+                    "id": "hook-1",
+                    "at": 0.31,
+                    "azimuthDeg": -34,
+                    "leaveDeg": 71,
+                    "midDeg": 86,
+                    "tipDeg": 91,
+                    "lengthM": 2.78,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.36
+                },
+                {
+                    "id": "inner-ring-left",
+                    "azimuthDeg": 51,
+                    "leaveDeg": 48,
+                    "midDeg": 67,
+                    "tipDeg": 86,
+                    "lengthM": 2.55,
+                    "baseCm": 3.9,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.51,
+                    "forks": [
+                        {
+                            "id": "inner-ring-left-1",
+                            "at": 0.38,
+                            "azimuthDeg": 30,
+                            "leaveDeg": 51,
+                            "midDeg": 67,
+                            "tipDeg": 61,
+                            "lengthM": 2.13,
+                            "baseCm": 2.02,
+                            "leafFrom": 0.39,
+                            "spreadM": 1.32
+                        }
+                    ],
+                    "at": 0.36
+                }
+            ]
+        },
+        {
+            "id": "arch-near",
+            "atM": 7.93,
+            "azimuthDeg": 237,
+            "leaveDeg": 68,
+            "midDeg": 77,
+            "tipDeg": 94,
+            "lengthM": 4.24,
+            "baseCm": 10.25,
+            "leafFrom": 0.68,
+            "spreadM": 1.63,
+            "forks": [
+                {
+                    "id": "arch-near-1",
+                    "at": 0.23,
+                    "azimuthDeg": -46,
+                    "leaveDeg": 75,
+                    "midDeg": 95,
+                    "tipDeg": 83,
+                    "lengthM": 2.96,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.46
+                },
+                {
+                    "id": "link",
+                    "azimuthDeg": -30,
+                    "leaveDeg": 99,
+                    "midDeg": 77,
+                    "tipDeg": 81,
+                    "lengthM": 2.76,
+                    "baseCm": 4.1,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.44,
+                    "at": 0.39
+                }
+            ]
+        },
+        {
+            "id": "outer",
+            "atM": 8.03,
+            "azimuthDeg": 190,
+            "leaveDeg": 74,
+            "midDeg": 85,
+            "tipDeg": 80,
+            "lengthM": 5.2,
+            "baseCm": 11.41,
+            "leafFrom": 0.68,
+            "spreadM": 1.39,
+            "forks": [
+                {
+                    "id": "outer-1",
+                    "at": 0.39,
+                    "azimuthDeg": -42,
+                    "leaveDeg": 71,
+                    "midDeg": 92,
+                    "tipDeg": 63,
+                    "lengthM": 2.87,
+                    "baseCm": 5.04,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.2
+                },
+                {
+                    "id": "outer-2",
+                    "at": 0.34,
+                    "azimuthDeg": 41,
+                    "leaveDeg": 62,
+                    "midDeg": 56,
+                    "tipDeg": 78,
+                    "lengthM": 2.91,
+                    "baseCm": 5.04,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.42
+                }
+            ]
+        },
+        {
+            "id": "centre",
+            "atM": 8.36,
+            "azimuthDeg": 300,
+            "leaveDeg": 58,
+            "midDeg": 70,
+            "tipDeg": 83,
+            "lengthM": 3.84,
+            "baseCm": 11.35,
+            "leafFrom": 0.68,
+            "spreadM": 1.28,
+            "forks": [
+                {
+                    "id": "centre-1",
+                    "at": 0.29,
+                    "azimuthDeg": 43,
+                    "leaveDeg": 69,
+                    "midDeg": 70,
+                    "tipDeg": 83,
+                    "lengthM": 2.61,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.36
+                },
+                {
+                    "id": "tip-front",
+                    "azimuthDeg": -35,
+                    "leaveDeg": 39,
+                    "midDeg": 88,
+                    "tipDeg": 52,
+                    "lengthM": 2.94,
+                    "baseCm": 4.6,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.44,
+                    "at": 0.37
+                }
+            ]
+        },
+        {
+            "id": "rise",
+            "atM": 8.7,
+            "azimuthDeg": 141,
+            "leaveDeg": 58,
+            "midDeg": 72,
+            "tipDeg": 73,
+            "lengthM": 4.24,
+            "baseCm": 10.82,
+            "leafFrom": 0.68,
+            "spreadM": 1.34,
+            "forks": [
+                {
+                    "id": "rise-1",
+                    "at": 0.39,
+                    "azimuthDeg": 35,
+                    "leaveDeg": 46,
+                    "midDeg": 62,
+                    "tipDeg": 84,
+                    "lengthM": 2.78,
+                    "baseCm": 4.54,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.34
+                },
+                {
+                    "id": "high-lawn",
+                    "azimuthDeg": -38,
+                    "leaveDeg": 63,
+                    "midDeg": 82,
+                    "tipDeg": 69,
+                    "lengthM": 2.9,
+                    "baseCm": 4.3,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.52,
+                    "forks": [
+                        {
+                            "id": "high-lawn-1",
+                            "at": 0.38,
+                            "azimuthDeg": 38,
+                            "leaveDeg": 77,
+                            "midDeg": 91,
+                            "tipDeg": 53,
+                            "lengthM": 2.19,
+                            "baseCm": 2.45,
+                            "leafFrom": 0.39,
+                            "spreadM": 1.39
+                        }
+                    ],
+                    "at": 0.32
+                }
+            ]
+        },
+        {
+            "id": "north",
+            "atM": 8.99,
+            "azimuthDeg": 76,
+            "leaveDeg": 53,
+            "midDeg": 71,
+            "tipDeg": 65,
+            "lengthM": 3.65,
+            "baseCm": 9.9,
+            "leafFrom": 0.68,
+            "spreadM": 1.25,
+            "forks": [
+                {
+                    "id": "north-1",
+                    "at": 0.27,
+                    "azimuthDeg": -42,
+                    "leaveDeg": 49,
+                    "midDeg": 54,
+                    "tipDeg": 76,
+                    "lengthM": 2.57,
+                    "baseCm": 3.36,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.36
+                },
+                {
+                    "id": "inner-north",
+                    "azimuthDeg": 38,
+                    "leaveDeg": 70,
+                    "midDeg": 86,
+                    "tipDeg": 67,
+                    "lengthM": 2.12,
+                    "baseCm": 3.4,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.4,
+                    "forks": [
+                        {
+                            "id": "inner-north-1",
+                            "at": 0.38,
+                            "azimuthDeg": 36,
+                            "leaveDeg": 55,
+                            "midDeg": 86,
+                            "tipDeg": 78,
+                            "lengthM": 1.83,
+                            "baseCm": 1.94,
+                            "leafFrom": 0.39,
+                            "spreadM": 1.25
+                        }
+                    ],
+                    "at": 0.43
+                }
+            ]
+        },
+        {
+            "id": "crook",
+            "atM": 9.29,
+            "azimuthDeg": 1,
+            "leaveDeg": 43,
+            "midDeg": 65,
+            "tipDeg": 88,
+            "lengthM": 2.91,
+            "baseCm": 10.9,
+            "leafFrom": 0.68,
+            "spreadM": 1.39,
+            "forks": [
+                {
+                    "id": "crook-1",
+                    "at": 0.4,
+                    "azimuthDeg": -38,
+                    "leaveDeg": 44,
+                    "midDeg": 47,
+                    "tipDeg": 70,
+                    "lengthM": 2.26,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.18
+                },
+                {
+                    "id": "high-window",
+                    "azimuthDeg": 31,
+                    "leaveDeg": 96,
+                    "midDeg": 91,
+                    "tipDeg": 61,
+                    "lengthM": 2.57,
+                    "baseCm": 3.9,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.38,
+                    "forks": [
+                        {
+                            "id": "high-window-1",
+                            "at": 0.43,
+                            "azimuthDeg": 37,
+                            "leaveDeg": 56,
+                            "midDeg": 71,
+                            "tipDeg": 62,
+                            "lengthM": 2.02,
+                            "baseCm": 1.93,
+                            "leafFrom": 0.39,
+                            "spreadM": 1.26
+                        }
+                    ],
+                    "at": 0.35
+                },
+                {
+                    "id": "high-cross",
+                    "azimuthDeg": -26,
+                    "leaveDeg": 41,
+                    "midDeg": 73,
+                    "tipDeg": 71,
+                    "lengthM": 2.44,
+                    "baseCm": 3.7,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.49,
+                    "at": 0.57
+                }
+            ]
+        },
+        {
+            "id": "high-east",
+            "atM": 9.61,
+            "azimuthDeg": 178,
+            "leaveDeg": 74,
+            "midDeg": 95,
+            "tipDeg": 80,
+            "lengthM": 5.05,
+            "baseCm": 9.3,
+            "leafFrom": 0.68,
+            "spreadM": 1.16,
+            "forks": [
+                {
+                    "id": "high-east-1",
+                    "at": 0.39,
+                    "azimuthDeg": 39,
+                    "leaveDeg": 48,
+                    "midDeg": 74,
+                    "tipDeg": 79,
+                    "lengthM": 2.48,
+                    "baseCm": 3.61,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.36
+                },
+                {
+                    "id": "high-east-2",
+                    "at": 0.23,
+                    "azimuthDeg": -27,
+                    "leaveDeg": 46,
+                    "midDeg": 74,
+                    "tipDeg": 67,
+                    "lengthM": 2.64,
+                    "baseCm": 3.36,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.44
+                },
+                {
+                    "id": "high-east-3",
+                    "at": 0.4,
+                    "azimuthDeg": -32,
+                    "leaveDeg": 67,
+                    "midDeg": 86,
+                    "tipDeg": 75,
+                    "lengthM": 3.02,
+                    "baseCm": 3.36,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.44
+                }
+            ]
+        },
+        {
+            "id": "rear",
+            "atM": 9.89,
+            "azimuthDeg": 232,
+            "leaveDeg": 42,
+            "midDeg": 55,
+            "tipDeg": 72,
+            "lengthM": 3.3,
+            "baseCm": 9.07,
+            "leafFrom": 0.68,
+            "spreadM": 1.27,
+            "forks": [
+                {
+                    "id": "rear-1",
+                    "at": 0.31,
+                    "azimuthDeg": -38,
+                    "leaveDeg": 47,
+                    "midDeg": 59,
+                    "tipDeg": 70,
+                    "lengthM": 2.17,
+                    "baseCm": 3.36,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.38
+                },
+                {
+                    "id": "rear-2",
+                    "at": 0.42,
+                    "azimuthDeg": 50,
+                    "leaveDeg": 59,
+                    "midDeg": 68,
+                    "tipDeg": 86,
+                    "lengthM": 2.31,
+                    "baseCm": 3.11,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.29
+                },
+                {
+                    "id": "high-near",
+                    "azimuthDeg": 52,
+                    "leaveDeg": 41,
+                    "midDeg": 77,
+                    "tipDeg": 76,
+                    "lengthM": 3.31,
+                    "baseCm": 4.2,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.15,
+                    "at": 0.37
+                }
+            ]
+        },
+        {
+            "id": "spire",
+            "atM": 10.23,
+            "azimuthDeg": 319,
+            "leaveDeg": 64,
+            "midDeg": 78,
+            "tipDeg": 59,
+            "lengthM": 2.82,
+            "baseCm": 8.47,
+            "leafFrom": 0.68,
+            "spreadM": 1.08,
+            "forks": [
+                {
+                    "id": "veil",
+                    "azimuthDeg": -45,
+                    "leaveDeg": 49,
+                    "midDeg": 64,
+                    "tipDeg": 81,
+                    "lengthM": 2.7,
+                    "baseCm": 3.6,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.4,
+                    "at": 0.41
+                }
+            ]
+        },
+        {
+            "id": "ridge",
+            "atM": 11.04,
+            "azimuthDeg": 165,
+            "leaveDeg": 71,
+            "midDeg": 86,
+            "tipDeg": 65,
+            "lengthM": 2.44,
+            "baseCm": 7.1,
+            "leafFrom": 0.68,
+            "spreadM": 1.04,
+            "forks": [
+                {
+                    "id": "ridge-1",
+                    "at": 0.29,
+                    "azimuthDeg": -38,
+                    "leaveDeg": 56,
+                    "midDeg": 77,
+                    "tipDeg": 60,
+                    "lengthM": 1.74,
+                    "baseCm": 2.52,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.01
+                },
+                {
+                    "id": "top-sun",
+                    "azimuthDeg": -58,
+                    "leaveDeg": 89,
+                    "midDeg": 94,
+                    "tipDeg": 58,
+                    "lengthM": 2.89,
+                    "baseCm": 3.5,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.47,
+                    "at": 0.4
+                }
+            ]
+        },
+        {
+            "id": "high-west",
+            "atM": 11.35,
+            "azimuthDeg": 32,
+            "leaveDeg": 70,
+            "midDeg": 92,
+            "tipDeg": 62,
+            "lengthM": 3.48,
+            "baseCm": 6.65,
+            "leafFrom": 0.68,
+            "spreadM": 1.12,
+            "forks": [
+                {
+                    "id": "high-west-1",
+                    "at": 0.4,
+                    "azimuthDeg": 49,
+                    "leaveDeg": 68,
+                    "midDeg": 74,
+                    "tipDeg": 78,
+                    "lengthM": 1.61,
+                    "baseCm": 2.52,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.1
+                },
+                {
+                    "id": "halo",
+                    "azimuthDeg": -68,
+                    "leaveDeg": 80,
+                    "midDeg": 83,
+                    "tipDeg": 49,
+                    "lengthM": 2.98,
+                    "baseCm": 3.1,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.18,
+                    "at": 0.36
+                },
+                {
+                    "id": "canopy",
+                    "azimuthDeg": -33,
+                    "leaveDeg": 37,
+                    "midDeg": 73,
+                    "tipDeg": 58,
+                    "lengthM": 2.3,
+                    "baseCm": 2.9,
+                    "leafFrom": 0.56,
+                    "spreadM": 1.03,
+                    "at": 0.55
+                }
+            ]
+        },
+        {
+            "id": "arch",
+            "atM": 11.65,
+            "azimuthDeg": 212,
+            "leaveDeg": 66,
+            "midDeg": 80,
+            "tipDeg": 54,
+            "lengthM": 3.35,
+            "baseCm": 5.86,
+            "leafFrom": 0.5,
+            "spreadM": 1.01,
+            "forks": [
+                {
+                    "id": "last",
+                    "azimuthDeg": 46,
+                    "leaveDeg": 29,
+                    "midDeg": 51,
+                    "tipDeg": 76,
+                    "lengthM": 2.49,
+                    "baseCm": 2.8,
+                    "leafFrom": 0.32,
+                    "spreadM": 1.13,
+                    "at": 0.35
+                }
+            ]
+        },
+        {
+            "id": "cap",
+            "atM": 11.98,
+            "azimuthDeg": 81,
+            "leaveDeg": 49,
+            "midDeg": 65,
+            "tipDeg": 64,
+            "lengthM": 2.48,
+            "baseCm": 5.04,
+            "leafFrom": 0.38,
+            "spreadM": 1.08,
+            "forks": [
+                {
+                    "id": "point",
+                    "azimuthDeg": 81,
+                    "leaveDeg": 58,
+                    "midDeg": 77,
+                    "tipDeg": 64,
+                    "lengthM": 2.14,
+                    "baseCm": 2.5,
+                    "leafFrom": 0.16,
+                    "spreadM": 0.84,
+                    "at": 0.41
+                }
+            ]
+        },
+        {
+            "id": "tuft",
+            "atM": 12.27,
+            "azimuthDeg": 326,
+            "leaveDeg": 46,
+            "midDeg": 64,
+            "tipDeg": 67,
+            "lengthM": 2.61,
+            "baseCm": 4.05,
+            "leafFrom": 0.38,
+            "spreadM": 1.03,
+            "forks": [
+                {
+                    "id": "bud",
+                    "azimuthDeg": 64,
+                    "leaveDeg": 50,
+                    "midDeg": 75,
+                    "tipDeg": 75,
+                    "lengthM": 1.64,
+                    "baseCm": 1.95,
+                    "leafFrom": 0.32,
+                    "spreadM": 0.59,
+                    "at": 0.35
+                }
+            ]
+        },
+        {
+            "id": "peak",
+            "atM": 13.38,
+            "azimuthDeg": 302,
+            "leaveDeg": 43,
+            "midDeg": 66,
+            "tipDeg": 72,
+            "lengthM": 1.13,
+            "baseCm": 1.29,
+            "leafFrom": 0.18,
+            "spreadM": 0.88
+        }
+    ]
+}

@@ -3,3 +3,4 @@ dist
 out
 *.unitypackage
 .DS_Store
+packages/trees/rust/target

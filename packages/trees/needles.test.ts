@@ -118,7 +118,10 @@ describe('the pine\'s needles', () => {
     });
 
     test('the presets that do not ask for it never get a dry sprite', () => {
-        const { skeleton: k } = generateTreeParts(presetParams('pine', 'windswept'), species('pine').materials, 1);
-        expect(k.cards.some(c => dried.includes(c.sprite))).toBe(false);
+        const { skeleton: veteran } = generateTreeParts(presetParams('pine', 'veteran-slope'), species('pine').materials, 1);
+        expect(veteran.cards.some(c => dried.includes(c.sprite))).toBe(false);
+        const windswept = presetParams('pine', 'windswept');
+        const { skeleton: noDry } = generateTreeParts({ ...windswept, needles: { ...windswept.needles, dry: 0 } }, species('pine').materials, 1);
+        expect(noDry.cards.some(c => dried.includes(c.sprite))).toBe(false);
     });
 });

@@ -18,14 +18,19 @@
 //          apart on each branch of it: a bough's leaves move together)
 // Two sub-meshes in this order: bark, leaves.
 
-import { footCorner, footLight, footRadius, footRingsM, growFoot, type Foot, type FootParams } from './foot';
+import { footCorner, footRingsM, footSample, growFoot, type Foot, type FootParams } from './foot';
 import { mountNeedles, type Shoot } from './needles';
 import { TreeRng } from './rng';
 import { DEFAULT_LAYOUT, growLayout, type LayoutNote, type TreeLayout } from './layout';
 import { DEFAULT_WHORLED, growWhorled, type WhorledCrown, type WhorledParams } from './whorled';
 import { pointAt, Reduction, type ReduceLevel, type ReduceSprite } from './reduce';
-import { grow as growTree, radiusAt, type GrownTree } from './simulator/grow';
+import { grow as growTree, radiusAt, startTree, type GrownTree, type TreeGrowth } from './simulator/grow';
+import { withoutLowWhorls } from './simulator/cut';
+import type { Neighbours } from './simulator/light';
 import { profile as growthProfile } from './simulator/profiles';
+import type { SideLight } from './simulator/settings';
+import type { Damage } from './simulator/shedding';
+import { createSkyField, createThinGraph, evalSkyExposure, evalWoodSkyShade, querySkyOne, runThin, type WasmSky, type WasmThin } from './wasm/bridge';
 
 export { TreeRng };
 export type V3 = [number, number, number];
@@ -125,7 +130,8 @@ export interface TreeParams {
     leanDeg: number;
     /** How far the stem wanders sideways towards its top. */
     wobbleM: number;
-    /** The same tree without its lowest limb nodes. */
+    /** The same tree without its lowest limb nodes. On a simulated tree: the lowest stem nodes that still carry a
+     *  branch, living or dead, cut after the growth (simulator/cut.ts). */
     skipWhorls: number;
     /** The stem's radius at its very top, and its least anywhere (0.03 = as before). A young conifer's leader is a
      *  shoot as thick as a finger. */
@@ -369,10 +375,10 @@ export interface TreeParams {
         shootStepM?: number;
         /** With shootM: the most of a branch's length that has cards, 0..1. Default 0.6. */
         shootPart?: number;
-        /** With shootM: how far a card is folded along its middle, degrees, its sides up. Only at levels with an even
-         *  lod.cardCols. */
+        /** How far a card is folded along its middle, degrees, its sides up (tapered organic cup + twist on even
+         *  lod.cardCols, subtle tip twist on 1-column cards). */
         foldDeg?: number;
-        /** With shootM: how much of a card's light comes from straight up (the rest as from one rounded crown). */
+        /** How much of a card's light comes from straight up (the rest as from one rounded crown). */
         upLit?: number;
         /** With shootM: the part of the most shaded branches whose innermost card is dry. */
         dry?: number;
@@ -451,7 +457,10 @@ export interface TreeParams {
      *  Hägglund's curve, open-grown; heightM, the crown's numbers and every crown form above do nothing. The tree's
      *  seed is the simulator's. Its levels need a triangle budget and a card size (TreeLodSpec.budget, cardM), and
      *  its sprites their real size and leaf area (TreeSprite.sizeM, leafAreaM2). */
-    simulated: { profile: string; age: number; curve: 'hagglund-1974-pine'; index: number; regeneration: 'natural' | 'planted' };
+    simulated: {
+        profile: string; age: number; curve: 'hagglund-1974-pine'; index: number; regeneration: 'natural' | 'planted';
+        light?: SideLight[]; neighbours?: Neighbours[]; damage?: Damage[]; inputs?: Record<string, number>;
+    };
 }
 
 export const DEFAULT_PARAMS: TreeParams = {
@@ -476,7 +485,7 @@ export const DEFAULT_PARAMS: TreeParams = {
         sideRadiusM: 0.035, twigRadiusM: 0.011, leafRadiusM: 0.012, leafTwigM: 0, leafTwigFromM: 0.0075, clusterTips: 10, clumps: 0, clumpM: 1 },
     whorled: DEFAULT_WHORLED,
     layout: DEFAULT_LAYOUT,
-    simulated: { profile: '', age: 0, curve: 'hagglund-1974-pine', index: 24, regeneration: 'natural' },
+    simulated: { profile: '', age: 0, curve: 'hagglund-1974-pine', index: 24, regeneration: 'natural', light: [], neighbours: [], damage: [], inputs: undefined },
 };
 
 /** A preset (any part of TreeParams) laid over `base` (the generator's defaults, or a species' own). */
@@ -552,7 +561,8 @@ export interface TreeLodSpec {
     /** A simulated tree (TreeParams.simulated): the most triangles this level may have, wood, collars and cards
      *  together, and the height its cards are drawn at on average, metres. The reduction chooses the wood and groups
      *  the needles to fit; a level that does not fit is reported (TreeBuild.notes), never cut short. A level
-     *  without a budget draws the wood and cards of the level before it with its own numbers. Other trees: unused. */
+     *  without a budget draws the wood and cards of the level before it with its own numbers. On other trees
+     *  with rectangular cards, reserve the wood first, then fit whole cards into the remaining triangles. */
     budget?: number;
     cardM?: number;
     /** With twig 0: the share (0..1) of the grown crown's thinnest shoots drawn all the same, those carrying the most
@@ -653,7 +663,9 @@ export interface Card { p: V3; a: V3; w: V3; len: number; sprite: number; keep: 
     /** needles.shootM only: the rise of its sides over its middle, per metre of width, and needles.upLit. */
     fold?: number; upLit?: number;
     /** needles.sprayRun only: metres of wood beyond the bud the card's clump sits at (0 at a shoot's tip). */
-    fromTip?: number }
+    fromTip?: number;
+    /** Simulated trees: the drawn support branch this card grows on, so its foot snaps to the exact meshed polyline. */
+    on?: Branch }
 export interface Skeleton { trunk: Branch; limbs: Branch[]; sides: Branch[]; twigs: Branch[]; cards: Card[]; centre: V3; stemHeight: number; crownR: number;
     /** The root flare's ridges: azimuth (in the trunk tube's own frame) and strength. */
     ridges: { az: number; k: number }[];
@@ -1492,6 +1504,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
             if (k < P.needles.shell && k > 0.05) at = add(ballCentre, mul(o, (P.needles.shell + (1.3 - P.needles.shell) * r.next()) / k));
         }
         const p0 = intoBall(at);
+        const fold = (P.needles.foldDeg ?? 0) > 0 ? Math.tan(rad(P.needles.foldDeg! / 2)) : 0;
         if (P.needles.crossed > 0 && !alongShoot) {
             // sets of three on one axis: a tuft with a face to every side, its foot at the wood
             const way = unit(d), cardM = Math.min(size, longest) * scale;
@@ -1510,7 +1523,9 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
                 const card: Card = { p: sub(p0, mul(way, 0.4 * set * cardM)), a: axis, w: unit(add(mul(e1, Math.cos(turn)), mul(e2, Math.sin(turn)))),
                     len: cardM * r.uniform(0.85, 1.2) * (set ? 0.85 : 1), sprite: pickSprite(r), keep: r.next(), bend: r.uniform(0.02, 0.08), sway: swayHere, phase: phaseHere };
                 if (P.needles.tuftRound > 0) { card.round = middle; card.roundK = Math.min(1, P.needles.tuftRound); }
-                if (P.needles.innerShade > 0) card.shade = P.needles.innerShade;
+                if (fold > 0) card.fold = fold;
+            if ((P.needles.upLit ?? 0) > 0) card.upLit = P.needles.upLit;
+            if (P.needles.innerShade > 0) card.shade = P.needles.innerShade;
                 cards.push(card);
             }
             return;
@@ -1524,8 +1539,8 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
                 const t = c === count - 1 ? 0 : (c + 0.3 + 0.4 * r.next()) / count;
                 const span = Math.min(1, P.needles.spread * scale / P.grown.stepM);
                 back = t;
-                // sprayRun: further back along the wood, in among the sprays of the bud before
-                p = sub(p0, mul(d, t * span * (1 + 0.8 * run)));
+                // sprayRun: further back along the wood, in among the sprays of the bud before (clamped to the internode)
+                p = sub(p0, mul(d, Math.min(1, t * span * (1 + 0.8 * run))));
             } else if (P.needles.spread > 0) {
                 // stray any way but little outwards: a leaf out beyond the crown's edge hangs in the air
                 let off = r.normal3(P.needles.spread * 0.5 * scale);
@@ -1602,6 +1617,8 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
                     }
                 }
             }
+            if (fold > 0) card.fold = fold;
+            if ((P.needles.upLit ?? 0) > 0) card.upLit = P.needles.upLit;
             if (P.needles.innerShade > 0) card.shade = P.needles.innerShade;
             const round = bossAt ?? roundHere;
             if (round) card.round = round;
@@ -1876,7 +1893,7 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
         if (!finest?.budget || !finest.cardM) throw Error("A simulated tree's first level needs a budget and a card size (TreeLodSpec.budget, cardM).");
         const levels = (lods ?? []).map((l): ReduceLevel | null => l.budget && l.cardM ? { budget: l.budget, cardM: l.cardM, limb: l.limb, side: l.side, twig: l.twig, segStep: l.segStep,
             smooth: l.smooth ?? 0, cardTriangles: 2 * l.cardRows * (l.cardCols ?? 1), collarMinM: l.collarMinM ?? 0 } : null);
-        const tree = sim.tree, red = new Reduction(tree), l0 = levels[0]!;
+        const tree = sim.tree, red = reductionOf(tree), l0 = levels[0]!;
         const shown = sprites.map(s => ({ sizeM: s.sizeM ?? 0, leafAreaM2: s.dry ? 0 : s.leafAreaM2 ?? 0, weight: s.weight }));
         // the finest level's wood, the stem and cards not counted out: the level itself chooses again, from this wood,
         // when it is meshed
@@ -1939,13 +1956,18 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
             tree, reduction: red, wood, levels, reach, sprites: shown,
             cardsOf: (level, drawn) => red.cards(levels[level]!, drawn, shown, (seed ^ Math.imul(0x9e3779b1, level + 1)) >>> 0).map((pc, n): Card => {
                 const on = pc.support < 0 ? trunk : wood[pc.support]!;
+                const pts = on.pts, px = pc.p[0], py = pc.p[1], pz = pc.p[2];
                 let k = 0, best = Infinity;
-                on.pts.forEach((q, j) => { const d = dot(sub(q, pc.p), sub(q, pc.p)); if (d < best) { best = d; k = j; } });
+                for (let j = 0; j < pts.length; j++) {
+                    const q = pts[j]!, dx = q[0] - px, dy = q[1] - py, dz = q[2] - pz;
+                    const d = dx * dx + dy * dy + dz * dz;
+                    if (d < best) { best = d; k = j; }
+                }
                 // Centre the foliage on the shoot direction even when the sprite's stem starts in a corner.
                 const turn = sprites[pc.sprite]!.aimRad ?? 0, co = Math.cos(turn), si = Math.sin(turn);
                 const a = sub(mul(pc.a, co), mul(pc.w, si)), w = add(mul(pc.w, co), mul(pc.a, si));
                 const card: Card = { p: pc.p, a, w, len: pc.len, sprite: pc.sprite, keep: 0, bend: 0.04 + 0.1 * hash01(n + 0.37 * level),
-                    fold, upLit: N.upLit ?? 0, sway: on.sway?.[k] ?? 0, phase: on.phase ?? 0 };
+                    fold, upLit: N.upLit ?? 0, sway: on.sway?.[k] ?? 0, phase: on.phase ?? 0, on: pc.support < 0 ? meshedTrunk : on };
                 if (N.innerShade > 0) card.shade = N.innerShade;
                 return card;
             }),
@@ -1992,9 +2014,77 @@ export function buildSkeleton(P: TreeParams, sprites: TreeSprite[], seed: number
 /** A simulated tree's stem (TreeParams.simulated): the grown tree, its height, its crown's widest reach from the stem,
  *  and the metres along the stem at a height. */
 interface GrownStem { tree: GrownTree; heightM: number; crownR: number; alongAt(z: number): number }
-function grownStem(P: TreeParams, seed: number): GrownStem {
+
+const GROWN_CACHE_MAX = 12;
+const grownTreeCache = new Map<string, GrownTree>();
+const liveSimCache = new Map<string, { age: number; run: TreeGrowth }>();
+const cutTreeCache = new WeakMap<GrownTree, Map<number, GrownTree>>();
+const grownStemCache = new WeakMap<GrownTree, GrownStem>();
+const reductionCache = new WeakMap<GrownTree, Reduction>();
+
+function reductionOf(tree: GrownTree): Reduction {
+    let r = reductionCache.get(tree);
+    if (!r) reductionCache.set(tree, r = new Reduction(tree));
+    return r;
+}
+
+function cachedGrow(P: TreeParams, seed: number): GrownTree {
     const S = P.simulated;
-    const tree = growTree(growthProfile(S.profile).growth, { seed, site: { curve: S.curve, index: S.index, regeneration: S.regeneration }, age: S.age });
+    const inputs = S.inputs ? Object.fromEntries(Object.entries(S.inputs).filter((e): e is [string, number] => e[1] !== undefined).sort(([a], [b]) => a.localeCompare(b))) : undefined;
+    const hasInputs = !!inputs && Object.keys(inputs).length > 0;
+    const baseKey = JSON.stringify([S.profile, seed, S.curve, S.index, S.regeneration, S.light ?? [], S.neighbours ?? [], S.damage ?? [], hasInputs ? inputs : null]);
+    const fullKey = `${baseKey}@${S.age}`;
+    const hit = grownTreeCache.get(fullKey);
+    if (hit) {
+        grownTreeCache.delete(fullKey);
+        grownTreeCache.set(fullKey, hit);
+        return hit;
+    }
+    const growth = growthProfile(S.profile).growth;
+    const settings = {
+        seed,
+        site: { curve: S.curve, index: S.index, regeneration: S.regeneration },
+        ...(S.light?.length ? { light: S.light } : {}),
+        ...(S.neighbours?.length ? { neighbours: S.neighbours } : {}),
+        ...(S.damage?.length ? { damage: S.damage } : {}),
+        ...(hasInputs ? { inputs } : {}),
+    };
+    let tree: GrownTree;
+    const live = liveSimCache.get(baseKey);
+    if (live && S.age >= live.age) {
+        while (live.age < S.age) { live.run.year(); live.age++; }
+        tree = live.run.now();
+        liveSimCache.delete(baseKey);
+        liveSimCache.set(baseKey, live);
+    } else if (Number.isInteger(S.age) && S.age >= 0) {
+        const run = startTree(growth, settings);
+        for (let y = 0; y < S.age; y++) run.year();
+        tree = run.now();
+        if (liveSimCache.size >= 2) liveSimCache.delete(liveSimCache.keys().next().value!);
+        liveSimCache.set(baseKey, { age: S.age, run });
+    } else {
+        tree = growTree(growth, { ...settings, age: S.age });
+    }
+    if (grownTreeCache.size >= GROWN_CACHE_MAX) grownTreeCache.delete(grownTreeCache.keys().next().value!);
+    grownTreeCache.set(fullKey, tree);
+    return tree;
+}
+
+function grownStem(P: TreeParams, seed: number): GrownStem {
+    const raw = cachedGrow(P, seed);
+    const skip = Math.max(0, Math.floor(P.skipWhorls));
+    let tree: GrownTree;
+    if (skip < 1) {
+        tree = raw;
+    } else {
+        let bySkip = cutTreeCache.get(raw);
+        if (!bySkip) cutTreeCache.set(raw, bySkip = new Map());
+        let cut = bySkip.get(skip);
+        if (!cut) bySkip.set(skip, cut = withoutLowWhorls(raw, skip));
+        tree = cut;
+    }
+    const cached = grownStemCache.get(tree);
+    if (cached) return cached;
     const st = tree.stem, heightM = st[st.length - 1]!.p[2];
     const alongAt = (z: number): number => {
         const i = st.findIndex(n => n.p[2] >= z);
@@ -2007,7 +2097,9 @@ function grownStem(P: TreeParams, seed: number): GrownStem {
         const s = pointAt(st, alongAt(n.p[2]));
         crownR = Math.max(crownR, Math.hypot(n.p[0] - s[0], n.p[1] - s[1]));
     }
-    return { tree, heightM, crownR, alongAt };
+    const stem: GrownStem = { tree, heightM, crownR, alongAt };
+    grownStemCache.set(tree, stem);
+    return stem;
 }
 
 // ---- meshes ----------------------------------------------------------------------------------------
@@ -2193,6 +2285,70 @@ function weldSeams(mesh: TreeMesh, shade: number[], group: SeamTube[], reach: nu
     }
 }
 
+/** Locally round sharp interior bends (> 13 deg) without subdividing straight spans or detaching child anchors.
+ *  Non-anchor sharp corners get a smooth quadratic Bezier arc (3 points on thicker wood, 2 on thin twigs); anchor
+ *  corners stay fixed so child branches never detach. `collarKeepM` preserves the exact neck length on span 0->1. */
+function roundSharpCorners(
+    pts: V3[],
+    radii: number[],
+    sway: number[],
+    anchors: Set<V3>,
+    collarKeepM: number,
+): { pts: V3[]; radii: number[]; sway: number[] } {
+    const n = pts.length;
+    if (n < 3) return { pts, radii, sway };
+    const MIN_COS = Math.cos(15 * Math.PI / 180);
+    const out: V3[] = [pts[0]!], r: number[] = [radii[0]!], w: number[] = [sway[0]!];
+    for (let i = 1; i < n - 1; i++) {
+        const pPrev = pts[i - 1]!, pCur = pts[i]!, pNext = pts[i + 1]!;
+        const v0 = sub(pCur, pPrev), v1 = sub(pNext, pCur);
+        const l0 = length(v0), l1 = length(v1);
+        if (l0 < 1e-4 || l1 < 1e-4) {
+            out.push(pCur); r.push(radii[i]!); w.push(sway[i]!);
+            continue;
+        }
+        const cos = dot(v0, v1) / (l0 * l1);
+        if (cos >= MIN_COS) {
+            out.push(pCur); r.push(radii[i]!); w.push(sway[i]!);
+            continue;
+        }
+        const isAnchor = anchors.has(pCur);
+        const sharp = Math.min(1, (MIN_COS - cos) / 0.35);
+        const fNext = 0.24 + 0.14 * sharp;
+        // On span 0->1 with a collar, leave collarKeepM untouched from pts[0] so the collar always fits cleanly.
+        const maxPrevFrac = i === 1 && collarKeepM > 0 ? Math.max(0, (l0 - collarKeepM) / l0) : 0.42;
+        const fPrev = Math.min(fNext, maxPrevFrac);
+        if (!isAnchor) {
+            const pA = fPrev > 0.04 ? mix3(pCur, pPrev, fPrev) : pCur;
+            const rA = fPrev > 0.04 ? mix(radii[i]!, radii[i - 1]!, fPrev) : radii[i]!;
+            const wA = fPrev > 0.04 ? mix(sway[i]!, sway[i - 1]!, fPrev) : sway[i]!;
+            const pB = mix3(pCur, pNext, fNext);
+            const rB = mix(radii[i]!, radii[i + 1]!, fNext);
+            const wB = mix(sway[i]!, sway[i + 1]!, fNext);
+            out.push(pA); r.push(rA); w.push(wA);
+            // Smooth quadratic Bezier midpoint on thick limbs or sharp (>25 deg) bends
+            if (fPrev > 0.04 && (radii[i]! >= 0.025 || cos < 0.90)) {
+                out.push(add(add(mul(pA, 0.25), mul(pCur, 0.5)), mul(pB, 0.25)));
+                r.push(0.25 * rA + 0.5 * radii[i]! + 0.25 * rB);
+                w.push(0.25 * wA + 0.5 * sway[i]! + 0.25 * wB);
+            }
+            out.push(pB); r.push(rB); w.push(wB);
+        } else {
+            out.push(pCur); r.push(radii[i]!); w.push(sway[i]!);
+            if (cos < 0.92 && l1 > 0.10) {
+                const fa = 0.26;
+                const midPt = mix3(pCur, pNext, fa);
+                const pull = mul(sub(mul(v0, 1 / l0), mul(v1, 1 / l1)), 0.05 * Math.min(l0, l1));
+                out.push(add(midPt, pull));
+                r.push(mix(radii[i]!, radii[i + 1]!, fa));
+                w.push(mix(sway[i]!, sway[i + 1]!, fa));
+            }
+        }
+    }
+    out.push(pts[n - 1]!); r.push(radii[n - 1]!); w.push(sway[n - 1]!);
+    return { pts: out, radii: r, sway: w };
+}
+
 /** A tube along pts; uvAt(pointIndex, lengthSoFar, partRound) gives its uv. detailM = how wide the bark detail tiles. */
 /** A centre line with `extra` points in each span on a Catmull-Rom curve through it (centripetal: no loops or
  *  overshoot where a short span meets a long one); radii and sway in between are linear. */
@@ -2295,23 +2451,50 @@ interface CollarParent {
 /** Where a ray met the parent's bark: the triangle (its first index in the bark list) and the weights of its corners. */
 interface CollarAt { k: number; w: [number, number, number] }
 
-/** Trace from the fork centre to the bark of the already drawn parent. A bent or
- *  tapered polygonal branch can be well inside its nominal cylinder on one side. */
-function collarHit(m: TreeMesh, parent: CollarParent, base: V3, ray: V3, at?: CollarAt): number {
-    const point = (k: number): V3 => {
-        const i = 3 * m.bark[k]!;
-        return [m.positions[i]!, m.positions[i + 1]!, m.positions[i + 2]!];
-    };
+/** Collect parent triangle indices whose AABB overlaps `[base - boxR, base + boxR]` (zero allocations per triangle). */
+function collarNearTris(m: TreeMesh, from: number, to: number, bx: number, by: number, bz: number, boxR: number): number[] {
+    const bark = m.bark, pos = m.positions;
+    const minBx = bx - boxR, maxBx = bx + boxR;
+    const minBy = by - boxR, maxBy = by + boxR;
+    const minBz = bz - boxR, maxBz = bz + boxR;
+    const near: number[] = [];
+    for (let k = from; k < to; k += 3) {
+        const i0 = 3 * bark[k]!, i1 = 3 * bark[k + 1]!, i2 = 3 * bark[k + 2]!;
+        const z0 = pos[i0 + 2]!, z1 = pos[i1 + 2]!, z2 = pos[i2 + 2]!;
+        if (z0 < minBz && z1 < minBz && z2 < minBz) continue;
+        if (z0 > maxBz && z1 > maxBz && z2 > maxBz) continue;
+        const x0 = pos[i0]!, x1 = pos[i1]!, x2 = pos[i2]!;
+        if (x0 < minBx && x1 < minBx && x2 < minBx) continue;
+        if (x0 > maxBx && x1 > maxBx && x2 > maxBx) continue;
+        const y0 = pos[i0 + 1]!, y1 = pos[i1 + 1]!, y2 = pos[i2 + 1]!;
+        if (y0 < minBy && y1 < minBy && y2 < minBy) continue;
+        if (y0 > maxBy && y1 > maxBy && y2 > maxBy) continue;
+        near.push(k);
+    }
+    return near;
+}
+
+/** Trace from the fork centre to the bark of the already drawn parent (scalar zero-allocation Möller–Trumbore). */
+function collarHit(m: TreeMesh, near: readonly number[], bx: number, by: number, bz: number, rx: number, ry: number, rz: number, at?: CollarAt): number {
+    const bark = m.bark, pos = m.positions;
     let hit = Infinity;
-    for (let k = parent.from; k < parent.to; k += 3) {
-        const a = point(k), ab = sub(point(k + 1), a), ac = sub(point(k + 2), a);
-        const h = cross(ray, ac), det = dot(ab, h);
-        if (Math.abs(det) < 1e-14) continue;
-        const s = sub(base, a), u = dot(s, h) / det;
+    for (let idx = 0; idx < near.length; idx++) {
+        const k = near[idx]!;
+        const i0 = 3 * bark[k]!, i1 = 3 * bark[k + 1]!, i2 = 3 * bark[k + 2]!;
+        const ax = pos[i0]!, ay = pos[i0 + 1]!, az = pos[i0 + 2]!;
+        const abx = pos[i1]! - ax, aby = pos[i1 + 1]! - ay, abz = pos[i1 + 2]! - az;
+        const acx = pos[i2]! - ax, acy = pos[i2 + 1]! - ay, acz = pos[i2 + 2]! - az;
+        const hx = ry * acz - rz * acy, hy = rz * acx - rx * acz, hz = rx * acy - ry * acx;
+        const det = abx * hx + aby * hy + abz * hz;
+        if (det > -1e-14 && det < 1e-14) continue;
+        const invDet = 1 / det;
+        const sx = bx - ax, sy = by - ay, sz = bz - az;
+        const u = (sx * hx + sy * hy + sz * hz) * invDet;
         if (u < -1e-8 || u > 1 + 1e-8) continue;
-        const q = cross(s, ab), v = dot(ray, q) / det;
+        const qx = sy * abz - sz * aby, qy = sz * abx - sx * abz, qz = sx * aby - sy * abx;
+        const v = (rx * qx + ry * qy + rz * qz) * invDet;
         if (v < -1e-8 || u + v > 1 + 1e-8) continue;
-        const t = dot(ac, q) / det;
+        const t = (acx * qx + acy * qy + acz * qz) * invDet;
         if (t > 0 && t < hit) {
             hit = t;
             if (at) { at.k = k; at.w = [1 - u - v, u, v]; }
@@ -2415,6 +2598,8 @@ function collarOf(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3, r: 
     const rays: { radial: V3; rim: V3; uv?: [number, number]; n?: V3; over?: (p: V3) => [number, number]; turned?: number; flat?: V3 }[] = [];
     const lead = shift && parent.led && parent.wraps ? parent.wraps : 0, m = mb.mesh;
     const blend = mb.lead && parent.wraps ? parent.wraps : 0;   // the parent's bark carried on over the collar (TreeMesh.lead)
+    const raySpecs: { radial: V3; along: number; ray: V3 }[] = [];
+    let boxR = 0;
     for (let k = 0; k < count; k++) {
         const u = k / count, angle = 2 * Math.PI * u;
         const radial = add(mul(seam, Math.cos(angle)), mul(side, Math.sin(angle)));
@@ -2424,8 +2609,16 @@ function collarOf(mb: MeshBuilder, parent: CollarParent, base: V3, next: V3, r: 
         const rise = y * r * (1.76 - 0.36 * y) * wide;
         const along = Math.max(0.38 * R, (Math.sqrt(R * R - lateral * lateral) + rise * cosine) / sine);
         const ray = add(add(mul(axis, along), mul(across, lateral)), mul(up, rise));
+        const maxDist = (neck / along) * Math.hypot(ray[0], ray[1], ray[2]);
+        if (maxDist > boxR) boxR = maxDist;
+        raySpecs.push({ radial, along, ray });
+    }
+    const near = collarNearTris(mb.mesh, parent.from, parent.to, base[0], base[1], base[2], boxR + 1e-4);
+    if (!near.length) return [];
+    for (let k = 0; k < count; k++) {
+        const { radial, along, ray } = raySpecs[k]!;
         const at: CollarAt = { k: -1, w: [0, 0, 0] };
-        const hit = collarHit(mb.mesh, parent, base, ray, at);
+        const hit = collarHit(mb.mesh, near, base[0], base[1], base[2], ray[0], ray[1], ray[2], at);
         if (!Number.isFinite(hit) || hit * along >= neck) return [];
         rays.push({ radial, rim: mul(ray, wide > 1 ? hit - Math.min(0.04 * hit, 0.2 * r / along) : 0.96 * hit) });
         if (lead || blend) {
@@ -2923,7 +3116,10 @@ function curveSamples(samples: Map<Branch, number[]>, branches: Branch[], anchor
             for (let k = lo + 1; k < hi; k++) {
                 const v = sub(pts[k]!, pts[lo]!);
                 const t = den > 0 ? Math.max(0, Math.min(1, dot(v, span) / den)) : 0;
-                const error = length(sub(v, mul(span, t))) + Math.abs(radii[k]! - mix(radii[lo]!, radii[hi]!, t));
+                const dev = length(sub(v, mul(span, t)));
+                const spanLen = Math.sqrt(den);
+                // Combine absolute deviation with relative angular kink so short curved twigs aren't starved by long gentle boughs.
+                const error = dev + 0.08 * (dev / Math.max(0.15, spanLen)) + Math.abs(radii[k]! - mix(radii[lo]!, radii[hi]!, t));
                 if (error > worst) { worst = error; point = k; }
             }
             const error = Math.min(cap, worst);
@@ -3039,8 +3235,8 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         const toBoughs = Math.max(0, Math.min(1, (0.85 - up / Math.max(1e-3, sk.stemHeight)) / 0.3));
         const lumps = Fi * toBoughs * ((0.75 + 0.25 * Math.sin(1.3 * up + ph[0]!)) * Math.cos(2 * (ang - ph[0]! - 0.3 * up))
             + 0.5 * (0.6 + 0.4 * Math.sin(0.9 * up + ph[1]!)) * Math.cos(3 * (ang - ph[1]! + 0.25 * up)));
-        const rel = footRadius(foot, ang, z, lobesDrawn);
-        light.push(1 - lobesDrawn * (1 - footLight(foot, ang, z)));
+        const [rel, fLight] = footSample(foot, ang, z, lobesDrawn);
+        light.push(1 - lobesDrawn * (1 - fLight));
         const scale = i < footTop ? rel * tr.radii[footTop]! / tr.radii[i]! : i === footTop ? rel : 1 + (rel - 1) * toBoughs;
         return [scale + lumps, ang, 0];
     } : undefined;
@@ -3089,9 +3285,26 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     // the foot by rule's roots running on out along the ground, from its lobes
     if (foot && closeUp && foot.roots > 0) footRoots(mb, sk, foot, tile);
     noteWood(sk.trunk, 0, stemEnds);
+    const drawnLines = new Map<Branch, V3[]>([[sk.trunk, tr.pts]]);
     // only the limbs are rounded between their points: on thin wood a bend shows little and costs as much
     const groups: [Branch[], number, boolean, number][] = [[sk.limbs, lod.limb, false, lod.smooth ?? 0], [sk.sides, lod.side, true, 0], [sk.twigs, lod.twig, false, 0]];
-    const kept = lod.twig === 0 && (lod.twigKeep ?? 0) > 0 ? keptTwigs(sk, lod.twigKeep!) : null;
+    let kept = lod.twig === 0 && (lod.twigKeep ?? 0) > 0 ? keptTwigs(sk, lod.twigKeep!) : null;
+    if (kept && kept.length) {
+        // Close kept twigs over their parent twigs so no drawn twig floats without a drawn parent,
+        // and preserve skeleton order (parent before child).
+        const byPts = new Map(kept.map(b => [b.pts, b] as const));
+        const twigAnchors = new Set<V3>();
+        for (const b of kept) if (b.support) for (const p of b.support) twigAnchors.add(p);
+        for (let i = sk.twigs.length - 1; i >= 0; i--) {
+            const b = sk.twigs[i]!;
+            if (b.leafTwig || byPts.has(b.pts)) continue;
+            if (b.pts.some((p, k) => k > 0 && twigAnchors.has(p))) {
+                byPts.set(b.pts, { ...b, radii: b.radii.map(r => Math.max(r, TWIG_KEEP_MIN_R)) });
+                if (b.support) for (const p of b.support) twigAnchors.add(p);
+            }
+        }
+        kept = sk.twigs.flatMap(b => { const k = byPts.get(b.pts); return k ? [k] : []; });
+    }
     if (kept) groups.push([kept, 3, false, 0]);
     // Walk from tips to trunk. A short side branch survives the length cut if it carries
     // a visible child. Ignore its first point, which may be shared by several siblings.
@@ -3132,13 +3345,14 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
             }
         }
     }
-    // Only redistribute rings between tubes with the same number of sides. The main
-    // boughs use a separate spline and weld pass, and leaf supports keep their stride.
+    // Only redistribute rings between tubes with the same number of sides. Main boughs with smooth === 0
+    // and no weld (like pine/grown) also benefit from curve-adaptive ring placement at elbows.
     const samples = new Map<Branch, number[]>();
     if (lod.curveShare && lod.curveShare > 0 && lod.segStep > 1) {
         const bySides = new Map<number, Branch[]>();
-        for (const [group, sides, isSide] of groups) {
-            if (!sides || (group !== sk.sides && group !== sk.twigs && group !== kept)) continue;
+        for (const [group, sides, isSide, smooth] of groups) {
+            const allowLimbs = group === sk.limbs && smooth === 0 && !(lod.seam ?? 0);
+            if (!sides || (!allowLimbs && group !== sk.sides && group !== sk.twigs && group !== kept)) continue;
             const pool = bySides.get(sides) ?? [];
             for (const b of group) {
                 if (b.leafTwig || b.pts.length < 3 || (isSide && b.len < lod.sideMinM && !retained.has(b))) continue;
@@ -3161,7 +3375,12 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         for (const b of group) {
             if (isSide && b.len < lod.sideMinM && !retained.has(b)) continue;
             const idx = samples.get(b) ?? branchSamples(b.pts, lod.segStep, anchors);
-            const line = smoothLine(idx.map(i => b.pts[i]!), idx.map(i => b.radii[i]!), idx.map(i => b.sway?.[i] ?? 0), smooth);
+            const rawLine = smoothLine(idx.map(i => b.pts[i]!), idx.map(i => b.radii[i]!), idx.map(i => b.sway?.[i] ?? 0), smooth);
+            const mountPre = lod.collarMinM && b.radii[0]! >= lod.collarMinM && b.support?.length === 1 ? mounts.get(b.pts[0]!) : undefined;
+            const collarKeepM = mountPre ? mountPre.radius + 4.5 * b.radii[0]! : b.onStem ? 0.55 : 0;
+            const line = closeUp && sk.simulated && smooth === 0
+                ? roundSharpCorners(rawLine.pts, rawLine.radii, rawLine.sway, anchors, collarKeepM)
+                : rawLine;
             // a limb on the stem keeps its first span whole: its collar stands there
             if (b.onStem && lod.collarMinM && smooth) while (line.pts.length > 2 && line.pts[1] !== b.pts[idx[1]!]) { line.pts.splice(1, 1); line.radii.splice(1, 1); line.sway.splice(1, 1); }
             // The bough that carries on from the stem's top (lod.seam): it starts a ring lower, inside the stem. Its
@@ -3175,6 +3394,7 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
             }
             // past a welded foot's swell; a bough off the stem at least near the stem's density where they meet
             const own = wrapsOf(b.radii[Math.floor((b.radii.length - 1) / 6)]!), v0 = (b.v0 ?? 0) - sunk;
+            drawnLines.set(b, line.pts);
             const wraps = b.stemFoot ? Math.max(own, Math.min(2, stemWraps)) : own;
             const mount = lod.collarMinM && b.radii[0]! >= lod.collarMinM && b.support?.length === 1 ? mounts.get(b.pts[0]!) : undefined;
             const collar = mount && (nearestBud.get(b.pts[0]!) ?? Infinity) > 2 * mount.radius ? mount : undefined;
@@ -3225,7 +3445,16 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
     if (tile && bark.variation > 0) varyBark(mb.mesh, stemIndices, bark.variation, ph[0]! * 2 * Math.PI);
     const firstLeaf = mb.mesh.positions.length / 3;
     const sky = skyShade > 0 ? skyExposure(sk) : null, skyAt: number[] = [];
-    const evenKept = (lod.thinEven ?? 0) > 0 && lod.cards < 1 ? thinEvenly(sk, lod.cards, lod.thinEven!) : null;
+    const shoot = lod.leafCount && materials.leafShoot ? materials.leafShoot : null;
+    const budget = !sk.simulated && !shoot ? lod.budget : undefined;
+    let share = lod.cards;
+    if (budget && sk.cards.length) {
+        const available = Math.max(0, budget - mb.mesh.bark.length / 3);
+        const perCard = 2 * lod.cardRows * (lod.cardCols ?? 1);
+        share = Math.min(share, Math.floor(available / perCard) / sk.cards.length);
+    }
+    const evenKept = share < 1 && (budget || (lod.thinEven ?? 0) > 0)
+        ? thinEvenly(sk, share, lod.thinEven ?? 1) : null;
     // lit like one rounded crown, never from below
     const softNormal = (c: Card, n: V3, p: V3): V3 => {
         let soft = c.roundK !== undefined
@@ -3238,7 +3467,6 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         }
         return soft;
     };
-    const shoot = lod.leafCount && materials.leafShoot ? materials.leafShoot : null;
     const leafPicks = sprites.map((sp, i) => ({ i, w: sp.dry ? 0 : sp.weight })).filter(x => x.w > 0);
     const leafWeight = leafPicks.reduce((t, x) => t + x.w, 0);
     const dim: number[] = [];   // with shoot: each leaf vertex's brightness, from firstLeaf on
@@ -3314,7 +3542,28 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         const c = sk.cards[ci]!;
         if (evenKept ? !evenKept[ci] : c.keep >= lod.cards) continue;
         const leavesFrom = mb.mesh.leaves.length;
-        mb.mesh.cardPivots?.push(c.p);
+        // Snap simulated cards onto their exact drawn branch polyline (after simplification & segStep decimation)
+        // so zero card feet float off the 3D wood at 0 extra triangles.
+        let footP = c.p;
+        if (c.on) {
+            const pts = drawnLines.get(c.on);
+            if (pts && pts.length >= 2) {
+                let bestD2 = Infinity, bestQ = footP, bestSeg = 1, bestT = 0;
+                for (let si = 1; si < pts.length; si++) {
+                    const pa = pts[si - 1]!, pb = pts[si]!, ab = sub(pb, pa), L2 = dot(ab, ab);
+                    const t = L2 > 1e-12 ? Math.max(0, Math.min(1, dot(sub(footP, pa), ab) / L2)) : 0;
+                    const q = add(pa, mul(ab, t)), dq = sub(footP, q), d2 = dot(dq, dq);
+                    if (d2 < bestD2) { bestD2 = d2; bestQ = q; bestSeg = si; bestT = t; }
+                }
+                footP = bestQ;
+                const seg = sub(pts[bestSeg]!, pts[bestSeg - 1]!), segLen = length(seg);
+                if (bestSeg === pts.length - 1 && bestT > 0.6 && segLen > 1e-4) {
+                    const back = Math.min(0.035, 0.06 * c.len, bestT * segLen * 0.5);
+                    footP = add(footP, mul(seg, -back / segLen));
+                }
+            }
+        }
+        mb.mesh.cardPivots?.push(footP);
         if (shoot) {
             emitShoot(c, ci, shoot);
             if (spans) { spans.cards[2 * ci] = leavesFrom; spans.cards[2 * ci + 1] = mb.mesh.leaves.length; }
@@ -3329,17 +3578,31 @@ function buildLod(sk: Skeleton, materials: TreeMaterials, lod: TreeLodSpec, bark
         const cols = lod.cardCols ?? 1, rows = lod.cardRows;
         const lines = cardLines(sp, rows);
         const halfW = (u1 - u0) / 2;
+        const twistSeed = c.keep > 0 ? c.keep : ((ci * 0.6180339887) % 1);
         for (let r = 0; r <= rows; r++) {
             const v = mix(v0, v1, r / rows), t = Math.abs(v - vb) / (v1 - v0);   // 0 at the twig's base, 1 at its far end
             const [ua, ub2] = lines[r]!;
             grid.push(Array.from({ length: cols + 1 }, (_, q) => mix(ua, ub2, q / cols)).map((u) => {
                 const across = (u - ub) / halfW;
-                let p = add(add(add(c.p, mul(c.w, (u - ub) * Math.abs(size) * (materials.atlasAspect ?? 1) * (sp.width ?? 1))), mul(c.a, (v - vb) * size)),
+                let p = add(add(add(footP, mul(c.w, (u - ub) * Math.abs(size) * (materials.atlasAspect ?? 1) * (sp.width ?? 1))), mul(c.a, (v - vb) * size)),
                     mul(n, t * t * c.bend * c.len + cup * c.len * across * across * Math.min(1, 0.3 + t)));
-                if (c.fold && cols % 2 === 0) {
-                    // folded along its middle, its foot still on the wood
-                    const middle = (u0 + u1) / 2;
-                    p = add(p, mul(n, c.fold * (Math.abs(u - middle) - Math.abs(ub - middle)) * Math.abs(size)));
+                if (c.fold) {
+                    const twist = (((twistSeed * 13.7) % 1) - 0.5) * 0.42;
+                    const twistOff = twist * t * ((u - ub) * Math.abs(size));
+                    if (cols % 2 === 0) {
+                        // Tapered organic cup + subtle propeller twist across the 2 columns (same 4 triangles, foot stays on the wood):
+                        // breaks straight origami creases and avoids cards turning completely edge-on from any angle.
+                        const middle = (u0 + u1) / 2;
+                        const foldProfile = 0.32 + 0.68 * t;
+                        const foldOff = c.fold * foldProfile * (Math.abs(u - middle) - Math.abs(ub - middle)) * Math.abs(size);
+                        p = add(p, mul(n, foldOff + twistOff));
+                    } else {
+                        // On 2-triangle cards (cols === 1), twist the tip corners in opposite directions along n by c.fold
+                        // so the two triangles form a non-planar 3D saddle (~20-26 deg warp) at 0 extra triangles, foot anchored.
+                        const sign = twist >= 0 ? 1 : -1;
+                        const mag = (0.55 + 0.4 * Math.abs(twist) / 0.21) * c.fold;
+                        p = add(p, mul(n, sign * mag * t * ((u - ub) * Math.abs(size))));
+                    }
                 }
                 if (c.out) {
                     // A hanging strand: out with its branch in a round bow, then down; each leans its own way and
@@ -3420,70 +3683,36 @@ function bin(centre: V3, p: V3): [number, number] {
  *  values at the same cards. */
 const skyCache = new WeakMap<Skeleton, Float32Array>();
 const SHOOT_SKY = 0.25;   // needles.shootLeaves: open sky (skyField) from which a shoot counts as exposed, fully at 1
-const SKY_CELL = 0.3, SKY_RAYS = 24, SKY_G = 0.35, SKY_FILL = 0.45, SKY_START = 0.3, SKY_STEP = 0.15, SKY_FULL = 0.6;
 type SkyField = (o: V3) => number;
+const skyHandles = new WeakMap<Skeleton, WasmSky>();
 const skyFields = new WeakMap<Skeleton, SkyField>();
+function wasmSky(sk: Skeleton): WasmSky {
+    let s = skyHandles.get(sk);
+    if (s) return s;
+    const cards = sk.cards, n = cards.length, packed = new Float64Array(n * 7);
+    for (let i = 0; i < n; i++) {
+        const c = cards[i]!, o = i * 7;
+        packed[o] = c.p[0]; packed[o + 1] = c.p[1]; packed[o + 2] = c.p[2];
+        packed[o + 3] = c.a[0]; packed[o + 4] = c.a[1]; packed[o + 5] = c.a[2];
+        packed[o + 6] = c.len;
+    }
+    s = createSkyField(packed, n, sk);
+    skyHandles.set(sk, s);
+    return s;
+}
 /** The open sky seen from a point (0..1), through the density grid of every card of the skeleton. */
 function skyField(sk: Skeleton): SkyField {
     const known = skyFields.get(sk);
     if (known) return known;
-    const cards = sk.cards, at = (c: Card, f: number): V3 => add(c.p, mul(c.a, c.len * f));
-    const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
-    for (const c of cards) for (const f of [0, 1]) {
-        const q = at(c, f);
-        for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, q[k]!); hi[k] = Math.max(hi[k]!, q[k]!); }
-    }
-    for (let k = 0; k < 3; k++) { lo[k] = lo[k]! - 2 * SKY_CELL; hi[k] = hi[k]! + 2 * SKY_CELL; }
-    const nx = Math.ceil((hi[0] - lo[0]) / SKY_CELL) + 1, ny = Math.ceil((hi[1] - lo[1]) / SKY_CELL) + 1, nz = Math.ceil((hi[2] - lo[2]) / SKY_CELL) + 1;
-    const grid = new Float32Array(nx * ny * nz), vol = SKY_CELL ** 3;
-    const idx = (x: number, y: number, z: number): number => (z * ny + y) * nx + x;
-    for (const c of cards) {
-        const area = c.len * c.len * SKY_FILL / 3 / vol;
-        for (const f of [0.2, 0.5, 0.8]) {
-            const q = at(c, f), gx = (q[0] - lo[0]) / SKY_CELL, gy = (q[1] - lo[1]) / SKY_CELL, gz = (q[2] - lo[2]) / SKY_CELL;
-            const x0 = Math.floor(gx), y0 = Math.floor(gy), z0 = Math.floor(gz), fx = gx - x0, fy = gy - y0, fz = gz - z0;
-            for (let dz = 0; dz < 2; dz++) for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
-                grid[idx(x0 + dx, y0 + dy, z0 + dz)]! += area * (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz);
-            }
-        }
-    }
-    const sample = (q: V3): number => {
-        const gx = (q[0] - lo[0]) / SKY_CELL, gy = (q[1] - lo[1]) / SKY_CELL, gz = (q[2] - lo[2]) / SKY_CELL;
-        const x0 = Math.floor(gx), y0 = Math.floor(gy), z0 = Math.floor(gz);
-        if (x0 < 0 || y0 < 0 || z0 < 0 || x0 >= nx - 1 || y0 >= ny - 1 || z0 >= nz - 1) return -1;
-        const fx = gx - x0, fy = gy - y0, fz = gz - z0;
-        let v = 0;
-        for (let dz = 0; dz < 2; dz++) for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
-            v += grid[idx(x0 + dx, y0 + dy, z0 + dz)]! * (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz);
-        }
-        return v;
-    };
-    const dirs: V3[] = Array.from({ length: SKY_RAYS }, (_, i) => {
-        const u = (i + 0.5) / SKY_RAYS, z = Math.sqrt(1 - u), rr = Math.sqrt(u), az = i * 2.39996;
-        return [rr * Math.cos(az), rr * Math.sin(az), z];
-    });
-    const field: SkyField = (o) => {
-        let lit = 0;
-        for (const d of dirs) {
-            let tau = 0;
-            for (let s = SKY_START; ; s += SKY_STEP) {
-                const v = sample(add(o, mul(d, s)));
-                if (v < 0) break;
-                tau += v * SKY_STEP;
-            }
-            lit += Math.exp(-SKY_G * tau);
-        }
-        return Math.min(1, lit / SKY_RAYS / SKY_FULL);
-    };
+    const s = wasmSky(sk);
+    const field: SkyField = (o) => querySkyOne(s, o[0], o[1], o[2]);
     skyFields.set(sk, field);
     return field;
 }
 function skyExposure(sk: Skeleton): Float32Array {
     const known = skyCache.get(sk);
     if (known) return known;
-    const field = skyField(sk), at = (c: Card, f: number): V3 => add(c.p, mul(c.a, c.len * f));
-    const out = new Float32Array(sk.cards.length * 2);
-    sk.cards.forEach((c, ci) => { for (const f of [0, 1]) out[2 * ci + f] = field(at(c, f)); });
+    const out = evalSkyExposure(wasmSky(sk));
     skyCache.set(sk, out);
     return out;
 }
@@ -3491,21 +3720,9 @@ function skyExposure(sk: Skeleton): Float32Array {
 /** needles.woodShade: each wood vertex from the lowest card up takes mix(its shade, the sky it sees, k), faded in over
  *  the first metre above the lowest card; the field is read once per WOOD_CELL cell (wood vertices round one ring
  *  share it), so the LODs agree. */
-const WOOD_CELL = 0.15;
-const woodCache = new WeakMap<Skeleton, Map<string, number>>();
 function woodSkyShade(sk: Skeleton, m: TreeMesh, out: number[], firstLeaf: number, k: number): void {
-    const field = skyField(sk), { low } = envelope(sk);
-    let cache = woodCache.get(sk);
-    if (!cache) woodCache.set(sk, cache = new Map());
-    for (let i = 0; i < firstLeaf; i++) {
-        const z = m.positions[3 * i + 2]!, w = k * Math.max(0, Math.min(1, z - low));
-        if (w <= 0) continue;
-        const cx = Math.round(m.positions[3 * i]! / WOOD_CELL), cy = Math.round(m.positions[3 * i + 1]! / WOOD_CELL), cz = Math.round(z / WOOD_CELL);
-        const key = `${cx},${cy},${cz}`;
-        let e = cache.get(key);
-        if (e === undefined) cache.set(key, e = field([cx * WOOD_CELL, cy * WOOD_CELL, cz * WOOD_CELL]));
-        out[i] = mix(out[i]!, e, w);
-    }
+    const { low } = envelope(sk);
+    evalWoodSkyShade(wasmSky(sk), m.positions, firstLeaf, low, k, out);
 }
 
 /** How much sky each card sees (needles.skyShade's measure), base and far end per card; for tests and tools. */
@@ -3551,67 +3768,29 @@ export function liftShade(x: number, f: number): number {
  *  densest. A card's density = the kept cards whose middles lie within THIN_R of its middle; its priority to go =
  *  mix(the random order (1 - keep), density over the mean x (1.25 - its mean sky exposure) x a little noise, k).
  *  Greedy: the card of highest priority goes, its neighbours' densities fall, again until the share is left. */
-const THIN_R = 0.45;
 const thinCache = new WeakMap<Skeleton, Map<string, Uint8Array>>();
+const thinHandles = new WeakMap<Skeleton, WasmThin>();
 export function thinEvenly(sk: Skeleton, share: number, k: number): Uint8Array {
     let bySk = thinCache.get(sk);
     if (!bySk) thinCache.set(sk, bySk = new Map());
     const id = `${share},${k}`, known = bySk.get(id);
     if (known) return known;
-    const cards = sk.cards, n = cards.length, mid = cards.map(c => add(c.p, mul(c.a, 0.5 * c.len)));
-    const hash = new Map<string, number[]>(), key = (x: number, y: number, z: number): string => `${x},${y},${z}`;
-    mid.forEach((p, i) => {
-        const h = key(Math.floor(p[0] / THIN_R), Math.floor(p[1] / THIN_R), Math.floor(p[2] / THIN_R));
-        (hash.get(h) ?? hash.set(h, []).get(h)!).push(i);
-    });
-    const near: number[][] = mid.map((p, i) => {
-        const cx = Math.floor(p[0] / THIN_R), cy = Math.floor(p[1] / THIN_R), cz = Math.floor(p[2] / THIN_R), out: number[] = [];
-        for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (let z = cz - 1; z <= cz + 1; z++)
-            for (const j of hash.get(key(x, y, z)) ?? []) if (j !== i && length(sub(mid[j]!, p)) < THIN_R) out.push(j);
-        return out;
-    });
-    const sky = skyExposure(sk), dens = near.map(l => l.length), meanD = Math.max(1, dens.reduce((a, b) => a + b, 0) / Math.max(1, n));
-    const weight = cards.map((c, i) => (1.25 - 0.5 * (sky[2 * i]! + sky[2 * i + 1]!)) * (0.85 + 0.3 * hash01(c.keep * 7919 + 0.31)) / meanD);
-    const prio = (i: number): number => mix(1 - cards[i]!.keep, dens[i]! * weight[i]!, k);
-    // a binary max-heap of [priority, card], stale entries skipped on the way out
-    const heap: [number, number][] = [];
-    const push = (e: [number, number]): void => {
-        heap.push(e);
-        let i = heap.length - 1;
-        while (i > 0) {
-            const p = (i - 1) >> 1;
-            if (heap[p]![0] > e[0] || (heap[p]![0] === e[0] && heap[p]![1] < e[1])) break;
-            heap[i] = heap[p]!; i = p;
+    let graph = thinHandles.get(sk);
+    if (!graph) {
+        const cards = sk.cards, n = cards.length;
+        const mids = new Float64Array(n * 3), keeps = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+            const c = cards[i]!, h = 0.5 * c.len;
+            mids[3 * i] = c.p[0] + c.a[0] * h;
+            mids[3 * i + 1] = c.p[1] + c.a[1] * h;
+            mids[3 * i + 2] = c.p[2] + c.a[2] * h;
+            keeps[i] = c.keep;
         }
-        heap[i] = e;
-    };
-    const pop = (): [number, number] => {
-        const top = heap[0]!, last = heap.pop()!;
-        if (heap.length) {
-            let i = 0;
-            heap[0] = last;
-            for (;;) {
-                const l = 2 * i + 1, r = l + 1;
-                let m = i;
-                const better = (a: number, b: number): boolean => heap[a]![0] > heap[b]![0] || (heap[a]![0] === heap[b]![0] && heap[a]![1] < heap[b]![1]);
-                if (l < heap.length && better(l, m)) m = l;
-                if (r < heap.length && better(r, m)) m = r;
-                if (m === i) break;
-                [heap[i], heap[m]] = [heap[m]!, heap[i]!];
-                i = m;
-            }
-        }
-        return top;
-    };
-    const kept = new Uint8Array(n).fill(1), now = new Float64Array(n);
-    for (let i = 0; i < n; i++) push([now[i] = prio(i), i]);
-    let drop = n - Math.round(Math.max(0, Math.min(1, share)) * n);
-    while (drop > 0 && heap.length) {
-        const [p, i] = pop();
-        if (!kept[i] || p !== now[i]) continue;
-        kept[i] = 0; drop--;
-        for (const j of near[i]!) if (kept[j]) { dens[j]!--; push([now[j] = prio(j), j]); }
+        const sky = skyExposure(sk);
+        graph = createThinGraph(mids, keeps, sky, n, sk);
+        thinHandles.set(sk, graph);
     }
+    const kept = runThin(graph, share, k);
     bySk.set(id, kept);
     return kept;
 }
